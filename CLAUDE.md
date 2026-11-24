@@ -33,9 +33,9 @@ Il CRM segue il ciclo delle provvigioni:
      cliente paga.
 6. **Analisi**: BI per periodo, fornitore, subagente, cliente, con esportazione.
 
-Anagrafiche: **clienti e fornitori solo da Integra** (gestionale; viste sul database,
-sincronizzazione ogni pochi secondi), in sola lettura. I **subagenti** non sono in Integra
-e si gestiscono per intero nel CRM.
+Anagrafiche: **clienti, fornitori e agenti solo da Integra** (gestionale; viste sul database,
+sincronizzazione ogni pochi secondi), in sola lettura. I **subagenti** sono gli **agenti di
+Integra** (D-225): non si gestiscono più a mano nel CRM, che li legge dalle viste.
 
 La **vendita diretta** (ordini cliente, articoli, giacenze, alias e kit, esportazione per
 Integra) è progettata ma **spenta**: ampliamento futuro (spec §17). Nel prototipo si
@@ -54,6 +54,8 @@ cliente).
 | `PRD-crm-provvigioni.md` | PRD unico: problema, utenti, misure, storie con criteri, fuori ambito, rischi, domande e incoerenze fra i documenti (sintesi; vince la spec) |
 | `specifica-automazione-llm.md` | Specifica tecnica della fase LLM e agenti in locale (A1–A8, `suggerimenti`, ombra → attivazione, V12) |
 | `specifica-anagrafica-soggetti.md` | **Proposta** di anagrafica unica a soggetti, **additiva**: master nuovo sopra `clienti`/`fornitori` esistenti, senza rinominare tabelle né toccare le FK. Con DDL, compatibilità, import e decisioni aperte |
+| `specifica-anagrafica-integra.md` | **Anagrafica del CRM come Integra** (D-223…D-230): struttura verificata sui dati veri, nuovo modello (master, ruoli, sedi, P.IVA divisa, niente versioni), linee, codice del fornitore sul soggetto ereditato dal cliente (D-227) con ricerca guidata (D-229), allineamento con Integra e storico (D-230), svuotamento e pacchetti con ore **da approvare** |
+| `specifica-ciclo-decobrands.md` | **Bozza** del ciclo commerciale di Decobrands con Integra al centro (D-219…D-222): i due cicli a confronto, viste di Integra, modello dati, flussi, analisi, impatto su D-102 |
 | `specifica-manutenzione-caddy.md` | Pagina di attesa durante i deploy: cartello `maintenance.flag`, blocco `Caddyfile` (con la regola della radice nel matcher `file`), cosa fa `deploy.cmd`, trappole già viste e comandi a mano (D-213, D-215) |
 | `doppioni-anagrafica-integra.md` | Possibili doppioni dell'anagrafica di Integra da correggere (stessa P.IVA su due master, agenti che sono anche fornitori, Decobrands, P.IVA estere), con le query per ritrovarli |
 | `PRD-supporto-decisioni-llm.md` | PRD della fase successiva: modelli linguistici e agenti in locale (proposte con probabilità, in ombra prima, V12) |
@@ -202,10 +204,14 @@ Regole del codice del prototipo:
 
 ## 5. Decisioni chiave da non perdere (dettagli in spec §19)
 
-- ⚠ **Il CRM è il centro di verità delle anagrafiche** (D-102): import unico da Integra e dal
-  vecchio CRM con deduplica, poi cliente e fornitore si censano nel CRM e verso Integra si esporta
-  un file quando serve. Integra resta **in sola lettura** (D-100): mai scritture dirette.
-  Subagenti gestiti nel CRM (D-07).
+- ⚠ **Integra è il centro di verità** (D-219, sostituisce D-102): anagrafiche, articoli, listini,
+  costi, giacenze e fatture si leggono da Integra (database ponte, D-32), sempre in **sola
+  lettura** (D-100); verso Integra escono solo i file degli ordini. Il CRM non tiene magazzino
+  né costi propri; i subagenti restano gestiti nel CRM (D-07).
+- ⚠ **L'anagrafica si ricalca su Integra** (D-224…D-226): master `soggetti`, ruoli `clienti`/`fornitori`
+  senza dati descrittivi né versioni, P.IVA divisa; gli agenti (subagenti) vengono da Integra (D-225,
+  `030` = Decobrands); due linee *Rappresentanza* e *Distribuzione* con legame agente × cliente ×
+  fornitore per linea e bollettini/liquidazioni separati.
 - Bollettino atteso entro un giorno fissato per fornitore; il sollecito parte solo dopo
   (D-03).
 - Incassi:
