@@ -33,6 +33,7 @@ interface Fornitore {
   spese_base_provvigione: boolean;
   raggruppamento: string;
   scaglioni_esatti: boolean;
+  primo_documento_conferma: boolean;
   note: string | null;
   attivo: boolean;
   scaglioni: number;
@@ -140,6 +141,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
           { nome: 'spese_base_provvigione', etichetta: 'Spese nella base della provvigione (trasporto, imballo)', tipo: 'casella', valore: x.spese_base_provvigione, largo: true },
           { nome: 'raggruppamento', etichetta: 'Raggruppamento per lo scaglione', tipo: 'select', valore: x.raggruppamento, opzioni: [{ value: 'documento', label: 'Sconto medio del documento' }, { value: 'riga', label: 'Per sconto di riga' }], largo: true },
           { nome: 'scaglioni_esatti', etichetta: 'Scaglioni', tipo: 'select', valore: x.scaglioni_esatti ? 'esatti' : 'fascia', opzioni: [{ value: 'fascia', label: 'A fascia (da soglia in su)' }, { value: 'esatti', label: 'Solo sconti esatti (±0,05)' }], largo: true },
+          { nome: 'primo_documento_conferma', etichetta: 'Il primo documento è già la conferma', tipo: 'casella', valore: x.primo_documento_conferma, largo: true },
           { nome: 'note', etichetta: 'Note', tipo: 'testo', valore: x.note ?? '', largo: true },
         ]}
         onChiudi={chiudi}
@@ -152,6 +154,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
           if (v.note !== undefined) corpo.note = v.note;
           // la casella non compare nel corpo quando non è spuntata (D-183: esclusa è il predefinito)
           corpo.spese_base_provvigione = v.spese_base_provvigione === 'on';
+          corpo.primo_documento_conferma = v.primo_documento_conferma === 'on';
           if (v.raggruppamento !== undefined) corpo.raggruppamento = v.raggruppamento;
           if (v.scaglioni_esatti !== undefined) corpo.scaglioni_esatti = v.scaglioni_esatti === 'esatti';
           const r = await api<Dettaglio>('fornitori/' + x.id, corpo, 'PUT');
@@ -313,6 +316,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
               { etichetta: 'Spese nella base', valore: u.spese_base_provvigione ? 'Sì (incluse)' : 'No (escluse)' },
               { etichetta: 'Raggruppamento', valore: u.raggruppamento === 'riga' ? 'Per sconto di riga' : 'Sconto medio del documento' },
               { etichetta: 'Scaglioni', valore: u.scaglioni_esatti ? 'Solo sconti esatti (±0,05)' : 'A fascia (da soglia in su)' },
+              { etichetta: 'Primo documento', valore: u.primo_documento_conferma ? 'È già la conferma' : 'Attende la conferma' },
               { etichetta: 'Note', valore: u.note ?? '—' },
             ]} />
             <Schede riempi memoria={schedaParam ? undefined : 'fornitori'} attiva={schedaParam ?? undefined} schede={[

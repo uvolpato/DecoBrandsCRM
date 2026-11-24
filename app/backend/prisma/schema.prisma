@@ -29,6 +29,8 @@ model fornitori {
   raggruppamento         String    @default("documento") @db.VarChar(10) // documento | riga (CHECK)
   // D-200 §19, D-202 §19: solo sconti esatti (±0,05) per lo scaglione, altrimenti anomalia; false = a fascia (da soglia in su)
   scaglioni_esatti       Boolean   @default(false)
+  // D-223 §19: il primo documento che arriva è già la conferma d'ordine (es. Arte): la pratica va subito in attesa fattura
+  primo_documento_conferma Boolean  @default(false)
   note                   String?
   attivo                 Boolean   @default(true)
   creato_il              DateTime  @default(now()) @db.Timestamptz(6)
@@ -307,6 +309,8 @@ model ordini_fornitore_documenti {
   // (parziale: si somma alle altre; sostituisce: revisione, quella vecchia resta superata e non conta).
   ruolo           String?   @db.VarChar(15)
   superato_da     BigInt? // id del documento che lo sostituisce (il sostituito non conta, D-174)
+  // D-223 §19: questo documento vale come conferma? null = come il fornitore
+  primo_documento_conferma Boolean?
   creato_il       DateTime  @default(now()) @db.Timestamptz(6)
 
   fattura          ordini_fornitore_documenti?  @relation("storno", fields: [fattura_id], references: [id], onDelete: Restrict)

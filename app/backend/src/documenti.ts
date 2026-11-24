@@ -1366,6 +1366,7 @@ class ModificaDocumento {
   @Facoltativo() @Importo() importo?: number;
   @Facoltativo() @IsBoolean() storno_totale?: boolean;
   @IsOptional() @IsString() @MaxLength(2000) note?: string | null; // null svuota la nota
+  @IsOptional() @IsBoolean() primo_documento_conferma?: boolean | null; // D-223: null = come il fornitore
 }
 class NuovoDocumento {
   @IsIn(TIPI_DOCUMENTO) tipo!: TipoDocumento; // D-60
@@ -1380,6 +1381,7 @@ class NuovoDocumento {
   @Facoltativo() @IsInt() @Min(1) arrivo_id?: number; // file in coda dal canale comune
   @Facoltativo() @IsBoolean() multi_ordine?: boolean; // D-123: la persona conferma la stessa fattura su più ordini
   @IsOptional() @IsIn(['parziale', 'sostituisce']) ruolo?: 'parziale' | 'sostituisce'; // D-174: conferma/proforma in più
+  @Facoltativo() @IsBoolean() primo_documento_conferma?: boolean; // D-223: questo documento vale come conferma
 }
 /** Abbinamento a mano di un file in coda (D-60): pratica esistente, oppure cliente e fornitore per un ordine che apre una pratica nuova. */
 class AbbinaDocumento extends NuovoDocumento {
@@ -1599,6 +1601,7 @@ async function documentiPratica(t: Testata, db: Db) {
       id: String(d.id), pratica_id: String(t.id), tipo: d.tipo, numero: d.numero, data: iso(d.data), importo: Number(d.importo),
       arrivo_id: d.arrivo_id ? String(d.arrivo_id) : null, file_nome: d.arrivo?.file_nome ?? null, note: d.note,
       ruolo: d.ruolo, superato: d.superato_da != null, superato_da: superatoDa(d),
+      primo_documento_conferma: d.primo_documento_conferma ?? null, // D-223
       righe: righeDi(d), riferimento: riferimento(d),
       versioni: versioni.get(String(d.id)) ?? [],
     })),
@@ -1763,8 +1766,8 @@ export class DocumentiPraticaController {
         ? await importoValido(tx, pid, { tipo: d.tipo, importo: b.importo ?? Math.abs(Number(d.importo)), storno_totale, fattura_id: d.fattura_id }, d.id)
         : d.importo;
 
-      const nuovo = { numero, data, importo: Number(importo), storno_totale, note: b.note !== undefined ? b.note : d.note };
-      const vecchio = { numero: d.numero, data: iso(d.data), importo: Number(d.importo), storno_totale: d.storno_totale, note: d.note };
+      const nuovo = { numero, data, importo: Number(importo), storno_totale, note: b.note !== undefined ? b.note : d.note, primo_documento_conferma: b.primo_documento_conferma !== undefined ? b.primo_documento_conferma : d.primo_documento_conferma };
+      const vecchio = { numero: d.numero, data: iso(d.data), importo: Number(d.importo), storno_totale: d.storno_totale, note: d.note, primo_documento_conferma: d.primo_documento_conferma };
       const prima: Record<string, unknown> = {}, dopo: Record<string, unknown> = {};
       for (const k of Object.keys(nuovo) as (keyof typeof nuovo)[]) if (nuovo[k] !== vecchio[k]) { prima[k] = vecchio[k]; dopo[k] = nuovo[k]; }
       const motivo = `${nomeDi(d.tipo)} ${numero} corretta`;
@@ -1882,7 +1885,7 @@ async function registra(tx: Tx, fid: bigint, pid: bigint, b: NuovoDocumento, ctx
     if (a.stato === 'errore') await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(arrivo_id));
   }
   const d = await tx.ordini_fornitore_documenti.create({
-    data: { testata_id: pid, tipo: b.tipo, numero, data: new Date(data), importo, storno_totale, fattura_id, arrivo_id, note: b.note, ruolo },
+    data: { testata_id: pid, tipo: b.tipo, numero, data: new Date(data), importo, storno_totale, fattura_id, arrivo_id, note: b.note, ruolo, primo_documento_conferma: b.primo_documento_conferma ?? null },
   });
   // D-176: copia le righe lette del file nella fotografia della pratica (§4.2.8). Senza, il confronto
   // della proposta vede la pratica senza righe e segnala ogni articolo come assente (caso PR102813).

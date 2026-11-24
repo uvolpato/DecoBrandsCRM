@@ -409,7 +409,7 @@ describe('motore §10 = prototipo', () => {
         ...modello, id: `${cliente}-f${i}`, numero: `${cliente}-F${i + 1}`, data: '2026-09-15', importo: dec(1000),
         tipo: 'fattura' as const, fattura_id: null, liquidazione_id: null, incasso: null, correzione: null, calcolo: null, righe: [],
       }));
-      const pagamenti = pagamento == null ? [] : [{ id: `${cliente}-p`, numero: `${cliente}-P1`, data: '2026-09-20', importo: dec(pagamento), superato: false }];
+      const pagamenti = pagamento == null ? [] : [{ id: `${cliente}-p`, numero: `${cliente}-P1`, data: '2026-09-20', importo: dec(pagamento), superato: false, primo_documento_conferma: null }];
       const p = { ...pratica('OF/2026/041'), id: `${cliente}-p`, numero: `${cliente}-P`, fornitore_id: forn(), cliente_id: cliente, data: '2026-05-10', documenti, pagamenti, righe: { ordine: [], conferma: [], fattura: [] } };
       const ag = { id: `${cliente}-ag`, subagente_id: [...S.subagenti.keys()][0], cliente_id: cliente, fornitore_id: forn(), codice: cliente, sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: null };
       return { p, S2: { ...S, pratiche: [...S.pratiche, p], interscambio: [...S.interscambio, ag] } };

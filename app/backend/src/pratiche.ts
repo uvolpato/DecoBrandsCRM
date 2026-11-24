@@ -95,7 +95,8 @@ export async function aggiornaPratica(tx: Prisma.TransactionClient, id: bigint, 
   const variazione = r2(confronto(p).filter((r) => r.varia).reduce((s, r) => s.plus(r.delta), new Prisma.Decimal(0)));
   // la data della pratica è quella del primo ordine rimasto (annullamenti, spostamenti, correzioni: D-60)
   const primo = t.documenti.filter((d) => d.tipo === 'ordine').reduce<Date | null>((m, d) => (!m || d.data < m ? d.data : m), null);
-  const nuovi = { stato: STATO_DB[fasePratica(p)], importo: importoPratica(p), variazioni: haVariazioni(p), variazione, ...(primo ? { data_ordine: primo } : {}) };
+  const forn = await tx.fornitori.findUnique({ where: { id: t.fornitore_id }, select: { primo_documento_conferma: true } });
+  const nuovi = { stato: STATO_DB[fasePratica(p, forn?.primo_documento_conferma ?? false)], importo: importoPratica(p), variazioni: haVariazioni(p), variazione, ...(primo ? { data_ordine: primo } : {}) };
   await tx.ordini_fornitore_testata.update({ where: { id }, data: nuovi });
   await aggiornaAnomalieProvvigione(tx, p);
   await salvaCalcolo(tx, id); // D-183: valori calcolati dei documenti aperti

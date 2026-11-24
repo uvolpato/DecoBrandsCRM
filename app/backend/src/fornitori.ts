@@ -11,7 +11,7 @@ import { Richiede, contesto } from './accesso';
 import { unico } from './clienti';
 import { giornoRoma, iso, ultimaChiusura } from './motore/dati';
 import { piuGiorni } from './motore/motore';
-import { aggiornaAnomalieFornitore, ricalcolaDocumentiAperti } from './pratiche';
+import { aggiornaAnomalieFornitore, aggiornaPratica, ricalcolaDocumentiAperti } from './pratiche';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
 
@@ -32,6 +32,8 @@ class ModificaFornitore {
   @Facoltativo() @IsIn(['documento', 'riga']) raggruppamento?: 'documento' | 'riga';
   // D-200 §19: solo sconti esatti (±0,05) per lo scaglione, altrimenti anomalia; false = a fascia
   @Facoltativo() @IsBoolean() scaglioni_esatti?: boolean;
+  // D-223 §19: il primo documento che arriva è già la conferma d'ordine
+  @Facoltativo() @IsBoolean() primo_documento_conferma?: boolean;
   @IsOptional() @IsString() @MaxLength(2000) note?: string;
 }
 
@@ -217,7 +219,7 @@ const righeScaglioni = (fid: bigint, dal: Date, scaglioni: ScaglioneNuovo[]) =>
 const perEvento = (scaglioni: { sconto_min: number | Prisma.Decimal; pct_agente: number | Prisma.Decimal; pct_subagente: number | Prisma.Decimal }[]) =>
   scaglioni.map((s) => ({ sconto_min: Number(s.sconto_min), pct_agente: Number(s.pct_agente), pct_subagente: Number(s.pct_subagente) }));
 
-const CAMPI_REGOLE =['giorni_attesa_conferma', 'giorno_bollettino', 'tipo_provvigione', 'giorni_incasso', 'spese_base_provvigione', 'raggruppamento', 'scaglioni_esatti', 'note'] as const;
+const CAMPI_REGOLE =['giorni_attesa_conferma', 'giorno_bollettino', 'tipo_provvigione', 'giorni_incasso', 'spese_base_provvigione', 'raggruppamento', 'scaglioni_esatti', 'primo_documento_conferma', 'note'] as const;
 
 function mappaFornitore(f: fornitori & { corrente?: { ragione_sociale: string; piva: string | null; paese: string | null } | null; soggetto?: { id: bigint; codice: string } | null }, codice: string | null) {
   return {
@@ -235,6 +237,7 @@ function mappaFornitore(f: fornitori & { corrente?: { ragione_sociale: string; p
     spese_base_provvigione: f.spese_base_provvigione, // D-183
     raggruppamento: f.raggruppamento, // D-199
     scaglioni_esatti: f.scaglioni_esatti, // D-200
+    primo_documento_conferma: f.primo_documento_conferma, // D-223
     note: f.note,
     attivo: f.attivo,
   };
@@ -383,6 +386,12 @@ export class FornitoriController {
       if (dopoDiff.raggruppamento !== undefined) await ricalcolaDocumentiAperti(tx, prima.id);
       // D-200: il cambio del modo di scelta della soglia ricalcola i documenti aperti (i congelati restano, D-183)
       if (dopoDiff.scaglioni_esatti !== undefined) await ricalcolaDocumentiAperti(tx, prima.id);
+      // D-223: il cambio del predefinito «primo documento = conferma» ricalcola lo stato delle pratiche del fornitore
+      // (solo quelle il cui stato può cambiare: non fatturate, non annullate)
+      if (dopoDiff.primo_documento_conferma !== undefined) {
+        const testate = await tx.ordini_fornitore_testata.findMany({ where: { fornitore_id: prima.id, stato: { not: 'fatturato' }, annullata_il: null }, select: { id: true } });
+        for (const x of testate) await aggiornaPratica(tx, x.id, contesto(req), 'condizioni del fornitore cambiate');
+      }
       // D-199/D-200: questi cambi possono aprire o chiudere anomalie di provvigione: aggiornale subito
       if (dopoDiff.raggruppamento !== undefined || dopoDiff.scaglioni_esatti !== undefined) await aggiornaAnomalieFornitore(tx, prima.id);
       const codice = await tx.codici_esterni.findFirst({ where: { sistema: 'integra', tipo: 'fornitore', entita_id: BigInt(id) } });

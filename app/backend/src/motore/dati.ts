@@ -76,7 +76,7 @@ export type GruppoRiga = {
 export const praticaDaDb = (t: Testata) => {
   // documenti solo tracciati (D-60): ordini, conferme, proforma, pagamenti, altri; nessun effetto sulle provvigioni.
   // D-174 §19: una conferma/proforma sostituita (superato_da non null) resta in archivio ma non conta.
-  const tracciati = (tipo: TipoDocumento) => t.documenti.filter((d) => d.tipo === tipo).map((d) => ({ id: id(d.id), numero: d.numero, data: iso(d.data), importo: d.importo, superato: d.superato_da != null }));
+  const tracciati = (tipo: TipoDocumento) => t.documenti.filter((d) => d.tipo === tipo).map((d) => ({ id: id(d.id), numero: d.numero, data: iso(d.data), importo: d.importo, superato: d.superato_da != null, primo_documento_conferma: d.primo_documento_conferma ?? null }));
   return {
     id: id(t.id), numero: t.numero_ordine, fornitore_id: id(t.fornitore_id), cliente_id: id(t.cliente_id), data: iso(t.data_ordine),
     raggruppamento: t.raggruppamento ?? null, // D-199: deroga della pratica (null = come il fornitore)
@@ -294,6 +294,7 @@ function componi(oggi: string, { fornitori, clienti, subagenti, scaglioni, eccez
       spese_base_provvigione: f.spese_base_provvigione, // D-183: le spese entrano nella base?
       raggruppamento: f.raggruppamento, // D-199: documento | riga
       scaglioni_esatti: f.scaglioni_esatti, // D-200: solo sconti esatti (±0,05)
+      primo_documento_conferma: f.primo_documento_conferma, // D-223: il primo documento è già la conferma
     }])),
     clienti: new Map(clienti.map((c) => [id(c.id), { id: id(c.id), piva: c.corrente?.piva ?? null, nome: c.corrente?.ragione_sociale ?? '' }])),
     subagenti: new Map(subagenti.map((s) => [id(s.id), { id: id(s.id), nome: `${s.nome} ${s.cognome}`, attivo: s.attivo }])),

@@ -1036,10 +1036,11 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
 
   /** Apre la pratica (abbina l'ordine). Ritorna il messaggio d'errore o niente; al 409 dell'agenzia
    *  da confermare salva l'agenzia e la coppia per il riquadro, senza aprire. */
-  async function apri(cliente: string, fornitore: string) {
+  async function apri(cliente: string, fornitore: string, primoDocumentoConferma?: boolean) {
     const r = await api<{ pratica: { id: string; numero: string } }>('documenti/' + id + '/abbina', {
       tipo: 'ordine', numero: t.numero, data: t.data, importo: t.importo ?? undefined,
       cliente_id: Number(cliente), fornitore_id: Number(fornitore),
+      ...(primoDocumentoConferma !== undefined ? { primo_documento_conferma: primoDocumentoConferma } : {}),
     });
     if (!r.ok) {
       const d = r.dati as { code?: string; agenzia?: Agenzia; scaglione?: ScaglioneMancante } | null;
@@ -1144,6 +1145,11 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
           testoIniziale: t.cliente ? { q: t.cliente, mostra: t.cliente } : undefined,
           nomeIniziale: t.cliente ?? undefined,
           onCambia: (v) => setClienteId(v), link: (id) => '/clienti/' + id, linkConferma },
+        { nome: 'primo_documento_conferma', etichetta: 'Vale come conferma', tipo: 'select', valore: '', largo: true, opzioni: [
+          { value: '', label: 'Come il fornitore' },
+          { value: 'true', label: 'Sì, è già la conferma' },
+          { value: 'false', label: 'No' },
+        ] },
       ]}
       erroreExtra={(errore) => daConfermare ? (
         <div className="pila">
@@ -1179,7 +1185,8 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
       onConferma={async (v) => {
         const fornitoreIdFinale = v.fornitore_id || t.fornitore_id;
         if (!v.cliente_id || !fornitoreIdFinale) return 'Scegli cliente e fornitore.';
-        return apri(v.cliente_id, fornitoreIdFinale);
+        const primoDocumentoConferma = v.primo_documento_conferma === 'true' ? true : v.primo_documento_conferma === 'false' ? false : undefined;
+        return apri(v.cliente_id, fornitoreIdFinale, primoDocumentoConferma);
       }} />
     {conferma && <Conferma titolo="Dati non salvati" testo="Hai modifiche non salvate: uscire senza salvare?" etichetta="Esci" annulla="Resta"
       onRisposta={(si) => { const c = conferma; setConferma(null); c.risolvi(si); }} />}

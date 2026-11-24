@@ -76,16 +76,21 @@ export function baseProvvigione(p: Pratica, d: Documento): Dec {
 export const basePratica = (p: Pratica) => r2(somma(p.documenti.map(baseDoc)));
 
 /** Parte dello stato che dipende solo dai documenti: si salva sulla pratica (D-52 §19). Conferma e proforma sono
- *  facoltative (D-60 §19): l'una o l'altra fa avanzare a "confermata", la fattura a "fatturata" anche senza. */
-export const fasePratica = (p: Pratica) =>
-  p.documenti.some((d) => d.tipo === 'fattura') ? ('fatturata' as const) : p.conferme.length || p.proforma.length ? ('confermata' as const) : ('attesa' as const);
+ *  facoltative (D-60 §19): l'una o l'altra fa avanzare a "confermata", la fattura a "fatturata" anche senza.
+ *  D-223 §19: vale come conferma anche un ordine con `primo_documento_conferma` (suo o del fornitore). */
+export const valeComeConferma = (d: { primo_documento_conferma: boolean | null }, fornitore: boolean) =>
+  d.primo_documento_conferma ?? fornitore;
+export const fasePratica = (p: Pratica, primoDocumentoConferma: boolean) =>
+  p.documenti.some((d) => d.tipo === 'fattura') ? ('fatturata' as const)
+    : p.conferme.length || p.proforma.length || p.ordini.some((d) => valeComeConferma(d, primoDocumentoConferma)) ? ('confermata' as const)
+      : ('attesa' as const);
 /** Il cliente ha pagato (D-60): basta un documento di pagamento. Solo un segno, nessun effetto sui calcoli. */
 export const pagato = (p: Pratica) => p.pagamenti.length > 0;
 
 /** Lo stato si ricava dai documenti arrivati, non si scrive a mano (§5.1). */
 export function statoPratica(S: Dati, p: Pratica) {
   if (p.annullata) return { chiave: 'annullata' as const, scadenza: null, giorni: null }; // D-207: davanti a ogni stato
-  const fase = fasePratica(p);
+  const fase = fasePratica(p, S.fornitori.get(p.fornitore_id)?.primo_documento_conferma ?? false);
   if (fase !== 'attesa') return { chiave: fase };
   const gg = S.fornitori.get(p.fornitore_id)!.giorni_conferma;
   if (!gg) return { chiave: 'attesa' as const, scadenza: null, giorni: null }; // 0 = il fornitore non manda conferme: nessuna scadenza (D-60)
