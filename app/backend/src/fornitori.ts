@@ -275,23 +275,21 @@ export class FornitoriController {
   @Richiede('dati.consulta')
   async elenco(@Query() q: LineaQuery) {
     const linea = q.linea ?? LINEA_RAPPRESENTANZA;
-    const [fornitori, codici, conti] = await Promise.all([
+    const [fornitori, conti] = await Promise.all([
       this.db.fornitori.findMany({
         include: {
           soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } },
         },
         orderBy: { id: 'asc' },
       }),
-      this.db.codici_esterni.findMany({ where: { sistema: 'integra', tipo: 'fornitore' } }),
       // scaglioni in vigore oggi: le soglie con valido_dal ≤ oggi, una per sconto (D-25)
       this.db.$queryRaw<{ fornitore_id: bigint; n: number }[]>`
         SELECT fornitore_id, count(DISTINCT sconto_min)::int AS n FROM provvigioni_scaglioni
         WHERE valido_dal <= ${giornoRoma(new Date())}::date AND linea = ${linea} GROUP BY fornitore_id`,
     ]);
-    const codicePer = new Map(codici.map((c) => [String(c.entita_id), c.codice]));
     const contoPer = new Map(conti.map((c) => [String(c.fornitore_id), c.n]));
     return fornitori.map((f) => ({
-      ...mappaFornitore(f as never, codicePer.get(String(f.id)) ?? null),
+      ...mappaFornitore(f as never, f.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella fornitori
       scaglioni: contoPer.get(String(f.id)) ?? 0,
     }));
   }
@@ -340,9 +338,8 @@ export class FornitoriController {
       }),
     ]);
     if (!f) throw new NotFoundException('Fornitore non trovato');
-    const codice = await this.db.codici_esterni.findFirst({ where: { sistema: 'integra', tipo: 'fornitore', entita_id: BigInt(id) } });
     return {
-      ...mappaFornitore(f as never, codice?.codice ?? null),
+      ...mappaFornitore(f as never, f.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella fornitori
       mancano_scaglioni: !inVigore, // D-113
       scaglioni: f.scaglioni.map(mappaScaglione),
       clienti_seguiti: f.agenzie.map((a) => ({
@@ -382,8 +379,7 @@ export class FornitoriController {
         }
       }
       if (Object.keys(dopoDiff).length === 0) {
-        const codice = await tx.codici_esterni.findFirst({ where: { sistema: 'integra', tipo: 'fornitore', entita_id: BigInt(id) } });
-        return { ...mappaFornitore(prima as never, codice?.codice ?? null) };
+        return { ...mappaFornitore(prima as never, prima.codice ?? null) }; // D-228 §19
       }
       // D-121 §19: il tipo di provvigione non cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)
       // D-226 §19: tipo_provvigione è del fornitore, vale ogni linea
@@ -409,8 +405,7 @@ export class FornitoriController {
       }
       // D-199/D-200: questi cambi possono aprire o chiudere anomalie di provvigione: aggiornale subito
       if (dopoDiff.raggruppamento !== undefined || dopoDiff.scaglioni_esatti !== undefined) await aggiornaAnomalieFornitore(tx, prima.id);
-      const codice = await tx.codici_esterni.findFirst({ where: { sistema: 'integra', tipo: 'fornitore', entita_id: BigInt(id) } });
-      return { ...mappaFornitore(dopo as never, codice?.codice ?? null) };
+      return { ...mappaFornitore(dopo as never, dopo.codice ?? null) }; // D-228 §19
     });
   }
 

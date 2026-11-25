@@ -89,6 +89,14 @@ describe('elenco e dettaglio', () => {
     expect(Array.isArray(r.body.clienti_seguiti)).toBe(true);
   });
 
+  it('codice integra dal ruolo, non da codici_esterni (D-228 §19)', async () => {
+    const f = await db.fornitori.findFirstOrThrow({ where: { codice: { not: null } } });
+    await db.codici_esterni.deleteMany({ where: { sistema: 'integra', tipo: 'fornitore' } });
+    const a = await entra('ammi-forn');
+    const r = await a.get('/fornitori/' + f.id).expect(200);
+    expect(r.body.codice_integra).toBe(f.codice);
+  });
+
   it('lettura: può consultare', async () => {
     const a = await entra('lett-forn');
     await a.get('/fornitori').expect(200);

@@ -136,6 +136,18 @@ describe('importaIntegra', () => {
     expect(await db.sedi.count({ where: { sede_soggetto_id: senza.id } })).toBe(0);
   });
 
+  it('ogni cliente, fornitore e agente importato ha il codice Integra (D-228 §19)', async () => {
+    await mettiCliente({ id_integra: 1, codice: 'C00001', codice_master: 'MA1' });
+    await mettiFornitore({ id_integra: 100, codice: 'F00100', codice_master: 'MA100' });
+    await mettiAgente({ id_integra: 9001, codice: '021', codice_master: 'MA9001' });
+    await importaIntegra(db, {});
+    expect((await db.clienti.findMany()).every((c) => c.codice)).toBe(true);
+    expect((await db.fornitori.findMany()).every((f) => f.codice)).toBe(true);
+    expect((await db.agenti.findMany()).every((a) => a.codice)).toBe(true);
+    // D-224 §19, D-228: il codice di ruolo sta sulla tabella, non in codici_esterni
+    expect(await db.codici_esterni.count()).toBe(0);
+  });
+
   it('rifiuta un database non vuoto (D-228), --forza procede', async () => {
     await mettiCliente({ id_integra: 1, codice: 'C00001', codice_master: 'MA1' });
     await importaIntegra(db, {});

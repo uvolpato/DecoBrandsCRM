@@ -142,8 +142,6 @@ export class ClientiController {
       },
       orderBy: { id: 'asc' },
     });
-    const codici = await this.db.codici_esterni.findMany({ where: { sistema: 'integra', tipo: 'cliente' } });
-    const codicePer = new Map(codici.map((c) => [String(c.entita_id), c.codice]));
     const righe = await this.db.interscambio.findMany({ select: { cliente_id: true, fornitore_id: true, subagente_id: true } });
     const agenziePer = new Map<string, number>();
     const fornPer = new Map<string, Set<string>>();
@@ -184,7 +182,7 @@ export class ClientiController {
       ragione_sociale: c.soggetto?.ragione_sociale ?? null,
       piva: pivaTesto(c.soggetto?.piva_paese ?? null, c.soggetto?.piva_numero ?? null),
       citta: c.soggetto?.citta ?? null,
-      codice_integra: codicePer.get(String(c.id)) ?? null,
+      codice_integra: c.codice ?? null, // D-228 §19: il codice di ruolo di Integra sta sulla tabella clienti
       soggetto_id: c.soggetto ? String(c.soggetto.id) : null, // D-224: il master descrive il ruolo
       soggetto_codice: c.soggetto?.codice ?? null,
       attivo: c.attivo,
@@ -213,9 +211,8 @@ export class ClientiController {
       },
     });
     if (!c) throw new NotFoundException('Cliente non trovato');
-    const codice = await this.db.codici_esterni.findFirst({ where: { sistema: 'integra', tipo: 'cliente', entita_id: BigInt(id) } });
     return {
-      ...mappaCliente(c as never, codice?.codice ?? null),
+      ...mappaCliente(c as never, c.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella clienti
       agenzie: c.agenzie.map((a) => mappaAgenzia(a as never)),
     };
   }

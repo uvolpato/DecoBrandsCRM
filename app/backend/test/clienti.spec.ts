@@ -105,6 +105,15 @@ describe('elenco e dettaglio', () => {
     expect(r.body).toHaveProperty('codice_integra');
   });
 
+  it('codice integra dal ruolo, non da codici_esterni (D-228 §19)', async () => {
+    const c = await db.clienti.findUniqueOrThrow({ where: { id: BigInt(clienteId) } });
+    expect(c.codice).toBeTruthy();
+    await db.codici_esterni.deleteMany({ where: { sistema: 'integra', tipo: 'cliente' } });
+    const a = await entra('ammi-cli');
+    const r = await a.get('/clienti/' + clienteId).expect(200);
+    expect(r.body.codice_integra).toBe(c.codice);
+  });
+
   it('pratiche: elenco', async () => {
     const a = await entra('ammi-cli');
     const r = await a.get('/clienti/' + clienteId + '/pratiche').expect(200);
