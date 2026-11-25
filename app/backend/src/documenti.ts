@@ -23,6 +23,7 @@ import { IntegraService } from './integra';
 import { cercaLegame } from './storico';
 import { type ClienteConCorrente, annullataPerOrdine, candidatiDoppio, controlliFissi, esitoCodiceCliente, fattoreSconto, filtroDalTipo, lettoDaCampi, mancaAgenziaRighe, mancaRappresentanzaRighe, normalizzaNome, normalizzaPiva, propostaDocumento, ricordaAlias, riconosciClienteDai, risolviFornitore, ruoloConferma, soglieLettura, STATI_PRATICHE, superatiConferma, valutaLettura, type Contesto as ContestoProposta, type FiltroPratiche, type Letto, type RigaStorico } from './proposta';
 import { PrismaService } from './prisma.service';
+import { pivaDivisa } from './soggetti';
 import { type Contesto, apriAnomalia, chiudiAnomalia, logEvent } from './registro';
 
 // Documenti fiscali della pratica e canale comune di ingresso dei file (F2-A3, §4.2.7.1, §5.3, §6.5, §8.1).
@@ -518,7 +519,7 @@ export async function salvaFornitoreRiconosciuto(db: PrismaService, did: bigint,
     if (!letto.fornitore) return;
     const f = await risolviFornitore(tx, letto.fornitore);
     if (!f) return;
-    await tx.documenti_in_arrivo.update({ where: { id: did }, data: { fornitore_id: f.fornitore_id, fornitore_versione_id: f.fornitore_versione_id } });
+    await tx.documenti_in_arrivo.update({ where: { id: did }, data: { fornitore_id: f.fornitore_id } });
     await logEvent(tx, {
       tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
       dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { fornitore_id: null }, dopo: { fornitore_id: String(f.fornitore_id) }, riconosciuto: 'apertura' },
@@ -531,7 +532,7 @@ export async function salvaFornitoreRiconosciuto(db: PrismaService, did: bigint,
  *  `filtro` è lo stato delle pratiche suggerite (D-178 §19): aperte di default. */
 async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null = null, filtro: FiltroPratiche = 'aperte') {
   const d = await db.documenti_in_arrivo.findUnique({
-    where: { id }, include: { fornitore: true, campi: { orderBy: { id: 'asc' } } },
+    where: { id }, include: { fornitore: { include: { soggetto: true } }, campi: { orderBy: { id: 'asc' } } },
   });
   if (!d) throw new NotFoundException('Documento non trovato');
   let letto = await lettoDaCampi(db, id);
@@ -542,7 +543,7 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     const f = await risolviFornitore(db, letto.fornitore);
     if (f) {
       letto = { ...letto, fornitore_id: f.fornitore_id };
-      fornitoreRisoltoNome = (await db.fornitori.findUnique({ where: { id: f.fornitore_id }, select: { corrente: { select: { ragione_sociale: true } } } }))?.corrente?.ragione_sociale ?? null;
+      fornitoreRisoltoNome = (await db.fornitori.findUnique({ where: { id: f.fornitore_id }, select: { soggetto: { select: { ragione_sociale: true } } } }))?.soggetto?.ragione_sociale ?? null;
     }
   }
   // il nome letto del fornitore è un campo grezzo (§6.5): serve solo a cercare su Integra (D-111)
@@ -604,7 +605,7 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     tipo: d.tipo, livello: d.livello, ricevuto_il: d.ricevuto_il.toISOString(),
     letto_il: d.letto_il?.toISOString() ?? null, errore: d.errore, scaglioni_mancanti,
     lettura_grezza: d.lettura_grezza != null,
-    fornitore: letto.fornitore_id != null ? { id: String(letto.fornitore_id), nome: d.fornitore?.ragione_sociale ?? fornitoreRisoltoNome ?? null } : null,
+    fornitore: letto.fornitore_id != null ? { id: String(letto.fornitore_id), nome: d.fornitore?.soggetto?.ragione_sociale ?? fornitoreRisoltoNome ?? null } : null,
     campi: d.campi.map((c) => ({
       campo: c.campo, valore_letto: c.valore_letto, valore_finale: c.valore_finale,
       affidabilita: c.affidabilita == null ? null : Number(c.affidabilita),
@@ -688,13 +689,13 @@ async function imparaAlias(tx: Tx, did: bigint, tipo: 'fornitore' | 'cliente', r
 async function suggerimentoPiva(db: DbLetto, letto: Letto, abbinamentoCliente: bigint | null, riconosciutoCliente: bigint | null) {
   const out: { ruolo: 'cliente' | 'fornitore'; soggetto_id: string; ragione_sociale: string; piva: string }[] = [];
   if (letto.fornitore_id != null && pivaValidaDoc(letto.piva_fornitore ?? null)) {
-    const f = await db.fornitori.findUnique({ where: { id: letto.fornitore_id }, include: { corrente: true } });
-    if (f?.corrente && !f.corrente.piva) out.push({ ruolo: 'fornitore', soggetto_id: String(f.id), ragione_sociale: f.corrente.ragione_sociale, piva: pivaCanonica(letto.piva_fornitore ?? null) });
+    const f = await db.fornitori.findUnique({ where: { id: letto.fornitore_id }, include: { soggetto: true } });
+    if (f?.soggetto && !f.soggetto.piva_numero) out.push({ ruolo: 'fornitore', soggetto_id: String(f.id), ragione_sociale: f.soggetto.ragione_sociale, piva: pivaCanonica(letto.piva_fornitore ?? null) });
   }
   const clienteId = abbinamentoCliente ?? riconosciutoCliente;
   if (clienteId != null && pivaValidaDoc(letto.piva_cliente)) {
-    const c = await db.clienti.findUnique({ where: { id: clienteId }, include: { corrente: true } });
-    if (c?.corrente && !c.corrente.piva) out.push({ ruolo: 'cliente', soggetto_id: String(c.id), ragione_sociale: c.corrente.ragione_sociale, piva: pivaCanonica(letto.piva_cliente) });
+    const c = await db.clienti.findUnique({ where: { id: clienteId }, include: { soggetto: true } });
+    if (c?.soggetto && !c.soggetto.piva_numero) out.push({ ruolo: 'cliente', soggetto_id: String(c.id), ragione_sociale: c.soggetto.ragione_sociale, piva: pivaCanonica(letto.piva_cliente) });
   }
   return out;
 }
@@ -836,7 +837,7 @@ export class DocumentiController {
     )`;
     const altro = Prisma.sql`
       (${testo} = '' OR COALESCE(c.numero, '') ILIKE ${simile} OR d.file_nome ILIKE ${simile}
-        OR COALESCE(fv.ragione_sociale, '') ILIKE ${simile} OR COALESCE(c.cliente, '') ILIKE ${simile})
+        OR COALESCE(s.ragione_sociale, '') ILIKE ${simile} OR COALESCE(c.cliente, '') ILIKE ${simile})
       AND (${tipo} = '' OR d.tipo = ${tipo})
       AND (${livello} = '' OR d.livello = ${livello})
       ${fornitoreId != null ? Prisma.sql`AND d.fornitore_id = ${fornitoreId}` : Prisma.empty}
@@ -848,11 +849,12 @@ export class DocumentiController {
       letto_il: Date | null; controlli: Prisma.JsonValue | null;
     }[]>`
       WITH ${campi}
-      SELECT d.id, d.file_nome, d.file_percorso, d.tipo, d.fornitore_id, fv.ragione_sociale AS fornitore, fv.piva AS fornitore_piva,
+      SELECT d.id, d.file_nome, d.file_percorso, d.tipo, d.fornitore_id, s.ragione_sociale AS fornitore, s.piva_numero AS fornitore_piva,
              c.numero, c.numero_ordine_fornitore, c.data, c.codice_cliente, c.cliente, c.cliente_id, c.piva_cliente, c.fornitore_letto, c.importo, d.livello, d.stato, d.ricevuto_il, d.letto_il, d.controlli
       FROM documenti_in_arrivo d
       LEFT JOIN campi c ON c.documento_id = d.id
-      LEFT JOIN fornitori_versioni fv ON fv.fornitore_id = d.fornitore_id AND fv.id = d.fornitore_versione_id
+      LEFT JOIN fornitori f ON f.id = d.fornitore_id
+      LEFT JOIN soggetti s ON s.id = f.soggetto_id
       WHERE d.stato IN (${Prisma.join(stati.map((s) => Prisma.sql`${s}`))}) AND ${altro}
       -- D-169 §19: i documenti da lavorare (in coda, in lettura, da controllare, errore) sono una coda
       -- di lavoro, dal più vecchio caricato al più recente; l'elenco non mostra documenti chiusi (abbinati
@@ -864,14 +866,15 @@ export class DocumentiController {
       SELECT d.stato, count(*) AS n
       FROM documenti_in_arrivo d
       LEFT JOIN campi c ON c.documento_id = d.id
-      LEFT JOIN fornitori_versioni fv ON fv.fornitore_id = d.fornitore_id AND fv.id = d.fornitore_versione_id
+      LEFT JOIN fornitori f ON f.id = d.fornitore_id
+      LEFT JOIN soggetti s ON s.id = f.soggetto_id
       WHERE ${altro}
       GROUP BY d.stato`;
     const conteggi: Record<(typeof STATI_ELENCO)[number], number> = { da_controllare: 0, in_coda: 0, in_lettura: 0, errore: 0 };
     for (const c of conti) if (c.stato in conteggi) conteggi[c.stato as keyof typeof conteggi] = Number(c.n);
-    // R1-11: i clienti con la versione corrente si leggono una volta per pagina, non due (D-106, D-111)
+    // R1-11: i clienti (col soggetto) si leggono una volta per pagina, non due (D-106, D-111)
     const clienti = righe.some((r) => r.fornitore_id != null)
-      ? await this.db.clienti.findMany({ where: { versione_corrente_id: { not: null } }, include: { corrente: true } })
+      ? await this.db.clienti.findMany({ include: { soggetto: true } })
       : [];
     // D-106: manca_agenzia con la stessa risoluzione della proposta, una query per pagina (V12)
     const manca = await mancaAgenziaRighe(this.db, righe, clienti);
@@ -931,15 +934,15 @@ export class DocumentiController {
         ORDER BY d.id, bt.anno DESC, bt.mese DESC
       )
       SELECT d.id, d.numero, to_char(d.data, 'YYYY-MM-DD') AS data, d.tipo,
-             coalesce(cv.ragione_sociale, '') AS cliente, t.id AS pratica_id, t.numero_ordine AS pratica, d.importo,
+             coalesce(s.ragione_sociale, '') AS cliente, t.id AS pratica_id, t.numero_ordine AS pratica, d.importo,
              rb.testata_id AS bollettino_id, rb.mese, rb.anno
       FROM ordini_fornitore_documenti d
       JOIN ordini_fornitore_testata t ON t.id = d.testata_id
       JOIN clienti c ON c.id = t.cliente_id
-      LEFT JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
+      LEFT JOIN soggetti s ON s.id = c.soggetto_id
       LEFT JOIN bollettino_riga rb ON rb.documento_id = d.id
       WHERE t.fornitore_id = ${BigInt(q.fornitore_id)} AND d.tipo IN ('fattura', 'nota_credito')
-        AND (${testo} = '' OR d.numero ILIKE ${simile} OR coalesce(cv.ragione_sociale, '') ILIKE ${simile})
+        AND (${testo} = '' OR d.numero ILIKE ${simile} OR coalesce(s.ragione_sociale, '') ILIKE ${simile})
       ORDER BY CASE WHEN ${mese} <> '' AND to_char(d.data, 'YYYY-MM') = ${mese} THEN 0 ELSE 1 END,
                d.data DESC, d.numero
       LIMIT ${q.limite ?? 20}`;
@@ -1037,28 +1040,28 @@ export class DocumentiController {
       if (!d) throw new NotFoundException('Documento non trovato');
       if (d.stato !== 'da_controllare' && d.stato !== 'errore') throw new ConflictException('Il documento non è più da controllare');
       if (b.ruolo === 'fornitore') {
-        const f = await tx.fornitori.findUnique({ where: { id: BigInt(n) }, select: { versione_corrente_id: true, corrente: { select: { ragione_sociale: true } } } });
-        if (!f?.versione_corrente_id) throw new BadRequestException('Fornitore non valido');
-        await tx.documenti_in_arrivo.update({ where: { id: did }, data: { fornitore_id: BigInt(n), fornitore_versione_id: f.versione_corrente_id } });
+        const f = await tx.fornitori.findUnique({ where: { id: BigInt(n) }, select: { soggetto: { select: { ragione_sociale: true } } } });
+        if (!f) throw new BadRequestException('Fornitore non valido');
+        await tx.documenti_in_arrivo.update({ where: { id: did }, data: { fornitore_id: BigInt(n) } });
         await imparaAlias(tx, did, 'fornitore', BigInt(n), ctx.utente_id); // D-164
         await logEvent(tx, {
           tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
-          dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { fornitore_id: null }, dopo: { fornitore_id: String(n), fornitore: f.corrente?.ragione_sociale ?? null } },
+          dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { fornitore_id: null }, dopo: { fornitore_id: String(n), fornitore: f.soggetto?.ragione_sociale ?? null } },
         }, ctx);
       } else {
-        const cli = await tx.clienti.findUnique({ where: { id: BigInt(n) }, include: { corrente: true } });
-        if (!cli?.corrente) throw new BadRequestException('Cliente non valido');
+        const cli = await tx.clienti.findUnique({ where: { id: BigInt(n) }, include: { soggetto: true } });
+        if (!cli?.soggetto) throw new BadRequestException('Cliente non valido');
         await imparaAlias(tx, did, 'cliente', BigInt(n), ctx.utente_id); // D-164: prima che il campo venga riscritto
-        await collegaClienteDocumento(tx, did, cli.corrente.ragione_sociale, cli.corrente.piva, ctx, d.file_nome);
+        await collegaClienteDocumento(tx, did, cli.soggetto.ragione_sociale, cli.soggetto.piva_numero, ctx, d.file_nome);
       }
       return dettaglioDocumento(tx, did);
     });
   }
 
   /** D-165: salva nel CRM la P.IVA letta dal documento (solo se il soggetto riconosciuto non ne ha
-   *  una). Nuova versione del cliente/fornitore come le altre modifiche (D-46), una transazione (V13),
-   *  registro. Se un altro soggetto ha già quella P.IVA → rifiuto con il nome. Integra non si tocca
-   *  (D-100): la nota del frontend ricorda di aggiornarla anche lì. */
+   *  una), una transazione (V13), registro. D-224 §19: la P.IVA non è unica, quindi non si rifiuta
+   *  se un altro soggetto ha già lo stesso numero. Integra non si tocca (D-100): la nota del frontend
+   *  ricorda di aggiornarla anche lì. */
   @Post(':id/piva')
   @HttpCode(200)
   @Richiede('dati.modifica')
@@ -1077,27 +1080,19 @@ export class DocumentiController {
       if (!s) throw new ConflictException('P.IVA già presente, soggetto non riconosciuto o documento senza P.IVA valida: niente da salvare');
       const ora = new Date();
       if (b.ruolo === 'cliente') {
-        const c = await tx.clienti.findUnique({ where: { id: BigInt(s.soggetto_id) }, include: { corrente: true } });
-        if (!c?.corrente) throw new NotFoundException('Cliente non trovato');
-        if (c.corrente.piva) throw new ConflictException('Il cliente ha già una P.IVA');
-        const altri = await tx.clienti.findMany({ where: { versione_corrente_id: { not: null }, id: { not: c.id } }, include: { corrente: true } });
-        const doppio = altri.find((x) => x.corrente && pivaCanonica(x.corrente.piva) === s.piva);
-        if (doppio) throw new ConflictException(`La P.IVA ${s.piva} è già di ${doppio.corrente!.ragione_sociale}`);
-        const v = c.corrente;
-        const nuova = await tx.clienti_versioni.create({ data: { cliente_id: c.id, fonte: v.fonte, valido_dal: ora, creato_da: ctx.utente_id ?? null, piva: s.piva, ragione_sociale: v.ragione_sociale, indirizzo: v.indirizzo, cap: v.cap, citta: v.citta, provincia: v.provincia, email: v.email } });
-        await tx.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: nuova.id } });
-        await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'cliente', entita_id: c.id, esito: 'successo', dettaglio: { etichetta: v.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
+        const c = await tx.clienti.findUnique({ where: { id: BigInt(s.soggetto_id) }, include: { soggetto: true } });
+        if (!c?.soggetto) throw new NotFoundException('Cliente non trovato');
+        if (c.soggetto.piva_numero) throw new ConflictException('Il cliente ha già una P.IVA');
+        const d = pivaDivisa(s.piva, c.soggetto.paese);
+        await tx.soggetti.update({ where: { id: c.soggetto.id }, data: { piva_paese: d.piva_paese, piva_numero: d.piva_numero } });
+        await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'cliente', entita_id: c.id, esito: 'successo', dettaglio: { etichetta: c.soggetto.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
       } else {
-        const f = await tx.fornitori.findUnique({ where: { id: BigInt(s.soggetto_id) }, include: { corrente: true } });
-        if (!f?.corrente) throw new NotFoundException('Fornitore non trovato');
-        if (f.corrente.piva) throw new ConflictException('Il fornitore ha già una P.IVA');
-        const altri = await tx.fornitori.findMany({ where: { versione_corrente_id: { not: null }, id: { not: f.id } }, include: { corrente: true } });
-        const doppio = altri.find((x) => x.corrente && pivaCanonica(x.corrente.piva) === s.piva);
-        if (doppio) throw new ConflictException(`La P.IVA ${s.piva} è già di ${doppio.corrente!.ragione_sociale}`);
-        const v = f.corrente;
-        const nuova = await tx.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: v.fonte, valido_dal: ora, creato_da: ctx.utente_id ?? null, piva: s.piva, ragione_sociale: v.ragione_sociale, paese: v.paese } });
-        await tx.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: nuova.id } });
-        await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'fornitore', entita_id: f.id, esito: 'successo', dettaglio: { etichetta: v.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
+        const f = await tx.fornitori.findUnique({ where: { id: BigInt(s.soggetto_id) }, include: { soggetto: true } });
+        if (!f?.soggetto) throw new NotFoundException('Fornitore non trovato');
+        if (f.soggetto.piva_numero) throw new ConflictException('Il fornitore ha già una P.IVA');
+        const d = pivaDivisa(s.piva, f.soggetto.paese);
+        await tx.soggetti.update({ where: { id: f.soggetto.id }, data: { piva_paese: d.piva_paese, piva_numero: d.piva_numero } });
+        await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'fornitore', entita_id: f.id, esito: 'successo', dettaglio: { etichetta: f.soggetto.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
       }
       return dettaglioDocumento(tx, did);
     });
@@ -1135,33 +1130,30 @@ export class DocumentiController {
         throw new BadRequestException('Tipo del documento non valido');
       }
 
-      // fornitore con la versione corrente (D-46); null svuota i due campi insieme
+      // fornitore (D-224 §19: niente versione); null svuota il campo
       let fornitore_id: bigint | null = d.fornitore_id;
-      let fornitore_versione_id: bigint | null = d.fornitore_versione_id;
       if ('fornitore_id' in testata) {
         const f = testoO(testata.fornitore_id);
         if (f == null) {
           fornitore_id = null;
-          fornitore_versione_id = null;
         } else {
           const n = Number(f);
           if (!Number.isInteger(n) || n < 1) throw new BadRequestException('Fornitore non valido');
-          const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(f) }, select: { versione_corrente_id: true } });
-          if (!fornitore?.versione_corrente_id) throw new BadRequestException('Fornitore non valido');
+          const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(f) }, select: { id: true } });
+          if (!fornitore) throw new BadRequestException('Fornitore non valido');
           fornitore_id = BigInt(f);
-          fornitore_versione_id = fornitore.versione_corrente_id;
         }
       }
 
-      // cliente scelto a mano (campo `cliente_id`): deve esistere con la versione corrente, come il fornitore.
+      // cliente scelto a mano (campo `cliente_id`): deve esistere, come il fornitore.
       // Si salva fra i campi letti (TESTATA_CAMPI) perché il documento non ha una colonna cliente (da documentare, §19).
       if ('cliente_id' in testata) {
         const f = testoO(testata.cliente_id);
         if (f != null) {
           const n = Number(f);
           if (!Number.isInteger(n) || n < 1) throw new BadRequestException('Cliente non valido');
-          const cliente = await tx.clienti.findUnique({ where: { id: BigInt(f) }, select: { versione_corrente_id: true } });
-          if (!cliente?.versione_corrente_id) throw new BadRequestException('Cliente non valido');
+          const cliente = await tx.clienti.findUnique({ where: { id: BigInt(f) }, select: { id: true } });
+          if (!cliente) throw new BadRequestException('Cliente non valido');
         }
       }
 
@@ -1250,7 +1242,7 @@ export class DocumentiController {
       const daErrore = d.stato === 'errore';
       await tx.documenti_in_arrivo.update({
         where: { id: did },
-        data: { stato: 'da_controllare', tipo, fornitore_id, fornitore_versione_id, errore: null, ...(daErrore ? { tentativi: 0 } : {}) },
+        data: { stato: 'da_controllare', tipo, fornitore_id, errore: null, ...(daErrore ? { tentativi: 0 } : {}) },
       });
       const val = await valutaLettura(tx, did);
       await tx.documenti_in_arrivo.update({
@@ -1966,11 +1958,11 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
   const fid = BigInt(b.fornitore_id), cid = BigInt(b.cliente_id);
   await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${fid} FOR UPDATE`;
   const [f, c] = await Promise.all([
-    tx.fornitori.findUnique({ where: { id: fid }, select: { versione_corrente_id: true, corrente: { select: { ragione_sociale: true } } } }),
-    tx.clienti.findUnique({ where: { id: cid }, select: { versione_corrente_id: true } }),
+    tx.fornitori.findUnique({ where: { id: fid }, select: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, indirizzo: true } } } }),
+    tx.clienti.findUnique({ where: { id: cid }, select: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, indirizzo: true } } } }),
   ]);
-  if (!f?.versione_corrente_id) throw new BadRequestException('Fornitore non trovato');
-  if (!c?.versione_corrente_id) throw new BadRequestException('Cliente non trovato');
+  if (!f) throw new BadRequestException('Fornitore non trovato');
+  if (!c) throw new BadRequestException('Cliente non trovato');
   // l'agenzia cliente × fornitore alla data dell'ordine dà il subagente e l'agente (D-60): senza, la pratica non si apre
   const ag = await tx.interscambio.findFirst({
     where: { cliente_id: cid, fornitore_id: fid, valido_dal: { lte: new Date(b.data) }, OR: [{ valido_al: null }, { valido_al: { gt: new Date(b.data) } }] },
@@ -1990,7 +1982,7 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
   if (!sc) {
     // D-162: 409 con i dati per configurare le percentuali lì, invece di rimandare in Fornitori
     const haPercentuali = !!(await tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid }, select: { id: true } }));
-    scaglioneMancante({ fornitore_id: fid, fornitore: f.corrente?.ragione_sociale ?? 'Il fornitore', sconto: Number(ag.sconto), data: b.data, ha_percentuali: haPercentuali });
+    scaglioneMancante({ fornitore_id: fid, fornitore: f.soggetto?.ragione_sociale ?? 'Il fornitore', sconto: Number(ag.sconto), data: b.data, ha_percentuali: haPercentuali });
   }
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ordini_fornitore_testata.numero_ordine'))`;
   const anno = b.data.slice(0, 4);
@@ -2004,7 +1996,16 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
     if (gia) throw new ConflictException(`Il fornitore ha già una pratica per l'ordine ${b.numero}`);
   }
   const t = await tx.ordini_fornitore_testata.create({ data: {
-    fornitore_id: fid, fornitore_versione_id: f.versione_corrente_id, cliente_id: cid, cliente_versione_id: c.versione_corrente_id,
+    fornitore_id: fid, cliente_id: cid,
+    // D-224 §19: fotografia leggera del cliente e del fornitore alla creazione della pratica
+    fornitore_ragione_sociale: f.soggetto?.ragione_sociale ?? '',
+    fornitore_piva_paese: f.soggetto?.piva_paese ?? null,
+    fornitore_piva_numero: f.soggetto?.piva_numero ?? null,
+    fornitore_indirizzo: f.soggetto?.indirizzo ?? null,
+    cliente_ragione_sociale: c.soggetto?.ragione_sociale ?? '',
+    cliente_piva_paese: c.soggetto?.piva_paese ?? null,
+    cliente_piva_numero: c.soggetto?.piva_numero ?? null,
+    cliente_indirizzo: c.soggetto?.indirizzo ?? null,
     numero_ordine, numero_ordine_fornitore: b.numero ?? null, data_ordine: new Date(b.data), importo_merce: b.importo ?? null, agente_id: ag.subagente?.agente_id ?? null,
   } });
   await logEvent(tx, {

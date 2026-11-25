@@ -40,7 +40,7 @@ async function entra(utente: string) {
 }
 let op: Awaited<ReturnType<typeof entra>>, lett: Awaited<ReturnType<typeof entra>>;
 
-const fornitore = async (nome: string) => (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: nome } } })).fornitore_id;
+const fornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
 const rigaDi = (S: any, id: string) => righeLiquidazione(S, 2026, 3).find((r: any) => r.documento_id === id);
 /** Una fattura liquidabile del 3° trimestre di un fornitore che paga sul fatturato (non maturato). */
 const fatturaFatturato = async () => {
@@ -168,15 +168,12 @@ describe('PUT /api/documenti-fiscali/:id/correzione', () => {
   });
 
   it('senza subagente: la correzione della quota è rifiutata (400)', async () => {
-    const cli = await db.clienti.create({ data: {} });
-    const cliv = await db.clienti_versioni.create({ data: { cliente_id: cli.id, fonte: 'integra', ragione_sociale: 'Cliente Senza Sub', valido_dal: new Date('2025-01-01') } });
-    await db.clienti.update({ where: { id: cli.id }, data: { versione_corrente_id: cliv.id } });
-    const forn = await db.fornitori.create({ data: {} });
-    const fornv = await db.fornitori_versioni.create({ data: { fornitore_id: forn.id, fonte: 'integra', ragione_sociale: 'Fornitore Senza Sub', valido_dal: new Date('2025-01-01') } });
-    await db.fornitori.update({ where: { id: forn.id }, data: { versione_corrente_id: fornv.id } });
+    const cli = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Senza Sub' } } } });
+    const forn = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Sub' } } } });
     await db.interscambio.create({ data: { subagente_id: null, cliente_id: cli.id, fornitore_id: forn.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
     const t = await db.ordini_fornitore_testata.create({ data: {
-      fornitore_id: forn.id, fornitore_versione_id: fornv.id, cliente_id: cli.id, cliente_versione_id: cliv.id,
+      fornitore_id: forn.id, cliente_id: cli.id,
+      fornitore_ragione_sociale: 'Fornitore Senza Sub', cliente_ragione_sociale: 'Cliente Senza Sub',
       numero_ordine: 'OF-SS/2026/001', data_ordine: new Date('2026-01-10'), importo_merce: 1000,
     } });
     const d = await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'fattura', numero: 'F-SS-1', data: new Date('2026-07-15'), importo: 1000 } });

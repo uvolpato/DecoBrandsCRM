@@ -88,7 +88,7 @@ export async function sistemaDati(tx: Tx, r: ResocontoSistemaDati = report) {
     if (!letto.fornitore) continue;
     const f = await risolviFornitore(tx, letto.fornitore);
     if (!f) continue;
-    await tx.documenti_in_arrivo.update({ where: { id }, data: { fornitore_id: f.fornitore_id, fornitore_versione_id: f.fornitore_versione_id } });
+    await tx.documenti_in_arrivo.update({ where: { id }, data: { fornitore_id: f.fornitore_id } });
     r.fornitori_riconosciuti++;
     r.fornitori_toccati.push(`documento ${id} → fornitore ${f.fornitore_id}`);
   }

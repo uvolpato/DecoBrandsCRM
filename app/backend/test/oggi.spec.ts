@@ -194,9 +194,9 @@ describe('F5-A1 pagina Oggi', () => {
   });
 
   it('GET/POST /api/solleciti/bollettini: testo dai documenti del mese ed evento', async () => {
-    const gries = await db.fornitori.findFirstOrThrow({ where: { corrente: { ragione_sociale: { startsWith: 'Gries' } } }, include: { corrente: true } });
+    const gries = await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } }, include: { soggetto: true } });
     const r = (await op.get(`/api/solleciti/bollettini?fornitore_id=${gries.id}&anno=2026&mese=8`).expect(200)).body;
-    expect(r.fornitore).toBe(gries.corrente!.ragione_sociale);
+    expect(r.fornitore).toBe(gries.soggetto!.ragione_sociale);
     expect(r.documenti).toBeGreaterThan(0);
     expect(r.testo).toContain('bollettino provvigioni di agosto 2026');
     expect(r.testo).toContain('Grazie,\nDecobrands SRL');
@@ -295,13 +295,13 @@ describe('documenti da decidere: titolo e dettaglio', () => {
     campi?: { campo: string; valore: string }[];
   }) {
     const gries = await db.fornitori.findFirstOrThrow({
-      where: { corrente: { ragione_sociale: { startsWith: 'Gries' } } }, include: { corrente: true } });
+      where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } }, include: { soggetto: true } });
     const doc = await db.documenti_in_arrivo.create({
       data: {
         origine: 'caricamento', file_nome: dati.file_nome,
         file_hash: createHash('sha256').update(dati.file_nome).digest('hex'),
         file_percorso: 'in_arrivo/prova/' + dati.file_nome, stato: dati.stato ?? 'da_controllare', tipo: dati.tipo ?? null,
-        fornitore_id: dati.fornitore ? gries.id : null, fornitore_versione_id: dati.fornitore ? gries.corrente!.id : null,
+        fornitore_id: dati.fornitore ? gries.id : null,
         livello: dati.livello ?? 'da_controllare', ricevuto_il: new Date('2026-09-01T08:00:00+02:00'),
         letto_il: dati.letto ? new Date('2026-09-01T08:05:00+02:00') : null,
       },
@@ -377,16 +377,13 @@ describe('documenti da decidere: titolo e dettaglio', () => {
 
 describe('A4-02: bollettini dell\'anno prima', () => {
   it('a gennaio il bollettino di dicembre dell\'anno prima non arrivato si sollecita', async () => {
-    const cliente = await db.clienti.findFirstOrThrow({ where: { attivo: true, versione_corrente_id: { not: null } } });
-    const f = await db.fornitori.create({ data: { giorno_bollettino: 15 } });
-    const fv = await db.fornitori_versioni.create({
-      data: { fornitore_id: f.id, fonte: 'crm', ragione_sociale: 'Fornitore Dicembre' },
-    });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: fv.id } });
+    const cliente = await db.clienti.findFirstOrThrow({ where: { attivo: true }, include: { soggetto: true } });
+    const f = await db.fornitori.create({ data: { giorno_bollettino: 15, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Dicembre' } } } });
     const t = await db.ordini_fornitore_testata.create({
       data: {
-        fornitore_id: f.id, fornitore_versione_id: fv.id, numero_ordine: 'OF/2026/990',
-        data_ordine: new Date('2026-12-01'), cliente_id: cliente.id, cliente_versione_id: cliente.versione_corrente_id!,
+        fornitore_id: f.id, numero_ordine: 'OF/2026/990',
+        data_ordine: new Date('2026-12-01'), cliente_id: cliente.id,
+        fornitore_ragione_sociale: 'Fornitore Dicembre', cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
       },
     });
     await db.ordini_fornitore_documenti.create({

@@ -25,23 +25,20 @@ const L = (over: Partial<Letto>): Letto => ({
 const giorno = (s: string) => new Date(s + 'T00:00:00Z');
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: {} });
-  const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: nome } });
-  await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
-  return { id: f.id, versione_id: v.id };
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string) {
-  const c = await db.clienti.create({ data: {} });
-  const v = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: nome, piva } });
-  await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: v.id } });
-  return { id: c.id, versione_id: v.id };
+  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '') } } } });
+  return { id: c.id };
 }
 
 /** Una pratica marchiata col numero d'ordine del fornitore, con agenzia cliente × fornitore. */
-async function creaPratica(f: { id: bigint; versione_id: bigint }, c: { id: bigint; versione_id: bigint }, sub: bigint, numeroOrdineFornitore: string, numero = 'OF/2026/001') {
+async function creaPratica(f: { id: bigint }, c: { id: bigint }, sub: bigint, numeroOrdineFornitore: string, numero = 'OF/2026/001') {
   const t = await db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: f.id, fornitore_versione_id: f.versione_id, cliente_id: c.id, cliente_versione_id: c.versione_id,
+      fornitore_id: f.id, cliente_id: c.id,
+      fornitore_ragione_sociale: '', cliente_ragione_sociale: '',
       numero_ordine: numero, numero_ordine_fornitore: numeroOrdineFornitore, data_ordine: giorno('2026-04-08'),
     },
   });
@@ -80,10 +77,10 @@ describe('estraiNumeroOrdine (D-170)', () => {
 });
 
 describe('aggancio per numero d’ordine del fornitore (D-169)', () => {
-  let arte: { id: bigint; versione_id: bigint };
-  let gasper: { id: bigint; versione_id: bigint };
-  let agri: { id: bigint; versione_id: bigint };
-  let altro: { id: bigint; versione_id: bigint };
+  let arte: { id: bigint };
+  let gasper: { id: bigint };
+  let agri: { id: bigint };
+  let altro: { id: bigint };
   let sub: bigint;
 
   beforeEach(async () => {

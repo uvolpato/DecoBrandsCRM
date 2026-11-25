@@ -44,7 +44,7 @@ let op: Awaited<ReturnType<typeof entra>>;
 let lett: Awaited<ReturnType<typeof entra>>;
 let dati: Awaited<ReturnType<typeof entra>>; // responsabile dei dati, senza l'area provvigioni
 
-const fornitore = async (nome: string) => (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: nome } } })).fornitore_id;
+const fornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
 const bollettino = async (nome: string, mese: number) => (await db.bollettini_testata.findFirstOrThrow({ where: { fornitore_id: await fornitore(nome), mese, anno: 2026 } })).id;
 const documento = async (numero: string) => (await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { numero } })).id;
 const eventi = (codice: string, entita_id: bigint) => db.registro.count({ where: { codice, entita_id } });
@@ -324,9 +324,8 @@ describe('contestazione (Ing\'s agosto)', () => {
 describe('due chiusure insieme (V13, D-36)', () => {
   it('una 200 e una 409: il bollettino si chiude una volta, con un solo evento', async () => {
     const gries = await fornitore('Gries');
-    const f = await db.fornitori.findUniqueOrThrow({ where: { id: gries } });
     // ottobre 2026: nessuna riga e nessun documento, si chiude senza decisioni (i bollettini del seed restano 7)
-    const id = (await db.bollettini_testata.create({ data: { fornitore_id: gries, fornitore_versione_id: f.versione_corrente_id!, mese: 10, anno: 2026 } })).id;
+    const id = (await db.bollettini_testata.create({ data: { fornitore_id: gries, mese: 10, anno: 2026 } })).id;
     const esiti = await Promise.allSettled([
       op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }),
       op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }),

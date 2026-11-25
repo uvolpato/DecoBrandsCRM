@@ -110,8 +110,8 @@ export type Documento = Pratica['documenti'][number];
 
 const CON_RIGHE = { righe: { orderBy: { id: 'asc' } }, attese: { orderBy: { id: 'asc' } } } satisfies Prisma.bollettini_testataInclude;
 type Righe = {
-  fornitori: Prisma.fornitoriGetPayload<{ include: { corrente: true } }>[];
-  clienti: Prisma.clientiGetPayload<{ include: { corrente: true } }>[];
+  fornitori: Prisma.fornitoriGetPayload<{ include: { soggetto: true } }>[];
+  clienti: Prisma.clientiGetPayload<{ include: { soggetto: true } }>[];
   subagenti: Prisma.subagentiGetPayload<object>[];
   scaglioni: Prisma.provvigioni_scaglioniGetPayload<object>[];
   eccezioni: Prisma.provvigioni_eccezioniGetPayload<object>[];
@@ -124,8 +124,8 @@ type Righe = {
 /** `oggi` come nel prototipo (M.oggi): le prove lo fissano al 04/09/2026. */
 export async function caricaDati(db: Db, oggi = giornoRoma(new Date())) {
   const [fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
-    db.fornitori.findMany({ include: { corrente: true } }),
-    db.clienti.findMany({ include: { corrente: true } }),
+    db.fornitori.findMany({ include: { soggetto: true } }),
+    db.clienti.findMany({ include: { soggetto: true } }),
     db.subagenti.findMany(),
     db.provvigioni_scaglioni.findMany({ orderBy: { id: 'asc' } }),
     db.provvigioni_eccezioni.findMany(),
@@ -155,8 +155,8 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
     return { data: { gte: dal, lt: al } };
   });
   const [fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini] = await Promise.all([
-    db.fornitori.findMany({ where: { id: fornitore_id }, include: { corrente: true } }),
-    db.clienti.findMany({ where: { id: cliente_id }, include: { corrente: true } }),
+    db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
+    db.clienti.findMany({ where: { id: cliente_id }, include: { soggetto: true } }),
     db.subagenti.findMany({ where: { agenzie: { some: { cliente_id, fornitore_id } } } }),
     db.provvigioni_scaglioni.findMany({ where: { fornitore_id }, orderBy: { id: 'asc' } }),
     db.provvigioni_eccezioni.findMany({ where: { fornitore_id } }),
@@ -183,7 +183,7 @@ export async function caricaDatiBollettino(db: Db, bollettino: bigint, oggi = gi
   const { fornitore_id } = b;
   const dal = new Date(Date.UTC(b.anno, b.mese - 1, 1)), al = new Date(Date.UTC(b.anno, b.mese, 1));
   const [fornitori, testate, scaglioni, eccezioni] = await Promise.all([
-    db.fornitori.findMany({ where: { id: fornitore_id }, include: { corrente: true } }),
+    db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
     db.ordini_fornitore_testata.findMany({
       where: { fornitore_id, documenti: { some: { tipo: { in: ['fattura', 'nota_credito'] }, OR: [
         { data: { gte: dal, lt: al } },
@@ -198,7 +198,7 @@ export async function caricaDatiBollettino(db: Db, bollettino: bigint, oggi = gi
   const clienti = [...new Set(testate.map((t) => t.cliente_id))];
   const delMese = testate.flatMap((t) => t.documenti).filter((d) => fiscale(d.tipo) && d.data >= dal && d.data < al);
   const [cl, interscambio, altri] = await Promise.all([
-    db.clienti.findMany({ where: { id: { in: clienti } }, include: { corrente: true } }),
+    db.clienti.findMany({ where: { id: { in: clienti } }, include: { soggetto: true } }),
     db.interscambio.findMany({ where: { fornitore_id, cliente_id: { in: clienti } }, orderBy: { id: 'asc' } }),
     fornitori[0]?.tipo_provvigione === 'maturato' && delMese.length
       ? db.bollettini_testata.findMany({
@@ -289,14 +289,14 @@ function componi(oggi: string, { fornitori, clienti, subagenti, scaglioni, eccez
   return {
     oggi,
     fornitori: new Map(fornitori.map((f) => [id(f.id), {
-      id: id(f.id), nome: f.corrente?.ragione_sociale ?? '', maturazione: f.tipo_provvigione,
+      id: id(f.id), nome: f.soggetto?.ragione_sociale ?? '', maturazione: f.tipo_provvigione,
       giorni_conferma: f.giorni_attesa_conferma, giorno_bollettino: f.giorno_bollettino, giorni_incasso: f.giorni_incasso,
       spese_base_provvigione: f.spese_base_provvigione, // D-183: le spese entrano nella base?
       raggruppamento: f.raggruppamento, // D-199: documento | riga
       scaglioni_esatti: f.scaglioni_esatti, // D-200: solo sconti esatti (±0,05)
       primo_documento_conferma: f.primo_documento_conferma, // D-223: il primo documento è già la conferma
     }])),
-    clienti: new Map(clienti.map((c) => [id(c.id), { id: id(c.id), piva: c.corrente?.piva ?? null, nome: c.corrente?.ragione_sociale ?? '' }])),
+    clienti: new Map(clienti.map((c) => [id(c.id), { id: id(c.id), piva: c.soggetto?.piva_numero ?? null, nome: c.soggetto?.ragione_sociale ?? '' }])),
     subagenti: new Map(subagenti.map((s) => [id(s.id), { id: id(s.id), nome: `${s.nome} ${s.cognome}`, attivo: s.attivo }])),
     scaglioni: scaglioni.map((s) => ({
       id: id(s.id), fornitore_id: id(s.fornitore_id), sconto: s.sconto_min, pct_agente: s.pct_agente, pct_sub: s.pct_subagente, valido_dal: iso(s.valido_dal),

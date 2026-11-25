@@ -29,18 +29,14 @@ const L = (over: Partial<Letto>): Letto => ({
 });
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: {} });
-  const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: nome } });
-  await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
-  return { id: f.id, versione_id: v.id };
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  return { id: f.id };
 }
 async function creaCliente(nome: string) {
-  const c = await db.clienti.create({ data: {} });
-  const v = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: nome } });
-  await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: v.id } });
-  return { id: c.id, versione_id: v.id };
+  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  return { id: c.id };
 }
-async function creaAgenzia(f: { id: bigint; versione_id: bigint }, c: { id: bigint }, codice: string, daConfermare = false) {
+async function creaAgenzia(f: { id: bigint }, c: { id: bigint }, codice: string, daConfermare = false) {
   const agente = await db.agenti.findFirst({ where: { codice: 'DECO' } }) ?? await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
   const sub = await db.subagenti.findFirst({ where: { codice: 'SUB1' } }) ?? await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: codice, valido_dal: giorno('2025-01-01'), da_confermare: daConfermare } });
@@ -48,25 +44,22 @@ async function creaAgenzia(f: { id: bigint; versione_id: bigint }, c: { id: bigi
 }
 
 /** Pratica marchiata col numero d'ordine del fornitore. */
-async function creaPratica(f: { id: bigint; versione_id: bigint }, c: { id: bigint; versione_id: bigint }, numeroOrdine: string, numero = 'OF/2026/001') {
+async function creaPratica(f: { id: bigint }, c: { id: bigint }, numeroOrdine: string, numero = 'OF/2026/001') {
   return db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: f.id, fornitore_versione_id: f.versione_id, cliente_id: c.id, cliente_versione_id: c.versione_id,
+      fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: '', cliente_ragione_sociale: '',
       numero_ordine: numero, numero_ordine_fornitore: numeroOrdine, data_ordine: giorno('2026-04-08'),
     },
   });
 }
 
 async function arrivo(opts: { stato?: string; tipo?: string | null; fornitore_id?: bigint | null; campi?: [string, string | null][] } = {}) {
-  const versione = opts.fornitore_id != null
-    ? (await db.fornitori.findUniqueOrThrow({ where: { id: opts.fornitore_id } })).versione_corrente_id
-    : null;
   const r = await db.documenti_in_arrivo.create({
     data: {
       origine: 'email', file_nome: `d${++n}.pdf`, stato: opts.stato ?? 'da_controllare',
       ricevuto_il: new Date('2026-09-04T10:00:00Z'),
       file_hash: createHash('sha256').update(String(n)).digest('hex'), file_percorso: `in_arrivo/d${n}.pdf`,
-      tipo: opts.tipo ?? null, fornitore_id: opts.fornitore_id ?? null, fornitore_versione_id: versione,
+      tipo: opts.tipo ?? null, fornitore_id: opts.fornitore_id ?? null,
     },
   });
   if (opts.campi?.length) {
@@ -116,8 +109,8 @@ beforeEach(async () => {
 });
 
 describe('esitoCodiceCliente (D-175)', () => {
-  let arte: { id: bigint; versione_id: bigint };
-  let agri: { id: bigint; versione_id: bigint };
+  let arte: { id: bigint };
+  let agri: { id: bigint };
 
   beforeEach(async () => {
     arte = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
@@ -169,7 +162,6 @@ describe('riconosciuto all’apertura (D-175)', () => {
     // …e salva il fornitore: l'elenco ora vede il nome, non «non riconosciuto»
     const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
     expect(dopo.fornitore_id).toBe(arte.id);
-    expect(dopo.fornitore_versione_id).toBe(arte.versione_id);
     const elenco = await op.get('/documenti?stato=da_controllare').expect(200);
     const riga = (elenco.body.documenti as { id: string; fornitore: string | null }[]).find((x) => x.id === String(d.id));
     expect(riga?.fornitore).toBe('ARTE WOHNACCESSORIES GMBH & CO.KG');

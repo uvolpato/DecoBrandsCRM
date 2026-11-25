@@ -36,29 +36,29 @@ async function pulisciPonte() {
 
 async function mettiCliente(r: Record<string, unknown>) {
   const base = {
-    id_integra: 1, codice: 'C00001', ragione_sociale: 'Cliente Uno', piva: '12345678901',
-    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'Italia',
+    id_integra: 1, codice: 'C00001', codice_master: null, ragione_sociale: 'Cliente Uno', piva: '12345678901',
+    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'IT',
     email: null, pec: null, codice_agente: null, attivo: true, modificato_il: data('2026-09-04T09:00:00Z'),
   };
   const v = { ...base, ...r };
   await ponte.query(
-    `INSERT INTO public.integra_v_clienti (id_integra, codice, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, codice_agente, attivo, modificato_il)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-    [v.id_integra, v.codice, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.codice_agente, v.attivo, v.modificato_il],
+    `INSERT INTO public.integra_v_clienti (id_integra, codice, codice_master, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, codice_agente, attivo, modificato_il)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+    [v.id_integra, v.codice, v.codice_master, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.codice_agente, v.attivo, v.modificato_il],
   );
 }
 
 async function mettiFornitore(r: Record<string, unknown>) {
   const base = {
-    id_integra: 1, codice: 'F00001', ragione_sociale: 'Fornitore Uno', piva: '12345678901',
-    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'Italia',
+    id_integra: 1, codice: 'F00001', codice_master: null, ragione_sociale: 'Fornitore Uno', piva: '12345678901',
+    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'IT',
     email: null, pec: null, attivo: true, modificato_il: data('2026-09-04T09:00:00Z'),
   };
   const v = { ...base, ...r };
   await ponte.query(
-    `INSERT INTO public.integra_v_fornitori (id_integra, codice, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, attivo, modificato_il)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-    [v.id_integra, v.codice, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.attivo, v.modificato_il],
+    `INSERT INTO public.integra_v_fornitori (id_integra, codice, codice_master, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, attivo, modificato_il)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    [v.id_integra, v.codice, v.codice_master, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.attivo, v.modificato_il],
   );
 }
 
@@ -124,58 +124,58 @@ describe('un giro', () => {
     expect(await db.registro.count({ where: { codice: 'integra.piva_mancante' } })).toBe(0);
   });
 
-  it('secondo giro senza cambi: nessuna versione nuova', async () => {
+  it('secondo giro senza cambi: nessuna modifica al soggetto', async () => {
     await importaCliente({});
     await sincronizzaGiro(db, ponte, ora);
     const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
     expect(c.clienti.versioni).toBe(0);
-    expect(await db.clienti_versioni.count()).toBe(1);
   });
 
-  it('cambia la ragione sociale: nuova versione, vecchia intatta, pratica ancora sulla vecchia', async () => {
+  it('cambia la ragione sociale: il soggetto cambia, la fotografia della pratica resta (D-224)', async () => {
     await importaCliente({});
-    await importaFornitore({});
+    await importaFornitore({ id_integra: 2, piva: '22222222222' });
     await sincronizzaGiro(db, ponte, ora);
-    const cliente = await db.clienti.findFirstOrThrow({ include: { corrente: true } });
-    const fornitore = await db.fornitori.findFirstOrThrow({ include: { corrente: true } });
+    const cliente = await db.clienti.findFirstOrThrow({ include: { soggetto: true } });
+    const fornitore = await db.fornitori.findFirstOrThrow({ include: { soggetto: true } });
     const pratica = await db.ordini_fornitore_testata.create({
       data: {
-        fornitore_id: fornitore.id, fornitore_versione_id: fornitore.corrente!.id,
-        cliente_id: cliente.id, cliente_versione_id: cliente.corrente!.id,
+        fornitore_id: fornitore.id,
+        cliente_id: cliente.id,
+        fornitore_ragione_sociale: fornitore.soggetto.ragione_sociale,
+        cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
         numero_ordine: 'OF/2026/900', data_ordine: new Date('2026-09-01'),
       },
     });
-    const vecchia = cliente.corrente!.id;
     await ponte.query("UPDATE public.integra_v_clienti SET ragione_sociale = 'Cliente Due', modificato_il = now()");
 
     const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 120_000));
     expect(c.clienti.versioni).toBe(1);
-    const dopo = await db.clienti.findUniqueOrThrow({ where: { id: cliente.id } });
-    expect(dopo.versione_corrente_id).not.toBe(vecchia);
-    expect(await db.clienti_versioni.findUniqueOrThrow({ where: { id: vecchia } })).toBeTruthy();
+    const dopo = await db.clienti.findUniqueOrThrow({ where: { id: cliente.id }, include: { soggetto: true } });
+    expect(dopo.soggetto.ragione_sociale).toBe('Cliente Due');
     const praticaDopo = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: pratica.id } });
-    expect(praticaDopo.cliente_versione_id).toBe(vecchia);
+    expect(praticaDopo.cliente_ragione_sociale).toBe('Cliente Uno');
   });
 
-  it('cambia solo modificato_il o solo spazi e maiuscole della P.IVA: nessuna versione nuova', async () => {
+  it('cambia solo modificato_il o solo spazi e maiuscole della P.IVA: nessuna modifica al soggetto', async () => {
     await importaCliente({ piva: '12345678901' });
     await sincronizzaGiro(db, ponte, ora);
     await ponte.query("UPDATE public.integra_v_clienti SET piva = ' IT 123 456 789 01 ', modificato_il = now()");
     const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
     expect(c.clienti.versioni).toBe(0);
-    expect(await db.clienti_versioni.count()).toBe(1);
   });
 
   it('disattivato in Integra: resta, attivo=false, pratiche ancora presenti', async () => {
     await importaCliente({});
-    await importaFornitore({});
+    await importaFornitore({ id_integra: 2, piva: '22222222222' });
     await sincronizzaGiro(db, ponte, ora);
-    const cliente = await db.clienti.findFirstOrThrow({ include: { corrente: true } });
-    const fornitore = await db.fornitori.findFirstOrThrow({ include: { corrente: true } });
+    const cliente = await db.clienti.findFirstOrThrow({ include: { soggetto: true } });
+    const fornitore = await db.fornitori.findFirstOrThrow({ include: { soggetto: true } });
     await db.ordini_fornitore_testata.create({
       data: {
-        fornitore_id: fornitore.id, fornitore_versione_id: fornitore.corrente!.id,
-        cliente_id: cliente.id, cliente_versione_id: cliente.corrente!.id,
+        fornitore_id: fornitore.id,
+        cliente_id: cliente.id,
+        fornitore_ragione_sociale: fornitore.soggetto.ragione_sociale,
+        cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
         numero_ordine: 'OF/2026/901', data_ordine: new Date('2026-09-01'),
       },
     });
@@ -198,24 +198,31 @@ describe('un giro', () => {
     expect(await db.registro.count({ where: { codice: 'integra.piva_mancante', stato: 'aperta' } })).toBe(0);
   });
 
-  it('P.IVA estera di un fornitore: accettata', async () => {
+  it('P.IVA estera di un fornitore: accettata (numero nudo, paese separato)', async () => {
     await importaFornitore({ piva: 'DE123456789' });
     await sincronizzaGiro(db, ponte, ora);
     expect(await db.fornitori.count()).toBe(1);
-    expect((await db.fornitori_versioni.findFirstOrThrow()).piva).toBe('DE123456789');
+    const s = await db.soggetti.findFirstOrThrow();
+    expect(s.piva_paese).toBe('DE');
+    expect(s.piva_numero).toBe('123456789');
   });
 
-  it('P.IVA doppia: anomalia integra.piva_doppia', async () => {
-    const crea = async (codice: string, piva: string, nome: string) => {
-      const c = await db.clienti.create({ data: {} });
-      const v = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', piva, ragione_sociale: nome } });
-      await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: v.id } });
-      await db.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice, entita_id: c.id } });
-    };
-    await crea('C00001', '12345678901', 'Cliente Uno');
-    await crea('C00002', '12345678901', 'Cliente Due');
+  it('due clienti attivi con la stessa P.IVA: anomalia piva_doppia (D-224)', async () => {
+    await importaCliente({ id_integra: 700, codice: 'C00700', piva: '12345678901' });
+    await importaCliente({ id_integra: 701, codice: 'C00701', piva: '12345678901' });
     await sincronizzaGiro(db, ponte, ora);
     expect(await db.registro.count({ where: { codice: 'integra.piva_doppia', stato: 'aperta' } })).toBe(1);
+  });
+
+  it('sede con la stessa P.IVA del cliente principale: nessuna anomalia piva_doppia (D-224)', async () => {
+    await importaCliente({ id_integra: 700, codice: 'C00700', piva: '12345678901' });
+    await importaCliente({ id_integra: 701, codice: 'C00701', piva: '12345678901' });
+    // la seconda è una sede della prima: stessa P.IVA sul master, non è un doppione (§2.7)
+    const padrone = await db.clienti.findFirstOrThrow({ where: { codice: 'C00700' } });
+    const sede = await db.clienti.findFirstOrThrow({ where: { codice: 'C00701' } });
+    await db.sedi.create({ data: { soggetto_id: padrone.soggetto_id, sede_soggetto_id: sede.soggetto_id, tipo: 'SP' } });
+    await sincronizzaGiro(db, ponte, ora);
+    expect(await db.registro.count({ where: { codice: 'integra.piva_doppia', stato: 'aperta' } })).toBe(0);
   });
 
   it('ponte irraggiungibile: esito errore; connessione solo al terzo giro; nessuna password nei testi', async () => {

@@ -58,7 +58,7 @@ async function mesiBollettini(db: PrismaService, oggi: string): Promise<MeseBoll
       FROM generate_series(date_trunc('month', ${oggi}::date) - interval '12 months',
                            date_trunc('month', ${oggi}::date), interval '1 month') g
     )
-    SELECT f.id AS fornitore_id, coalesce(fv.ragione_sociale, '') AS fornitore, p.anno, p.mese,
+    SELECT f.id AS fornitore_id, coalesce(s.ragione_sociale, '') AS fornitore, p.anno, p.mese,
            b.id AS bollettino_id, b.stato,
            coalesce((SELECT count(*) FROM bollettini_righe r WHERE r.testata_id = b.id), 0)::int AS righe,
            (SELECT count(*) FROM ordini_fornitore_documenti d
@@ -69,11 +69,11 @@ async function mesiBollettini(db: PrismaService, oggi: string): Promise<MeseBoll
                    + (least(28, greatest(1, f.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro,
            to_char(p.fine, 'YYYY-MM-DD') AS fine
     FROM fornitori f
-    JOIN fornitori_versioni fv ON fv.id = f.versione_corrente_id
+    JOIN soggetti s ON s.id = f.soggetto_id
     CROSS JOIN periodi p
     LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.anno = p.anno AND b.mese = p.mese
     WHERE f.attivo
-    ORDER BY fv.ragione_sociale, p.anno, p.mese`;
+    ORDER BY s.ragione_sociale, p.anno, p.mese`;
 }
 
 const aperto = (m: MeseBollettino) => m.bollettino_id != null && m.stato !== 'verificato' && m.stato !== 'contestato';
@@ -115,7 +115,7 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false)
     orderBy: { ricevuto_il: 'asc' },
     select: {
       id: true, tipo: true, livello: true, stato: true, file_nome: true, letto_il: true, ricevuto_il: true,
-      fornitore: { select: { ragione_sociale: true } },
+      fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } },
       campi: { where: { campo: { in: ['numero', 'mese', 'data', 'codice_cliente', 'cliente', 'importo_totale', 'fornitore'] } }, select: { campo: true, valore_finale: true, valore_letto: true } },
     },
   });
@@ -217,7 +217,7 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false)
   const vociDocumenti = daDecidere.map((d) => {
     const numero = valore(d, 'numero');
     // il nome letto dal documento (campo `fornitore`) vale finché il fornitore non è abbinato a un'anagrafica
-    const fornitore = d.fornitore?.ragione_sociale ?? valore(d, 'fornitore') ?? 'fornitore non riconosciuto';
+    const fornitore = d.fornitore?.soggetto?.ragione_sociale ?? valore(d, 'fornitore') ?? 'fornitore non riconosciuto';
     const tipoDoc = TIPO_DOC[d.tipo ?? 'altro'] ?? 'documento';
     // bollettino e ordine hanno un'azione propria; gli altri si abbinano. Finché non è letto si dice
     // il file; dopo la lettura tipo e numero, altrimenti tipo e file.

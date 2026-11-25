@@ -150,7 +150,7 @@ async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, 
     const f = nome ? await risolviFornitore(tx, nome) : null;
     await tx.documenti_in_arrivo.update({
       where: { id },
-      data: { tipo, fornitore_id: f?.fornitore_id ?? null, fornitore_versione_id: f?.fornitore_versione_id ?? null },
+      data: { tipo, fornitore_id: f?.fornitore_id ?? null },
     });
     const val = await valutaLettura(tx, id, soglie);
     // D-170: la risposta completa del lettore serve a ricavare campi nuovi dai documenti già letti

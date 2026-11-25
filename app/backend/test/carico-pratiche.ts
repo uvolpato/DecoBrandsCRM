@@ -52,10 +52,10 @@ async function main() {
       await tx.$executeRaw`CREATE TEMP TABLE copie ON COMMIT DROP AS
         SELECT t.id AS vecchio, n, nextval(pg_get_serial_sequence('ordini_fornitore_testata', 'id')) AS nuovo
         FROM ordini_fornitore_testata t, generate_series(1, ${COPIE}) n`;
-      await tx.$executeRaw`INSERT INTO ordini_fornitore_testata (id, fornitore_id, fornitore_versione_id, numero_ordine, data_ordine, cliente_id,
-          cliente_versione_id, agente_id, importo_merce, stato, importo, variazioni, variazione)
-        SELECT c.nuovo, t.fornitore_id, t.fornitore_versione_id, t.numero_ordine || '#' || c.n, t.data_ordine, t.cliente_id,
-          t.cliente_versione_id, t.agente_id, t.importo_merce, t.stato, t.importo, t.variazioni, t.variazione
+      await tx.$executeRaw`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id,
+          agente_id, importo_merce, stato, importo, variazioni, variazione, fornitore_ragione_sociale, cliente_ragione_sociale)
+        SELECT c.nuovo, t.fornitore_id, t.numero_ordine || '#' || c.n, t.data_ordine, t.cliente_id,
+          t.agente_id, t.importo_merce, t.stato, t.importo, t.variazioni, t.variazione, t.fornitore_ragione_sociale, t.cliente_ragione_sociale
         FROM copie c JOIN ordini_fornitore_testata t ON t.id = c.vecchio`;
       await tx.$executeRaw`INSERT INTO ordini_fornitore_righe (testata_id, fase, numero_riga, codice, descrizione, um, quantita, prezzo_unitario, importo)
         SELECT c.nuovo, r.fase, r.numero_riga, r.codice, r.descrizione, r.um, r.quantita, r.prezzo_unitario, r.importo
@@ -66,7 +66,7 @@ async function main() {
     }, { timeout: 120_000 });
     await db.$executeRaw`ANALYZE ordini_fornitore_testata`;
     const n = await db.ordini_fornitore_testata.count();
-    const gries = String((await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id);
+    const gries = String((await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id);
 
     const casi: [string, Record<string, string>][] = [
       ['prima pagina', {}],

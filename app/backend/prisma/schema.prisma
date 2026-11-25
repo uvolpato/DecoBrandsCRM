@@ -13,12 +13,11 @@ datasource db {
 
 // ---------- Anagrafiche (§4.2.1–§4.2.6) ----------
 
-/// Identità del fornitore (D-46, §4.6): l'id non cambia mai. Qui stanno le regole del CRM e i campi
-/// tecnici; i dati descrittivi da Integra stanno in fornitori_versioni, il codice in codici_esterni.
+/// Ruolo fornitore (D-224, §4.2): solo il ruolo e le regole del CRM. I dati descrittivi stanno sul soggetto.
 model fornitori {
   id                     BigInt    @id @default(autoincrement())
-  versione_corrente_id   BigInt? // versione in vigore; sempre una versione di questo fornitore (FK composta)
-  soggetto_id            BigInt?   @unique // anagrafica unica a soggetti (D-102)
+  soggetto_id            BigInt    @unique
+  codice                 String?   @db.VarChar(50) // codice di ruolo di Integra (cla_codstr)
   giorni_attesa_conferma Int       @default(30)
   giorno_bollettino      Int       @default(10) @db.SmallInt // CHECK 1–28 (§5.6, D-03)
   tipo_provvigione       String    @default("fatturato") @db.VarChar(20) // maturato | fatturato (§5.5)
@@ -37,77 +36,29 @@ model fornitori {
   modificato_il          DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
   sincronizzato_il       DateTime? @db.Timestamptz(6)
 
-  corrente  fornitori_versioni?     @relation("corrente", fields: [id, versione_corrente_id], references: [fornitore_id, id], onDelete: Restrict, map: "fornitori_versione_corrente_fkey")
-  soggetto  soggetti?               @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
-  versioni  fornitori_versioni[]    @relation("versioni")
-  scaglioni provvigioni_scaglioni[]
-  eccezioni provvigioni_eccezioni[]
-  agenzie   interscambio[]
-}
-
-/// Dati descrittivi del fornitore da Integra: si aggiungono soltanto (trigger), mai UPDATE né DELETE (D-46).
-model fornitori_versioni {
-  id              BigInt   @id @default(autoincrement())
-  fornitore_id    BigInt
-  valido_dal      DateTime @default(now()) @db.Timestamptz(6)
-  fonte           String   @db.VarChar(10) // integra | crm (CHECK)
-  creato_da       BigInt?
-  piva            String?  @db.VarChar(20) // non univoca: ogni cambio è una versione nuova
-  ragione_sociale String   @db.VarChar(255)
-  paese           String?  @db.VarChar(100)
-
-  fornitore  fornitori                  @relation("versioni", fields: [fornitore_id], references: [id], onDelete: Restrict)
-  autore     utenti?                    @relation(fields: [creato_da], references: [id], onDelete: Restrict)
-  correnti   fornitori[]                @relation("corrente")
+  soggetto   soggetti                  @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
+  scaglioni  provvigioni_scaglioni[]
+  eccezioni  provvigioni_eccezioni[]
+  agenzie    interscambio[]
   pratiche   ordini_fornitore_testata[]
   bollettini bollettini_testata[]
   documenti  documenti_in_arrivo[]
-
-  @@unique([fornitore_id, id])
-  @@index([piva])
-  @@index([ragione_sociale(ops: raw("gin_trgm_ops"))], type: Gin) // ricerca delle Pratiche (A7-24)
 }
 
-/// Identità del cliente, scritta solo dalla sincronizzazione (§4.2.20, D-33, D-46). Dati descrittivi
-/// in clienti_versioni; P.IVA doppie ammesse (D-35).
+/// Ruolo cliente (D-224, §4.2): solo il ruolo. I dati descrittivi stanno sul soggetto. P.IVA doppie ammesse (D-35).
 model clienti {
-  id                   BigInt    @id @default(autoincrement())
-  versione_corrente_id BigInt? // versione in vigore; sempre una versione di questo cliente (FK composta)
-  soggetto_id          BigInt?   @unique // anagrafica unica a soggetti (D-102)
-  attivo               Boolean   @default(true)
-  modificato_il        DateTime? @db.Timestamptz(6) // data di modifica in Integra
-  sincronizzato_il     DateTime? @db.Timestamptz(6)
+  id               BigInt    @id @default(autoincrement())
+  soggetto_id      BigInt    @unique
+  codice           String?   @db.VarChar(50) // codice di ruolo di Integra (cla_codstr)
+  codice_agente    String?   @db.VarChar(50) // codice agente di Integra (cla_agecod); il legame vero arriva in P1b
+  attivo           Boolean   @default(true)
+  modificato_il    DateTime? @db.Timestamptz(6) // data di modifica in Integra
+  sincronizzato_il DateTime? @db.Timestamptz(6)
 
-  corrente clienti_versioni?  @relation("corrente", fields: [id, versione_corrente_id], references: [cliente_id, id], onDelete: Restrict, map: "clienti_versione_corrente_fkey")
-  soggetto soggetti?          @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
-  versioni clienti_versioni[] @relation("versioni")
+  soggetto soggetti             @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
   agenzie  interscambio[]
-}
-
-/// Dati descrittivi del cliente da Integra: si aggiungono soltanto (trigger) (D-46).
-model clienti_versioni {
-  id              BigInt   @id @default(autoincrement())
-  cliente_id      BigInt
-  valido_dal      DateTime @default(now()) @db.Timestamptz(6)
-  fonte           String   @db.VarChar(10) // integra | crm (CHECK)
-  creato_da       BigInt?
-  piva            String?  @db.VarChar(20) // non univoca: Integra può avere P.IVA doppie (D-35)
-  ragione_sociale String   @db.VarChar(255)
-  indirizzo       String?  @db.VarChar(255)
-  cap             String?  @db.VarChar(10)
-  citta           String?  @db.VarChar(100)
-  provincia       String?  @db.VarChar(5)
-  email           String?  @db.VarChar(200)
-
-  cliente  clienti                    @relation("versioni", fields: [cliente_id], references: [id], onDelete: Restrict)
-  autore   utenti?                    @relation(fields: [creato_da], references: [id], onDelete: Restrict)
-  correnti clienti[]                  @relation("corrente")
   pratiche ordini_fornitore_testata[]
   righe    bollettini_righe[]
-
-  @@unique([cliente_id, id])
-  @@index([piva])
-  @@index([ragione_sociale(ops: raw("gin_trgm_ops"))], type: Gin) // ricerca delle Pratiche (A7-24)
 }
 
 /// D-164: nomi letti che l'operatore ha già abbinato a mano a un fornitore o a un cliente. Il documento
@@ -236,12 +187,10 @@ model interscambio {
 model ordini_fornitore_testata {
   id                    BigInt    @id @default(autoincrement())
   fornitore_id          BigInt
-  fornitore_versione_id BigInt
   ordine_cliente_id     BigInt? // senza FK fino alla vendita diretta (§17, D-33)
   numero_ordine         String    @db.VarChar(50)
   data_ordine           DateTime  @db.Date
   cliente_id            BigInt
-  cliente_versione_id   BigInt
   agente_id             BigInt?
   importo_merce         Decimal?  @db.Decimal(12, 2)
   stato                 String    @default("inviato") @db.VarChar(20) // inviato | confermato | fatturato: dal motore (D-52)
@@ -259,16 +208,26 @@ model ordini_fornitore_testata {
   importo               Decimal   @default(0) @db.Decimal(14, 2) // importoPratica
   variazioni            Boolean   @default(false) // haVariazioni
   variazione            Decimal   @default(0) @db.Decimal(14, 2) // scostamento delle righe che variano
+  // D-224 §19: fotografia leggera del cliente e del fornitore alla creazione della pratica: non si aggiorna
+  // con le modifiche dell'anagrafica; pagine ed esportazioni della pratica mostrano questi valori
+  fornitore_ragione_sociale String   @db.VarChar(255)
+  fornitore_piva_paese      String?  @db.Char(2)
+  fornitore_piva_numero     String?  @db.VarChar(30)
+  fornitore_indirizzo       String?  @db.VarChar(255)
+  cliente_ragione_sociale   String   @db.VarChar(255)
+  cliente_piva_paese        String?  @db.Char(2)
+  cliente_piva_numero       String?  @db.VarChar(30)
+  cliente_indirizzo         String?  @db.VarChar(255)
   creato_il             DateTime  @default(now()) @db.Timestamptz(6)
   modificato_il         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  fornitore fornitori_versioni           @relation(fields: [fornitore_id, fornitore_versione_id], references: [fornitore_id, id], onDelete: Restrict, map: "ordini_fornitore_testata_fornitore_versione_fkey")
-  cliente   clienti_versioni             @relation(fields: [cliente_id, cliente_versione_id], references: [cliente_id, id], onDelete: Restrict, map: "ordini_fornitore_testata_cliente_versione_fkey")
-  agente    agenti?                      @relation(fields: [agente_id], references: [id])
-  annullatore utenti?                    @relation("pratica_annullata", fields: [annullata_da], references: [id], onDelete: Restrict)
-  righe     ordini_fornitore_righe[]
-  documenti ordini_fornitore_documenti[]
-  arrivati  documenti_in_arrivo[]
+  fornitore   fornitori                    @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
+  cliente     clienti                      @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
+  agente      agenti?                      @relation(fields: [agente_id], references: [id])
+  annullatore utenti?                      @relation("pratica_annullata", fields: [annullata_da], references: [id], onDelete: Restrict)
+  righe       ordini_fornitore_righe[]
+  documenti   ordini_fornitore_documenti[]
+  arrivati    documenti_in_arrivo[]
 
   @@index([fornitore_id, stato])
   @@index([cliente_id])
@@ -372,20 +331,19 @@ model ordini_fornitore_righe {
 // ---------- Bollettini (§4.2.9–§4.2.10) ----------
 
 model bollettini_testata {
-  id                    BigInt    @id @default(autoincrement())
-  fornitore_id          BigInt
-  fornitore_versione_id BigInt
-  mese                  Int // CHECK 1–12
-  anno                  Int
-  stato                 String    @default("da_verificare") @db.VarChar(20) // da_verificare | verificato | contestato
-  chiuso_il             DateTime? @db.Timestamptz(6) // verificato o contestato: decide il trimestre di storni e riaccrediti (D-11)
-  chiuso_da             BigInt?
-  note                  String?
-  creato_il             DateTime  @default(now()) @db.Timestamptz(6)
-  modificato_il         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  id          BigInt    @id @default(autoincrement())
+  fornitore_id BigInt
+  mese        Int // CHECK 1–12
+  anno        Int
+  stato       String    @default("da_verificare") @db.VarChar(20) // da_verificare | verificato | contestato
+  chiuso_il   DateTime? @db.Timestamptz(6) // verificato o contestato: decide il trimestre di storni e riaccrediti (D-11)
+  chiuso_da   BigInt?
+  note        String?
+  creato_il   DateTime  @default(now()) @db.Timestamptz(6)
+  modificato_il DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
   chiusore  utenti?               @relation(fields: [chiuso_da], references: [id], onDelete: Restrict)
-  fornitore fornitori_versioni    @relation(fields: [fornitore_id, fornitore_versione_id], references: [fornitore_id, id], onDelete: Restrict, map: "bollettini_testata_fornitore_versione_fkey")
+  fornitore fornitori             @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
   righe     bollettini_righe[]
   attese    bollettini_attese[]
   arrivati  documenti_in_arrivo[]
@@ -399,8 +357,7 @@ model bollettini_righe {
   testata_id           BigInt
   fattura_numero       String    @db.VarChar(50)
   fattura_data         DateTime? @db.Date
-  cliente_id           BigInt? // cliente e versione vanno insieme (CHECK)
-  cliente_versione_id  BigInt?
+  cliente_id           BigInt?
   importo_merce        Decimal?  @db.Decimal(12, 2)
   pct_riconosciuta     Decimal?  @db.Decimal(5, 2)
   importo_riconosciuto Decimal   @db.Decimal(12, 2)
@@ -422,7 +379,7 @@ model bollettini_righe {
   testata      bollettini_testata          @relation(fields: [testata_id], references: [id], onDelete: Cascade)
   documento    ordini_fornitore_documenti? @relation(fields: [documento_id], references: [id], onDelete: SetNull)
   liquidazione liquidazioni?               @relation(fields: [liquidazione_id], references: [id], onDelete: Restrict)
-  cliente      clienti_versioni?           @relation(fields: [cliente_id, cliente_versione_id], references: [cliente_id, id], onDelete: Restrict, map: "bollettini_righe_cliente_versione_fkey")
+  cliente      clienti?                    @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
 
   @@index([fattura_numero])
   @@index([cliente_id])
@@ -483,7 +440,6 @@ model documenti_in_arrivo {
   errore                 String?
   tipo                   String?   @db.VarChar(16)
   fornitore_id           BigInt?
-  fornitore_versione_id  BigInt? // fornitore e versione vanno insieme (CHECK)
   livello                String?   @db.VarChar(16) // dal campo meno affidabile in documenti_campi
   controlli              Json?
   lettura_grezza         Json? // D-170: risposta completa del lettore, per ricavare campi nuovi senza rileggere (mai al browser)
@@ -499,7 +455,7 @@ model documenti_in_arrivo {
   motivo_scarto          String?   @db.VarChar(40)
   nota_scarto            String?
 
-  fornitore  fornitori_versioni?          @relation(fields: [fornitore_id, fornitore_versione_id], references: [fornitore_id, id], onDelete: Restrict, map: "documenti_in_arrivo_fornitore_versione_fkey")
+  fornitore  fornitori?                  @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
   pratica    ordini_fornitore_testata?    @relation(fields: [abbinato_pratica_id], references: [id])
   bollettino bollettini_testata?          @relation(fields: [abbinato_bollettino_id], references: [id])
   utente     utenti?                      @relation("documento_utente", fields: [utente_id], references: [id], onDelete: SetNull)
@@ -558,8 +514,6 @@ model utenti {
   eventi             registro[]               @relation("registro_utente")
   visti              registro[]               @relation("registro_visto")
   correzioni         provvigioni_correzioni[]
-  versioni_clienti   clienti_versioni[]
-  versioni_fornitori fornitori_versioni[]
   liquidazioni       liquidazioni[]
   pratiche_annullate ordini_fornitore_testata[] @relation("pratica_annullata")
   bollettini_chiusi  bollettini_testata[]
@@ -685,64 +639,77 @@ model servizi_esecuzioni {
 // strato 0 cambia. Vincoli che Prisma non esprime (P.IVA corta, unicità parziali) stanno nella
 // migrazione 20261108090000_anagrafica_soggetti.
 
-/// Master dell'identità: solo chiavi di riconoscimento. I dati descrittivi restano nelle *_versioni.
+/// Master dell'identità (D-224, §4.1): i dati descrittivi stanno qui, i ruoli in clienti/fornitori/agenti.
+/// Chiavi = codici di Integra: id_integra (id anagrafica) e codice_master (chiave del soggetto, zero-padded).
+/// La P.IVA è divisa (D-224): piva_paese + piva_numero, mai il prefisso dentro il numero.
 model soggetti {
-  id                       BigInt    @id @default(autoincrement())
-  codice                   String    @unique @default(dbgenerated("('C'::text || lpad((nextval('soggetti_codice_seq'::regclass))::text, 6, '0'::text))")) @db.VarChar(20) // D-102: codici da sequenza, mai riusati
-  natura                   String    @db.VarChar(10) // azienda | persona (CHECK)
-  paese                    String    @default("IT") @db.Char(2)
-  piva                     String?   @db.VarChar(30) // come scritta in origine
-  piva_norm                String    @default("") @db.VarChar(20) // maiuscolo, senza spazi né punti (§1.6)
-  codice_fiscale           String?   @db.VarChar(30)
-  cf_norm                  String    @default("") @db.VarChar(20)
-  sorgente                 String    @default("crm") @db.VarChar(20) // integra | vecchio_crm | crm (CHECK)
-  attivo                   Boolean   @default(true)
-  note                     String?
-  creato_il                DateTime  @default(now()) @db.Timestamptz(6)
-  modificato_il            DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
-  modificato_in_origine_il DateTime? @db.Timestamptz(6) // modificato_il della vista Integra (lettura incrementale)
-  sincronizzato_il         DateTime? @db.Timestamptz(6)
+  id               BigInt    @id @default(autoincrement())
+  id_integra       Int?      @unique
+  codice_master    String?   @unique @db.VarChar(20)
+  codice           String    @unique @default(dbgenerated("('C'::text || lpad((nextval('soggetti_codice_seq'::regclass))::text, 6, '0'::text))")) @db.VarChar(20) // D-102: codici da sequenza, mai riusati
+  natura           String    @db.VarChar(10) // azienda | persona (CHECK)
+  ragione_sociale  String    @default("") @db.VarChar(255)
+  ragione_sociale2 String?   @db.VarChar(255)
+  cognome          String?   @db.VarChar(100)
+  nome             String?   @db.VarChar(100)
+  indirizzo        String?   @db.VarChar(255)
+  indirizzo2       String?   @db.VarChar(255)
+  cap              String?   @db.VarChar(10)
+  citta            String?   @db.VarChar(100)
+  provincia        String?   @db.VarChar(5)
+  paese            String    @default("IT") @db.Char(2)
+  piva_paese       String?   @db.Char(2)
+  piva_numero      String?   @db.VarChar(30)
+  codice_fiscale   String?   @db.VarChar(30)
+  cf_norm          String    @default("") @db.VarChar(20)
+  email            String?   @db.VarChar(200)
+  pec              String?   @db.VarChar(200)
+  sorgente         String    @default("crm") @db.VarChar(20) // integra | vecchio_crm | crm (CHECK)
+  attivo           Boolean   @default(true)
+  note             String?
+  creato_il        DateTime  @default(now()) @db.Timestamptz(6)
+  modificato_il    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  sincronizzato_il DateTime? @db.Timestamptz(6)
 
   clienti      clienti[]
   fornitori    fornitori[]
   agenti       agenti[]
   subagenti    subagenti[]
-  sedi         sedi[]
+  sedi         sedi[]               @relation("sede_padrone")
+  sedi_di      sedi[]               @relation("sede_soggetto")
   recapiti     recapiti[]
   contatti     persone_contatti[]
   fatturazione fatturazione?
 
-  // ricerca e controllo dei doppioni sul master (D-102); nomi della migrazione 20261108090000
-  @@index([piva_norm], map: "soggetti_piva_norm_idx")
+  // ricerca e controllo dei doppioni sul master (D-224): la P.IVA è piva_numero (+ piva_paese se dato)
+  @@index([piva_numero], map: "soggetti_piva_numero_idx")
   @@index([cf_norm], map: "soggetti_cf_norm_idx")
 }
 
-/// Sede del soggetto: una catena = un soggetto con N punti vendita (§4.2). Il settore è della sede.
+/// Sede (D-224, §4.3): collegamento padrone → soggetto sede. L'indirizzo della sede sta sul soggetto
+/// puntato da sede_soggetto_id (in Integra la destinazione è un master a sé), non più in proprio.
 model sedi {
-  id          BigInt    @id @default(autoincrement())
-  soggetto_id BigInt
-  tipo        String    @db.VarChar(20) // legale | operativa | punto_vendita | magazzino | fatturazione (CHECK)
-  insegna     String?   @db.VarChar(255)
-  indirizzo   String?   @db.VarChar(255)
-  cap         String?   @db.VarChar(10)
-  citta       String?   @db.VarChar(100)
-  provincia   String?   @db.Char(2)
-  paese       String    @default("IT") @db.Char(2)
-  settore_id  BigInt?
-  gruppo_id   BigInt?
-  predefinita Boolean   @default(false) // una sola per tipo: indice parziale nella migrazione
-  attivo      Boolean   @default(true)
-  valido_dal  DateTime? @db.Date
-  valido_al   DateTime? @db.Date // escluso, NULL = in vigore
+  id               BigInt    @id @default(autoincrement())
+  soggetto_id      BigInt // il cliente padrone (owner)
+  sede_soggetto_id BigInt // il master della destinazione (la sede)
+  tipo             String    @db.VarChar(20) // SP | DL | SA (dst_dsfcod); per le sedi del CRM: legale | operativa | punto_vendita | …
+  abituale         Boolean   @default(false)
+  spedizione       Boolean   @default(false)
+  settore_id       BigInt?
+  gruppo_id        BigInt?
+  attivo           Boolean   @default(true)
+  valido_dal       DateTime? @db.Date
+  valido_al        DateTime? @db.Date // escluso, NULL = in vigore
 
-  soggetto soggetti            @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
-  settore  settori?            @relation(fields: [settore_id], references: [id], onDelete: Restrict)
-  gruppo   gruppi?             @relation(fields: [gruppo_id], references: [id], onDelete: Restrict)
-  recapiti recapiti[]
-  contatti persone_contatti[]
+  soggetto      soggetti            @relation("sede_padrone", fields: [soggetto_id], references: [id], onDelete: Restrict)
+  sede_soggetto soggetti            @relation("sede_soggetto", fields: [sede_soggetto_id], references: [id], onDelete: Restrict)
+  settore       settori?            @relation(fields: [settore_id], references: [id], onDelete: Restrict)
+  gruppo        gruppi?             @relation(fields: [gruppo_id], references: [id], onDelete: Restrict)
+  recapiti      recapiti[]
+  contatti      persone_contatti[]
 
   @@index([soggetto_id])
-  @@index([citta, provincia])
+  @@index([sede_soggetto_id])
 }
 
 /// Recapito del soggetto, di una sua sede o di una persona (§4.3): uno solo dei tre collegamenti.

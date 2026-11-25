@@ -133,7 +133,7 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
     // documento del fornitore: quello con la stessa data, altrimenti il più recente entro la fine del mese
     const candidati = numero ? await tx.ordini_fornitore_documenti.findMany({
       where: { tipo: 'fattura', numero, testata: { fornitore_id: t.fornitore_id } },
-      select: { id: true, data: true, testata: { select: { cliente_id: true, cliente_versione_id: true } } },
+      select: { id: true, data: true, testata: { select: { cliente_id: true } } },
       orderBy: { data: 'desc' },
     }) : [];
     const doc = candidati.length === 1 ? candidati[0]
@@ -148,7 +148,6 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
       quota_pagata: quota == null ? null : new Prisma.Decimal(quota), // null = 100 % (D-201 §19)
       documento_id: doc?.id ?? null,
       cliente_id: doc?.testata.cliente_id ?? null,
-      cliente_versione_id: doc?.testata.cliente_versione_id ?? null,
     });
   }
   if (!dati.length) return 0;

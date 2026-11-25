@@ -1,0 +1,28 @@
+# Punti critici — lavoro «Integra al centro» (24/11/2026, per Ugo)
+
+Da vedere uno per uno alla fine.
+
+1. **Niente ancora in produzione.** P0 e i pacchetti seguenti sono solo su `main` in locale: nessun
+   `git push`, nessun riavvio della 8002, nessuna migrazione su `decobrands_db`. La migrazione di P1a
+   **svuota** anagrafiche, pratiche, documenti, bollettini, liquidazioni e percentuali (D-228): andrà
+   applicata una volta sola, con `pg_dump` prima, quando tutto (P1a→P2) è pronto.
+2. **Ordine cambiato**: P7 (codice del fornitore e ricerca guidata) spostato dopo P1/P2, perché si
+   appoggia su soggetti, clienti e sedi che P1 ricostruisce. P1 diviso in P1a (anagrafica), P1b
+   (agenti), P1c (linee), per tenere il programma funzionante a ogni passo.
+3. ~~P0 — proforma, ogni ordine, comando sulla pratica~~ → **deciso da Ugo (24/11)**, pacchetto P0b
+   dopo P1a: la proforma non conferma nulla se il primo documento è già la conferma; vale come
+   conferma solo il documento che apre la pratica (il sostituto eredita, i parziali no); comando sulla
+   pratica per cambiarlo.
+5. **P0 — schermate**: le modifiche d'interfaccia di P0 (casella sul fornitore, scelta sul documento)
+   non sono ancora state guardate nel browser; le controllo nel collaudo (P5).
+6. **P1a — fatto e corretto da me in controllo**:
+   - la prima versione metteva la P.IVA **unica** sul soggetto: in Integra non lo è (230 sedi con la
+     P.IVA del principale, Decobrands SRL / SRL 2) → tolta, la chiave è `codice_master` (correzioni-2);
+   - `liquidazioni` mancava nello svuotamento D-228 → aggiunta (correzioni-2);
+   - il **paese** ora è la sigla di 2 lettere (IT, DE), non più il nome;
+   - il codice Integra del ruolo sta in due posti (ruolo e `codici_esterni`): da ripulire in P8;
+   - le P.IVA estere senza prefisso (es. DE a 9 cifre) ora si accettano (prima scartate come mancanti);
+   - tolte le prove del vecchio modello a versioni (D-46, D-152 «stessa P.IVA», `piva_doppia`);
+   - i soggetti che sono solo sede compaiono nell'elenco Soggetti come «sede di …», non come clienti.
+7. **Documentazione**: §19 D-224 dice «251 sedi» (sono 255 righe, 253 soggetti); le sezioni «Da
+   documentare» dei resoconti vanno riportate in spec, guida e piano in un pacchetto finale.

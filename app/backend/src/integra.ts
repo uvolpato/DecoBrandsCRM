@@ -6,6 +6,7 @@ import { Richiede, contesto } from './accesso';
 import { integraConfig } from './impostazioni';
 import { PrismaService } from './prisma.service';
 import { apriAnomalia, chiudiAnomalia } from './registro';
+import { pivaDivisa, pivaNumeroValida } from './soggetti';
 
 // Sincronizzazione delle anagrafiche dal database ponte di Integra (F1-A4, §4.5, D-32, D-46).
 // Il CRM non si collega mai a Integra: legge solo le viste dello schema `public`, in sola lettura,
@@ -26,6 +27,7 @@ export interface Conteggi { clienti: ConteggioVista; fornitori: ConteggioVista }
 export interface Riga {
   id_integra: number;
   codice: string | null;
+  codice_master: string | null;
   ragione_sociale: string | null;
   piva: string | null;
   codice_fiscale: string | null;
@@ -46,12 +48,12 @@ export interface Riga {
 export const VISTE: Record<Vista, { vista: string; colonne: string[] }> = {
   clienti: {
     vista: 'integra_v_clienti',
-    colonne: ['id_integra', 'codice', 'ragione_sociale', 'piva', 'codice_fiscale', 'indirizzo', 'cap', 'citta',
+    colonne: ['id_integra', 'codice', 'codice_master', 'ragione_sociale', 'piva', 'codice_fiscale', 'indirizzo', 'cap', 'citta',
       'provincia', 'paese', 'email', 'pec', 'codice_agente', 'attivo', 'modificato_il'],
   },
   fornitori: {
     vista: 'integra_v_fornitori',
-    colonne: ['id_integra', 'codice', 'ragione_sociale', 'piva', 'codice_fiscale', 'indirizzo', 'cap', 'citta',
+    colonne: ['id_integra', 'codice', 'codice_master', 'ragione_sociale', 'piva', 'codice_fiscale', 'indirizzo', 'cap', 'citta',
       'provincia', 'paese', 'email', 'pec', 'attivo', 'modificato_il'],
   },
 };
@@ -80,15 +82,6 @@ function piva(v: unknown): string {
   return /^IT\d{11}$/.test(s) ? s.slice(2) : s;
 }
 
-/**
- * 11 cifre (P.IVA italiana) oppure 2 lettere + almeno 2 caratteri (estero).
- * shortcut: la cifra di controllo italiana non si verifica ancora: le P.IVA dei dati di prova sono
- * inventate e verrebbero scartate tutte; si accende col ponte vero (F0-A8).
- */
-function pivaValida(s: string): boolean {
-  return /^\d{11}$/.test(s) || /^[A-Z]{2}.{2,}$/.test(s);
-}
-
 function norm(campo: string, valore: unknown): string {
   if (campo === 'piva') return piva(valore);
   if (campo === 'email') return mail(valore);
@@ -99,24 +92,26 @@ function cambia(nuovi: Record<string, string | null>, vecchia: Record<string, un
   return Object.entries(nuovi).some(([campo, v]) => norm(campo, v) !== norm(campo, vecchia[campo]));
 }
 
-/** Alcune colonne restano fuori dalle versioni (codice_fiscale, pec, codice_agente, indirizzo/email del fornitore). */
+/** Dati descrittivi del soggetto da scrivere sul master (D-224 §19): la P.IVA è divisa. */
 export function datiCliente(r: Riga) {
+  const { piva_paese, piva_numero } = pivaDivisa(r.piva, r.paese);
   return {
-    piva: piva(r.piva) || null,
     ragione_sociale: testo(r.ragione_sociale),
+    piva_paese, piva_numero,
     indirizzo: testo(r.indirizzo) || null,
     cap: testo(r.cap) || null,
     citta: testo(r.citta) || null,
     provincia: testo(r.provincia) || null,
     email: mail(r.email) || null,
+    codice_fiscale: testo(r.codice_fiscale) || null,
   };
 }
 
 export function datiFornitore(r: Riga) {
+  const { piva_paese, piva_numero } = pivaDivisa(r.piva, r.paese);
   return {
-    piva: piva(r.piva) || null,
     ragione_sociale: testo(r.ragione_sociale),
-    paese: testo(r.paese) || null,
+    piva_paese, piva_numero,
   };
 }
 
@@ -168,13 +163,14 @@ async function identita(db: Db, tipo: Tipo, r: Riga) {
   return db.codici_esterni.findFirst({ where: { sistema: 'integra', tipo, codice: codiceDi(r) } });
 }
 
-/** Una riga della vista aggiorna il cliente se già in anagrafica; altrimenti si ignora (D-111, §4.7.1). */
+/** Una riga della vista aggiorna il cliente se già in anagrafica; altrimenti si ignora (D-111, §4.7.1).
+ *  D-224 §19: i dati descrittivi si scrivono sul soggetto, il codice di ruolo e l'agente sul cliente. */
 async function applicaCliente(db: PrismaService, r: Riga, ora: Date, c: ConteggioVista) {
   const codice = codiceDi(r);
   const trovato = await identita(db, 'cliente', r);
   if (!trovato) return; // D-111: chi non è in anagrafica lo importa chi ha il documento
-  const valida = piva(r.piva);
-  if (!pivaValida(valida)) {
+  const { piva_paese, piva_numero } = pivaDivisa(r.piva, r.paese);
+  if (!piva_numero || !pivaNumeroValida(piva_numero, piva_paese)) {
     c.scartati++;
     await apriAnomalia(db, {
       servizio: 'integra', codice: 'integra.piva_mancante', chiave: codice,
@@ -183,18 +179,16 @@ async function applicaCliente(db: PrismaService, r: Riga, ora: Date, c: Conteggi
     return;
   }
   const dati = datiCliente(r);
-  const tecnici = { attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora };
+  const tecnici = { codice, codice_agente: testo(r.codice_agente) || null, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora };
   await db.$transaction(async (tx) => {
-    const attuale = await tx.clienti.findUnique({ where: { id: trovato.entita_id }, include: { corrente: true } });
+    const attuale = await tx.clienti.findUnique({ where: { id: trovato.entita_id }, include: { soggetto: true } });
     if (!attuale) throw new Error(`codice ${codice} punta a un cliente che non c'è`);
-    const versione = !attuale.corrente || cambia(dati, attuale.corrente)
-      ? await tx.clienti_versioni.create({ data: { cliente_id: attuale.id, fonte: 'integra', valido_dal: ora, ...dati } })
-      : null;
-    await tx.clienti.update({
-      where: { id: attuale.id },
-      data: { ...tecnici, ...(versione ? { versione_corrente_id: versione.id } : {}) }, // mai i campi del CRM
-    });
-    if (versione) c.versioni++;
+    const soggetto = attuale.soggetto;
+    if (soggetto && cambia(dati, soggetto)) {
+      await tx.soggetti.update({ where: { id: soggetto.id }, data: { ...dati, sincronizzato_il: ora } });
+      c.versioni++;
+    }
+    await tx.clienti.update({ where: { id: attuale.id }, data: tecnici }); // mai i campi del CRM
   });
   await chiudiAnomalia(db, 'integra', 'integra.piva_mancante', codice, ora);
   if (r.attivo === false) c.disattivati++;
@@ -204,8 +198,8 @@ async function applicaFornitore(db: PrismaService, r: Riga, ora: Date, c: Conteg
   const codice = codiceDi(r);
   const trovato = await identita(db, 'fornitore', r);
   if (!trovato) return; // D-111: chi non è in anagrafica lo importa chi ha il documento
-  const valida = piva(r.piva);
-  if (!pivaValida(valida)) {
+  const { piva_paese, piva_numero } = pivaDivisa(r.piva, r.paese);
+  if (!piva_numero || !pivaNumeroValida(piva_numero, piva_paese)) {
     c.scartati++;
     await apriAnomalia(db, {
       servizio: 'integra', codice: 'integra.piva_mancante', chiave: codice,
@@ -214,29 +208,32 @@ async function applicaFornitore(db: PrismaService, r: Riga, ora: Date, c: Conteg
     return;
   }
   const dati = datiFornitore(r);
-  const tecnici = { attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora };
+  const tecnici = { codice, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora };
   await db.$transaction(async (tx) => {
-    const attuale = await tx.fornitori.findUnique({ where: { id: trovato.entita_id }, include: { corrente: true } });
+    const attuale = await tx.fornitori.findUnique({ where: { id: trovato.entita_id }, include: { soggetto: true } });
     if (!attuale) throw new Error(`codice ${codice} punta a un fornitore che non c'è`);
-    const versione = !attuale.corrente || cambia(dati, attuale.corrente)
-      ? await tx.fornitori_versioni.create({ data: { fornitore_id: attuale.id, fonte: 'integra', valido_dal: ora, ...dati } })
-      : null;
-    await tx.fornitori.update({
-      where: { id: attuale.id },
-      data: { ...tecnici, ...(versione ? { versione_corrente_id: versione.id } : {}) },
-    });
-    if (versione) c.versioni++;
+    const soggetto = attuale.soggetto;
+    if (soggetto && cambia(dati, soggetto)) {
+      await tx.soggetti.update({ where: { id: soggetto.id }, data: { ...dati, sincronizzato_il: ora } });
+      c.versioni++;
+    }
+    await tx.fornitori.update({ where: { id: attuale.id }, data: tecnici });
   });
   await chiudiAnomalia(db, 'integra', 'integra.piva_mancante', codice, ora);
   if (r.attivo === false) c.disattivati++;
 }
 
-/** P.IVA doppia fra identità correnti (§4.2.20, D-35): si copia e si segnala. */
+/** P.IVA doppia fra i soggetti attivi (§4.2.20, D-35): si copia e si segnala. D-224 §19: la P.IVA
+ *  sta sul soggetto, divisa in piva_paese + piva_numero. La sede che condivide la P.IVA col cliente
+ *  principale non è un doppione: si esclude dal conteggio (è in sedi.sede_soggetto_id). */
 async function pivaDoppie(db: PrismaService, tipo: Tipo, ora: Date) {
-  const righe = tipo === 'cliente'
-    ? await db.$queryRaw<{ piva: string }[]>`SELECT v.piva FROM clienti c JOIN clienti_versioni v ON v.cliente_id = c.id AND v.id = c.versione_corrente_id WHERE v.piva IS NOT NULL GROUP BY v.piva HAVING count(*) > 1`
-    : await db.$queryRaw<{ piva: string }[]>`SELECT v.piva FROM fornitori f JOIN fornitori_versioni v ON v.fornitore_id = f.id AND v.id = f.versione_corrente_id WHERE v.piva IS NOT NULL GROUP BY v.piva HAVING count(*) > 1`;
-  const doppie = new Set(righe.map((r) => r.piva));
+  const ruolo = tipo === 'cliente' ? 'clienti' : 'fornitori';
+  const righe = await db.$queryRawUnsafe<{ piva_numero: string }[]>(
+    `SELECT s.piva_numero FROM soggetti s JOIN ${ruolo} r ON r.soggetto_id = s.id
+     WHERE s.piva_numero IS NOT NULL AND s.piva_numero <> '' AND r.attivo
+       AND NOT EXISTS (SELECT 1 FROM sedi sd WHERE sd.sede_soggetto_id = s.id)
+     GROUP BY s.piva_numero HAVING count(*) > 1`);
+  const doppie = new Set(righe.map((r) => r.piva_numero));
   for (const p of doppie) {
     await apriAnomalia(db, {
       servizio: 'integra', codice: 'integra.piva_doppia', chiave: `${tipo}:${p}`,

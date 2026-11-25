@@ -240,15 +240,15 @@ export class PraticheController {
     const pagato = Prisma.sql`EXISTS (SELECT 1 FROM ordini_fornitore_documenti d WHERE d.testata_id = t.id AND d.tipo = 'pagamento')`;
     if (q.pagato) filtri.push(q.pagato === 'si' ? pagato : Prisma.sql`NOT ${pagato}`);
     if (q.deroga) filtri.push(Prisma.sql`t.raggruppamento IS NOT NULL`); // D-199: deroga sul raggruppamento
-    if (testo) filtri.push(Prisma.sql`(t.numero_ordine ILIKE ${simile} OR t.numero_ordine_fornitore ILIKE ${simile} OR cv.ragione_sociale ILIKE ${simile} OR fv.ragione_sociale ILIKE ${simile}
+    if (testo) filtri.push(Prisma.sql`(t.numero_ordine ILIKE ${simile} OR t.numero_ordine_fornitore ILIKE ${simile} OR cs.ragione_sociale ILIKE ${simile} OR fs.ragione_sociale ILIKE ${simile}
       OR EXISTS (SELECT 1 FROM ordini_fornitore_documenti d WHERE d.testata_id = t.id AND d.numero ILIKE ${simile}))`);
 
     // scaduta = in attesa e scadenza (data + giorni del fornitore) passata: dipende da oggi, si calcola qui (§5.1).
     // Il subagente è quello dell'agenzia alla data dell'ordine (D-35): l'EXCLUDE su interscambio ne garantisce uno solo.
     const base = Prisma.sql`
       WITH base AS (
-        SELECT t.id, t.numero_ordine AS numero, t.numero_ordine_fornitore, t.cliente_id, coalesce(cv.ragione_sociale, '') AS cliente,
-               t.fornitore_id, coalesce(fv.ragione_sociale, '') AS fornitore,
+        SELECT t.id, t.numero_ordine AS numero, t.numero_ordine_fornitore, t.cliente_id, coalesce(cs.ragione_sociale, '') AS cliente,
+               t.fornitore_id, coalesce(fs.ragione_sociale, '') AS fornitore,
                a.subagente_id, s.nome || ' ' || s.cognome AS subagente, to_char(t.data_ordine, 'YYYY-MM-DD') AS data,
                t.importo, t.variazioni, t.variazione, ${pagato} AS pagato,
                (t.raggruppamento IS NOT NULL) AS deroga,
@@ -258,9 +258,9 @@ export class PraticheController {
                CASE WHEN f.giorni_attesa_conferma > 0 THEN (t.data_ordine + f.giorni_attesa_conferma) - ${oggi}::date END AS giorni -- 0 = nessuna scadenza (D-60)
         FROM ordini_fornitore_testata t
         JOIN fornitori f ON f.id = t.fornitore_id
-        LEFT JOIN fornitori_versioni fv ON fv.id = f.versione_corrente_id
+        LEFT JOIN soggetti fs ON fs.id = f.soggetto_id
         JOIN clienti c ON c.id = t.cliente_id
-        LEFT JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
+        LEFT JOIN soggetti cs ON cs.id = c.soggetto_id
         LEFT JOIN interscambio a ON a.cliente_id = t.cliente_id AND a.fornitore_id = t.fornitore_id
           AND a.valido_dal <= t.data_ordine AND (a.valido_al IS NULL OR t.data_ordine < a.valido_al)
         LEFT JOIN subagenti s ON s.id = a.subagente_id
@@ -335,13 +335,13 @@ export class PraticheController {
     // §16.4: colonna Importo della ricerca = importoPratica (l'ultima fase: fatture − note, conferme, ordini),
     // salvato da aggiornaPratica sulla testata (D-52); il server non ricalcola qui (V12).
     const righe = await this.db.$queryRaw<{ id: bigint; numero: string; cliente: string; data: string; stato: string; importo: Prisma.Decimal }[]>`
-      SELECT t.id, t.numero_ordine AS numero, coalesce(cv.ragione_sociale, '') AS cliente,
+      SELECT t.id, t.numero_ordine AS numero, coalesce(cs.ragione_sociale, '') AS cliente,
              to_char(t.data_ordine, 'YYYY-MM-DD') AS data,
              CASE WHEN t.annullata_il IS NOT NULL THEN 'annullata' WHEN t.stato = 'fatturato' THEN 'fatturata' WHEN t.stato = 'confermato' THEN 'confermata' ELSE 'attesa' END AS stato,
              t.importo AS importo
       FROM ordini_fornitore_testata t
       JOIN clienti c ON c.id = t.cliente_id
-      LEFT JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
+      LEFT JOIN soggetti cs ON cs.id = c.soggetto_id
       WHERE t.fornitore_id = ${BigInt(q.fornitore_id)} ${cliente} ${stato}
       ORDER BY t.data_ordine DESC, t.id DESC`;
     return righe.map((r) => ({ id: String(r.id), numero: r.numero, cliente: r.cliente, data: r.data, stato: r.stato, importo: Number(r.importo) }));
@@ -356,7 +356,8 @@ export class PraticheController {
     const r = S && dettaglioPratica(S, String(id));
     if (!r) throw new NotFoundException('Pratica non trovata');
     // D-169: il numero d'ordine del fornitore sta sulla testata, non nei dati del motore
-    const t = await this.db.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, select: { numero_ordine_fornitore: true, annullata_il: true, annullata_motivo: true, annullatore: { select: { nome: true } } } });
+    // D-224 §19: la pagina mostra la fotografia (cliente/fornitore alla creazione), non l'anagrafica viva
+    const t = await this.db.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, select: { numero_ordine_fornitore: true, annullata_il: true, annullata_motivo: true, annullatore: { select: { nome: true } }, fornitore_ragione_sociale: true, cliente_ragione_sociale: true } });
     // D-199: il motivo dell'ultima deroga sul raggruppamento sta nel registro, sull'evento che porta
     // `campo: 'raggruppamento'` (un campo esplicito: non si fida dell'ultimo crud.update sulla pratica)
     const ev = await this.db.registro.findFirst({
@@ -367,7 +368,7 @@ export class PraticheController {
     const raggruppamento_motivo = dd?.motivo ?? null;
     // D-207: la fascia «Annullata il … da … — motivo» della pagina pratica
     const annullata = t?.annullata_il ? { il: iso(t.annullata_il), motivo: t.annullata_motivo, da: t.annullatore?.nome ?? null } : null;
-    return { ...r, numero_ordine_fornitore: t?.numero_ordine_fornitore ?? null, raggruppamento_motivo, annullata };
+    return { ...r, cliente: t?.cliente_ragione_sociale ?? r.cliente, fornitore: t?.fornitore_ragione_sociale ?? r.fornitore, numero_ordine_fornitore: t?.numero_ordine_fornitore ?? null, raggruppamento_motivo, annullata };
   }
 
   /** Imposta la deroga sul raggruppamento della pratica (D-199 §19): null = come il fornitore, altrimenti

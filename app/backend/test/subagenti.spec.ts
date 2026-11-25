@@ -22,7 +22,7 @@ const PW = 'password-di-prova';
 const id: Record<string, string> = {};
 let agenteId: string;
 const CLIENTE_TEST = 999001;
-const FORNITORE_TEST = 999001;
+const FORNITORE_TEST = 999002;
 
 async function crea(username: string, ruolo: string, area = 'dati', livello = 'operatore') {
   const u = await db.utenti.create({
@@ -76,12 +76,10 @@ beforeAll(async () => {
   agenteId = String(a.id);
 
   // dati minimi per provare il blocco FK (interscambio)
-  await db.$executeRaw`INSERT INTO fornitori (id) VALUES (${FORNITORE_TEST})`;
-  await db.$executeRaw`INSERT INTO fornitori_versioni (id, fornitore_id, fonte, ragione_sociale) VALUES (${FORNITORE_TEST}, ${FORNITORE_TEST}, 'integra', 'Fornitore Test')`;
-  await db.$executeRaw`UPDATE fornitori SET versione_corrente_id = ${FORNITORE_TEST} WHERE id = ${FORNITORE_TEST}`;
-  await db.$executeRaw`INSERT INTO clienti (id) VALUES (${CLIENTE_TEST})`;
-  await db.$executeRaw`INSERT INTO clienti_versioni (id, cliente_id, fonte, piva, ragione_sociale) VALUES (${CLIENTE_TEST}, ${CLIENTE_TEST}, 'integra', 'IT9', 'Cliente Test')`;
-  await db.$executeRaw`UPDATE clienti SET versione_corrente_id = ${CLIENTE_TEST} WHERE id = ${CLIENTE_TEST}`;
+  await db.$executeRaw`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (${FORNITORE_TEST}, 'azienda', 'Fornitore Test')`;
+  await db.$executeRaw`INSERT INTO fornitori (id, soggetto_id) VALUES (${FORNITORE_TEST}, ${FORNITORE_TEST})`;
+  await db.$executeRaw`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (${CLIENTE_TEST}, 'azienda', 'Cliente Test')`;
+  await db.$executeRaw`INSERT INTO clienti (id, soggetto_id) VALUES (${CLIENTE_TEST}, ${CLIENTE_TEST})`;
 });
 
 afterAll(async () => {
@@ -97,10 +95,10 @@ afterAll(async () => {
   }
   // rimuovi interscambio di prova
   await db.interscambio.deleteMany({ where: { cliente_id: BigInt(CLIENTE_TEST) } }).catch(() => {});
-  await db.$executeRaw`DELETE FROM clienti_versioni WHERE cliente_id = ${CLIENTE_TEST}`.catch(() => {});
   await db.$executeRaw`DELETE FROM clienti WHERE id = ${CLIENTE_TEST}`.catch(() => {});
-  await db.$executeRaw`DELETE FROM fornitori_versioni WHERE fornitore_id = ${FORNITORE_TEST}`.catch(() => {});
+  await db.$executeRaw`DELETE FROM soggetti WHERE id = ${CLIENTE_TEST}`.catch(() => {});
   await db.$executeRaw`DELETE FROM fornitori WHERE id = ${FORNITORE_TEST}`.catch(() => {});
+  await db.$executeRaw`DELETE FROM soggetti WHERE id = ${FORNITORE_TEST}`.catch(() => {});
 
   await db.agenti.deleteMany({ where: { id: BigInt(agenteId) } }).catch(() => {});
 

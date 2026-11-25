@@ -75,7 +75,7 @@ export class BollettiniController {
                extract(year FROM g)::int AS anno, extract(month FROM g)::int AS mese
         FROM generate_series(${da + '-01'}::date, ${al + '-01'}::date, interval '1 month') g
       )
-      SELECT f.id AS fornitore_id, coalesce(fv.ragione_sociale, '') AS fornitore, f.tipo_provvigione,
+      SELECT f.id AS fornitore_id, coalesce(s.ragione_sociale, '') AS fornitore, f.tipo_provvigione,
              p.chiave, p.anno, p.mese, to_char(p.fine, 'YYYY-MM-DD') AS fine,
              b.id AS bollettino_id, b.stato,
              (SELECT coalesce(sum(r.importo_riconosciuto), 0) FROM bollettini_righe r WHERE r.testata_id = b.id) AS importo,
@@ -86,11 +86,11 @@ export class BollettiniController {
              to_char(p.inizio + interval '1 month'
                      + (least(28, greatest(1, f.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro
       FROM fornitori f
-      JOIN fornitori_versioni fv ON fv.id = f.versione_corrente_id
+      JOIN soggetti s ON s.id = f.soggetto_id
       CROSS JOIN periodi p
       LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.anno = p.anno AND b.mese = p.mese
       WHERE f.attivo ${filtro}
-      ORDER BY fv.ragione_sociale, p.chiave`;
+      ORDER BY s.ragione_sociale, p.chiave`;
 
     // stato della cella (§5.6, D-03): bollettino arrivato, mese in corso, nessun documento, atteso o in ritardo
     const stato = (r: CellaDb) => r.bollettino_id
@@ -139,9 +139,9 @@ export class BollettiniController {
     try {
       id = await this.db.$transaction(async (tx) => {
         // blocchi in ordine fisso (D-51, D-54): prima il fornitore, poi il documento in arrivo
-        const [f] = await tx.$queryRaw<{ id: bigint; fornitore_versione_id: bigint; fornitore: string }[]>`
-          SELECT f.id, f.versione_corrente_id AS fornitore_versione_id, coalesce(fv.ragione_sociale, '') AS fornitore
-          FROM fornitori f JOIN fornitori_versioni fv ON fv.id = f.versione_corrente_id
+        const [f] = await tx.$queryRaw<{ id: bigint; fornitore: string }[]>`
+          SELECT f.id, coalesce(s.ragione_sociale, '') AS fornitore
+          FROM fornitori f JOIN soggetti s ON s.id = f.soggetto_id
           WHERE f.id = ${fornitore_id}
           FOR UPDATE OF f`;
         if (!f) throw new NotFoundException('Fornitore non trovato');
@@ -162,7 +162,7 @@ export class BollettiniController {
         if (gia) throw new ConflictException(`Il bollettino di ${b.mese}/${b.anno} di ${f.fornitore} c'è già: aprilo per verificarlo`);
 
         const t = await tx.bollettini_testata.create({
-          data: { fornitore_id, fornitore_versione_id: f.fornitore_versione_id, mese: b.mese, anno: b.anno },
+          data: { fornitore_id, mese: b.mese, anno: b.anno },
         });
         // D-140: il PDF legato al bollettino del suo fornitore e mese è «abbinato», come quello di una pratica:
         // «da controllare» si conta con lo stato, senza filtri a parte

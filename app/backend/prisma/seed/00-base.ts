@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
 import { cifra } from '../../src/password';
 import { logEvent } from '../../src/registro';
+import { pivaDivisa } from '../../src/soggetti';
 import { caricaDati } from '../../src/motore/dati';
 import { fotografiaLiquidazione, righeLiquidazione } from '../../src/motore/motore';
 import { aggiornaPratica } from '../../src/pratiche';
@@ -32,8 +33,8 @@ const prezzoLordo = (prezzo: number, sconto: number) => (sconto ? r4(prezzo / (1
 const nomeCognome = (n: string) => { const i = n.indexOf(' '); return [n.slice(0, i), n.slice(i + 1)]; };
 
 export async function base(tx: Tx) {
-  const ids = { fornitori: {} as Record<number, bigint>, versioniF: {} as Record<number, bigint>,
-    clienti: {} as Record<string, bigint>, versioniC: {} as Record<string, bigint>,
+  const ids = { fornitori: {} as Record<number, bigint>,
+    clienti: {} as Record<string, bigint>,
     scaglioni: {} as Record<number, bigint>, subagenti: {} as Record<number, bigint>, utenti: {} as Record<string, bigint> };
 
   // ---------- Anagrafica unica a soggetti (D-100…D-102, specifica-anagrafica-soggetti.md) ----------
@@ -43,13 +44,20 @@ export async function base(tx: Tx) {
   const normPiva = (v: string) => { const s = normalizza(v); return /^IT\d{11}$/.test(s) ? s.slice(2) : s; };
   const paeseDi = (pn: string) => (/^[A-Z]{2}/.test(pn) ? pn.slice(0, 2) : 'IT');
   const soggettoPer = new Map<string, bigint>();
-  async function nuovoSoggetto(natura: string, piva: string, cf: string, sorgente = 'integra', note: string | null = null) {
+  async function nuovoSoggetto(natura: string, piva: string, cf: string, desc: { ragione_sociale: string; indirizzo?: string | null; citta?: string | null } = { ragione_sociale: '' }, sorgente = 'integra', note: string | null = null) {
     const pn = normPiva(piva), cn = normalizza(cf);
     const chiave = pn ? `p:${pn}` : `c:${cn}`;
     const gia = soggettoPer.get(chiave);
-    if (gia) return gia;
+    if (gia) {
+      // completa il nome se manca (D-224: cliente e fornitore sullo stesso soggetto)
+      if (desc.ragione_sociale) await tx.soggetti.updateMany({ where: { id: gia, ragione_sociale: '' }, data: { ragione_sociale: desc.ragione_sociale } });
+      return gia;
+    }
+    const { piva_paese, piva_numero } = pivaDivisa(piva, paeseDi(pn));
     const s = await tx.soggetti.create({ data: {
-      natura, paese: paeseDi(pn), piva: piva || null, piva_norm: pn, codice_fiscale: cf || null, cf_norm: cn, sorgente, note } });
+      natura, paese: paeseDi(pn), piva_paese, piva_numero, codice_fiscale: cf || null, cf_norm: cn, sorgente, note,
+      ragione_sociale: desc.ragione_sociale, indirizzo: desc.indirizzo ?? null, citta: desc.citta ?? null,
+    } });
     soggettoPer.set(chiave, s.id);
     return s.id;
   }
@@ -74,25 +82,22 @@ export async function base(tx: Tx) {
   }
   const ugo = ids.utenti['ugo'], matteo = ids.utenti['matteo'];
 
-  // ---------- Fornitori e clienti: identità + prima versione + codice Integra (D-46, §4.6) ----------
+  // ---------- Fornitori e clienti: soggetto (descrittivi) + ruolo + codice Integra (D-224, §4.6) ----------
   const sincronizzato = ora('2026-09-04T09:59:40');
   for (const f of D.fornitori) {
+    const soggetto_id = await nuovoSoggetto('azienda', f.piva, '', { ragione_sociale: f.nome });
     const id = (await tx.fornitori.create({ data: {
+      soggetto_id, codice: f.codice_integra,
       giorni_attesa_conferma: f.giorni_conferma, giorno_bollettino: f.giorno_bollettino, giorni_incasso: f.giorni_incasso,
       tipo_provvigione: f.maturazione === 'maturato' ? 'maturato' : 'fatturato', attivo: f.attivo, sincronizzato_il: sincronizzato } })).id; // D-34
-    const v = await tx.fornitori_versioni.create({ data: { fornitore_id: id, fonte: 'integra', piva: f.piva, ragione_sociale: f.nome, paese: f.paese, valido_dal: data('2025-01-01') } });
-    const soggetto_id = await nuovoSoggetto('azienda', f.piva, '');
-    await tx.fornitori.update({ where: { id }, data: { versione_corrente_id: v.id, soggetto_id } });
     await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'fornitore', codice: f.codice_integra, entita_id: id } });
-    ids.fornitori[f.id] = id; ids.versioniF[f.id] = v.id;
+    ids.fornitori[f.id] = id;
   }
   for (const c of D.clienti) {
-    const id = (await tx.clienti.create({ data: { attivo: true, sincronizzato_il: sincronizzato } })).id;
-    const v = await tx.clienti_versioni.create({ data: { cliente_id: id, fonte: 'integra', piva: c.piva, ragione_sociale: c.nome, indirizzo: c.indirizzo, citta: c.citta, valido_dal: data('2025-01-01') } });
-    const soggetto_id = await nuovoSoggetto('azienda', c.piva, '');
-    await tx.clienti.update({ where: { id }, data: { versione_corrente_id: v.id, soggetto_id } });
+    const soggetto_id = await nuovoSoggetto('azienda', c.piva, '', { ragione_sociale: c.nome, indirizzo: c.indirizzo, citta: c.citta });
+    const id = (await tx.clienti.create({ data: { soggetto_id, codice: c.codice_integra, attivo: true, sincronizzato_il: sincronizzato } })).id;
     await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: c.codice_integra, entita_id: id } });
-    ids.clienti[c.piva] = id; ids.versioniC[c.piva] = v.id;
+    ids.clienti[c.piva] = id;
   }
 
   // ---------- Percentuali, agente, subagenti, interscambio ----------
@@ -120,42 +125,35 @@ export async function base(tx: Tx) {
   }
 
   // ---------- Casi dell'anagrafica a soggetti (§12, dati-soggetti.js) ----------
-  // MCL: cliente e fornitore sullo stesso soggetto, due codici di ruolo (D-101). Entra nello strato 0
-  // come entrerebbe da Integra; la stessa P.IVA non fa due soggetti.
+  // MCL: cliente e fornitore sullo stesso soggetto, due codici di ruolo (D-101). D-224 §19: i
+  // descrittivi stanno sul soggetto; la stessa P.IVA non fa due soggetti.
+  const mcl = await nuovoSoggetto('azienda', 'IT08943010155', '02238370638', { ragione_sociale: 'MCL SRL', indirizzo: 'Via Emilia 200', citta: 'Piacenza' }, 'integra', 'Cliente e fornitore: due codici di ruolo diversi (D-101).');
   const mclFornitore = await tx.fornitori.create({ data: {
+    soggetto_id: mcl, codice: 'F90012',
     giorni_attesa_conferma: 21, giorno_bollettino: 10, giorni_incasso: 60, tipo_provvigione: 'fatturato', attivo: true, sincronizzato_il: sincronizzato } });
-  const mclFv = await tx.fornitori_versioni.create({ data: { fornitore_id: mclFornitore.id, fonte: 'integra', piva: 'IT08943010155', ragione_sociale: 'MCL SRL', paese: 'Italia', valido_dal: data('2025-01-01') } });
-  await tx.fornitori.update({ where: { id: mclFornitore.id }, data: { versione_corrente_id: mclFv.id } });
   await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'fornitore', codice: 'F90012', entita_id: mclFornitore.id } });
-  const mclCliente = await tx.clienti.create({ data: { attivo: true, sincronizzato_il: sincronizzato } });
-  const mclCv = await tx.clienti_versioni.create({ data: { cliente_id: mclCliente.id, fonte: 'integra', piva: '08943010155', ragione_sociale: 'MCL SRL', indirizzo: 'Via Emilia 200', citta: 'Piacenza', valido_dal: data('2025-01-01') } });
-  await tx.clienti.update({ where: { id: mclCliente.id }, data: { versione_corrente_id: mclCv.id } });
+  const mclCliente = await tx.clienti.create({ data: { soggetto_id: mcl, codice: 'C02477', attivo: true, sincronizzato_il: sincronizzato } });
   await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: 'C02477', entita_id: mclCliente.id } });
   // Consorzio Agrario: catena del vecchio CRM, un soggetto con N punti vendita
-  const consorzio = await tx.clienti.create({ data: { attivo: true, sincronizzato_il: sincronizzato } });
-  const consorzioV = await tx.clienti_versioni.create({ data: {
-    cliente_id: consorzio.id, fonte: 'integra', piva: '03567890123', ragione_sociale: 'Consorzio Agrario Lombardo',
-    indirizzo: 'Via Garibaldi 12', citta: 'Cremona', valido_dal: data('2025-01-01') } });
-  await tx.clienti.update({ where: { id: consorzio.id }, data: { versione_corrente_id: consorzioV.id } });
+  const consorzioSoggetto = await nuovoSoggetto('azienda', 'IT03567890123', '', { ragione_sociale: 'Consorzio Agrario Lombardo', indirizzo: 'Via Garibaldi 12', citta: 'Cremona' }, 'vecchio_crm', 'Catena: 34 schede del vecchio CRM fondono in un soggetto con N sedi.');
+  const consorzio = await tx.clienti.create({ data: { soggetto_id: consorzioSoggetto, codice: 'C01104', attivo: true, sincronizzato_il: sincronizzato } });
   await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: 'C01104', entita_id: consorzio.id } });
 
-  const mcl = await nuovoSoggetto('azienda', 'IT08943010155', '02238370638', 'integra', 'Cliente e fornitore: due codici di ruolo diversi (D-101).');
-  await tx.fornitori.update({ where: { id: mclFornitore.id }, data: { soggetto_id: mcl } });
-  await tx.clienti.update({ where: { id: mclCliente.id }, data: { soggetto_id: mcl } });
-  const consorzioSoggetto = await nuovoSoggetto('azienda', 'IT03567890123', '', 'vecchio_crm', 'Catena: 34 schede del vecchio CRM fondono in un soggetto con N sedi.');
-  await tx.clienti.update({ where: { id: consorzio.id }, data: { soggetto_id: consorzioSoggetto } });
-
+  // D-224 §19: la sede è un soggetto a sé; l'indirizzo sta sul suo master, la riga `sedi` è il collegamento
   for (const sede of [
-    { soggetto_id: mcl, tipo: 'punto_vendita', insegna: 'MCL Brescello', indirizzo: 'Via Roma 44', cap: '42049', citta: 'Brescello', provincia: 'RE', predefinita: true, valido_dal: '2015-03-01' },
-    { soggetto_id: mcl, tipo: 'punto_vendita', insegna: 'MCL Piacenza', indirizzo: 'Via Caorsana 98', cap: '29121', citta: 'Piacenza', provincia: 'PC', predefinita: false, valido_dal: '2019-01-15' },
-    { soggetto_id: mcl, tipo: 'punto_vendita', insegna: 'MCL Fornace', indirizzo: 'Strada Provinciale 7', cap: '29014', citta: 'Fornace', provincia: 'PC', predefinita: false, valido_dal: '2023-09-01' },
-    { soggetto_id: mcl, tipo: 'fatturazione', insegna: '', indirizzo: 'Via Emilia 200', cap: '29121', citta: 'Piacenza', provincia: 'PC', predefinita: false, valido_dal: '2015-03-01' },
-    { soggetto_id: consorzioSoggetto, tipo: 'legale', insegna: '', indirizzo: 'Via Garibaldi 12', cap: '26100', citta: 'Cremona', provincia: 'CR', predefinita: true, valido_dal: '1998-01-01' },
-    { soggetto_id: consorzioSoggetto, tipo: 'punto_vendita', insegna: 'Punto vendita Cremona', indirizzo: 'Via Persico 8', cap: '26100', citta: 'Cremona', provincia: 'CR', predefinita: false, valido_dal: '2010-01-01' },
-    { soggetto_id: consorzioSoggetto, tipo: 'punto_vendita', insegna: 'Punto vendita Manerbio', indirizzo: 'Via Rovato 31', cap: '25025', citta: 'Manerbio', provincia: 'BS', predefinita: false, valido_dal: '2014-05-01' },
-    { soggetto_id: consorzioSoggetto, tipo: 'punto_vendita', insegna: 'Punto vendita Codogno', indirizzo: 'Via Dante 120', cap: '26877', citta: 'Codogno', provincia: 'LO', predefinita: false, valido_dal: '2018-10-01' },
+    { soggetto_id: mcl, tipo: 'punto_vendita', insegna: 'MCL Brescello', indirizzo: 'Via Roma 44', cap: '42049', citta: 'Brescello', provincia: 'RE', valido_dal: '2015-03-01' },
+    { soggetto_id: mcl, tipo: 'punto_vendita', insegna: 'MCL Piacenza', indirizzo: 'Via Caorsana 98', cap: '29121', citta: 'Piacenza', provincia: 'PC', valido_dal: '2019-01-15' },
+    { soggetto_id: mcl, tipo: 'punto_vendita', insegna: 'MCL Fornace', indirizzo: 'Strada Provinciale 7', cap: '29014', citta: 'Fornace', provincia: 'PC', valido_dal: '2023-09-01' },
+    { soggetto_id: mcl, tipo: 'fatturazione', insegna: '', indirizzo: 'Via Emilia 200', cap: '29121', citta: 'Piacenza', provincia: 'PC', valido_dal: '2015-03-01' },
+    { soggetto_id: consorzioSoggetto, tipo: 'legale', insegna: '', indirizzo: 'Via Garibaldi 12', cap: '26100', citta: 'Cremona', provincia: 'CR', valido_dal: '1998-01-01' },
+    { soggetto_id: consorzioSoggetto, tipo: 'punto_vendita', insegna: 'Punto vendita Cremona', indirizzo: 'Via Persico 8', cap: '26100', citta: 'Cremona', provincia: 'CR', valido_dal: '2010-01-01' },
+    { soggetto_id: consorzioSoggetto, tipo: 'punto_vendita', insegna: 'Punto vendita Manerbio', indirizzo: 'Via Rovato 31', cap: '25025', citta: 'Manerbio', provincia: 'BS', valido_dal: '2014-05-01' },
+    { soggetto_id: consorzioSoggetto, tipo: 'punto_vendita', insegna: 'Punto vendita Codogno', indirizzo: 'Via Dante 120', cap: '26877', citta: 'Codogno', provincia: 'LO', valido_dal: '2018-10-01' },
   ]) {
-    await tx.sedi.create({ data: { ...sede, valido_dal: data(sede.valido_dal) } });
+    const sedeSoggetto = await tx.soggetti.create({ data: {
+      natura: 'azienda', ragione_sociale: sede.insegna || '', indirizzo: sede.indirizzo, cap: sede.cap, citta: sede.citta, provincia: sede.provincia, paese: 'IT', sorgente: 'crm',
+    } });
+    await tx.sedi.create({ data: { soggetto_id: sede.soggetto_id, sede_soggetto_id: sedeSoggetto.id, tipo: sede.tipo, valido_dal: data(sede.valido_dal) } });
   }
   for (const recapito of [
     { soggetto_id: mcl, tipo: 'email', valore: 'ordini@mclsrl.it', etichetta: 'ordini', predefinito: true },
@@ -179,13 +177,19 @@ export async function base(tx: Tx) {
   const praticaDi: Record<string, any> = {}; // numero documento fiscale → pratica (per i bollettini)
   const documentoId: Record<string, bigint> = {}; // numero documento fiscale → id (righe dei bollettini chiusi)
   const note: [bigint, string][] = [];
+  // D-224 §19: fotografia leggera della pratica, dai dati di prova del fornitore e del cliente
+  const fornitoreDati = new Map<number, any>(D.fornitori.map((f: any) => [f.id, f]));
+  const clienteDati = new Map<string, any>(D.clienti.map((c: any) => [c.piva, c]));
   for (const p of D.pratiche) {
     const ordine = p.documenti.find((d: any) => d.tipo === 'ordine');
     // D-182: sconto di riga = sconto dell'agenzia (abbinamenti.sconto), così lo sconto medio cade nello stesso scaglione
     const sconto = Number(D.abbinamenti.find((a: any) => a.fornitore_id === p.fornitore_id && a.cliente_piva === p.cliente_piva)?.sconto ?? 0);
+    const fo = fornitoreDati.get(p.fornitore_id), cl = clienteDati.get(p.cliente_piva);
+    const foPiva = pivaDivisa(fo?.piva ?? '', fo?.paese ?? 'IT');
     const t = await tx.ordini_fornitore_testata.create({ data: {
-      fornitore_id: ids.fornitori[p.fornitore_id], fornitore_versione_id: ids.versioniF[p.fornitore_id],
-      cliente_id: ids.clienti[p.cliente_piva], cliente_versione_id: ids.versioniC[p.cliente_piva], agente_id: agente.id,
+      fornitore_id: ids.fornitori[p.fornitore_id], cliente_id: ids.clienti[p.cliente_piva], agente_id: agente.id,
+      fornitore_ragione_sociale: fo?.nome ?? '', fornitore_piva_paese: foPiva.piva_paese, fornitore_piva_numero: foPiva.piva_numero, fornitore_indirizzo: null,
+      cliente_ragione_sociale: cl?.nome ?? '', cliente_piva_paese: 'IT', cliente_piva_numero: p.cliente_piva, cliente_indirizzo: cl?.indirizzo ?? null,
       numero_ordine: p.numero, data_ordine: data(p.data), importo_merce: importoDoc(ordine) } });
     // D-60: ogni documento (ordine, conferma, fattura, nota) è una riga con le sue righe; importo = somma delle righe
     for (const d of p.documenti) {
@@ -208,14 +212,14 @@ export async function base(tx: Tx) {
   for (const b of D.bollettini) {
     const chiuso = b.stato !== 'da_verificare';
     const t = await tx.bollettini_testata.create({ data: {
-      fornitore_id: ids.fornitori[b.fornitore_id], fornitore_versione_id: ids.versioniF[b.fornitore_id], mese: b.mese, anno: b.anno, stato: b.stato,
+      fornitore_id: ids.fornitori[b.fornitore_id], mese: b.mese, anno: b.anno, stato: b.stato,
       creato_il: ora(b.ricevuto + 'T09:00'), chiuso_il: chiuso ? ora(b.ricevuto + 'T12:00') : null, chiuso_da: chiuso ? ugo : null } });
     for (const r of b.righe) {
       const p = praticaDi[r.numero];
       await tx.bollettini_righe.create({ data: {
         testata_id: t.id, fattura_numero: r.numero, fattura_data: data(r.data), importo_merce: r.imponibile, pct_riconosciuta: r.pct,
         importo_riconosciuto: r.importo, tipo_riga: r.tipo ?? 'provvigione', documento_id: chiuso ? documentoId[r.numero] ?? null : null,
-        ...(p ? { cliente_id: ids.clienti[p.cliente_piva], cliente_versione_id: ids.versioniC[p.cliente_piva] } : {}) } });
+        ...(p ? { cliente_id: ids.clienti[p.cliente_piva] } : {}) } });
     }
   }
   for (const l of D.liquidazioni_chiuse) {
@@ -244,7 +248,7 @@ export async function base(tx: Tx) {
     const minimo = Math.min(1, ...campi.map(([, v]) => v));
     const arrivo = await tx.documenti_in_arrivo.create({ data: {
       origine: 'caricamento', file_nome: d.file, file_hash: hashDi(d.file), file_percorso: percorso(d.file, d.ricevuto), stato: 'da_controllare', tipo: d.tipo,
-      fornitore_id: ids.fornitori[d.fornitore_id], fornitore_versione_id: ids.versioniF[d.fornitore_id],
+      fornitore_id: ids.fornitori[d.fornitore_id],
       livello: minimo < 0.7 ? 'bassa' : minimo < 0.9 ? 'da_controllare' : 'affidabile', ricevuto_il: ora(d.ricevuto + 'T08:00'), letto_il: ora(d.ricevuto + 'T08:05') } });
     await tx.documenti_campi.createMany({ data: campi.map(([campo, affidabilita]) => ({
       documento_id: arrivo.id, campo, affidabilita, valore_letto: d.lettura.originale?.[campo] != null ? String(d.lettura.originale[campo]) : null })) });
@@ -252,7 +256,7 @@ export async function base(tx: Tx) {
   for (const s of D.scartati) {
     await tx.documenti_in_arrivo.create({ data: {
       origine: 'caricamento', file_nome: s.doc.file, file_hash: hashDi(s.doc.file), file_percorso: percorso(s.doc.file, s.doc.ricevuto), stato: 'scartato', tipo: s.doc.tipo,
-      fornitore_id: ids.fornitori[s.doc.fornitore_id], fornitore_versione_id: ids.versioniF[s.doc.fornitore_id], ricevuto_il: ora(s.doc.ricevuto + 'T08:00'),
+      fornitore_id: ids.fornitori[s.doc.fornitore_id], ricevuto_il: ora(s.doc.ricevuto + 'T08:00'),
       scartato_il: ora(s.quando), scartato_da: matteo, motivo_scarto: s.motivo, nota_scarto: s.nota } });
   }
 

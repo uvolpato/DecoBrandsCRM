@@ -57,15 +57,15 @@ let responsabile: Agente; // utente con provvigioni.elimina ma non amministrator
 /** Base di una pratica: un fornitore e un cliente del seed già con agenzia e scaglioni. */
 async function basePratica() {
   const t = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { documenti: { some: { tipo: 'fattura' } } }, orderBy: { id: 'asc' } });
-  return { fornitore_id: t.fornitore_id, fornitore_versione_id: t.fornitore_versione_id, cliente_id: t.cliente_id, cliente_versione_id: t.cliente_versione_id };
+  return { fornitore_id: t.fornitore_id, cliente_id: t.cliente_id };
 }
 
 /** Crea una pratica nuova (ordine + fattura + righe) e torna l'id. `numeroOrdine` è il numero d'ordine fornitore. */
 async function creaPratica(numero: string, numeroOrdine?: string) {
   const b = await basePratica();
   const t = await db.ordini_fornitore_testata.create({ data: {
-    fornitore_id: b.fornitore_id, fornitore_versione_id: b.fornitore_versione_id,
-    cliente_id: b.cliente_id, cliente_versione_id: b.cliente_versione_id,
+    fornitore_id: b.fornitore_id, cliente_id: b.cliente_id,
+    fornitore_ragione_sociale: '', cliente_ragione_sociale: '',
     numero_ordine: numero, data_ordine: new Date('2026-09-01'), ...(numeroOrdine ? { numero_ordine_fornitore: numeroOrdine } : {}),
   } });
   const ordine = await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'ordine', numero: numero + '-o', data: new Date('2026-09-01'), importo: 100 } });
@@ -193,7 +193,7 @@ describe('DELETE /api/pratiche/:id (D-206)', () => {
 
     await db.ordini_fornitore_documenti.update({ where: { id: fattura.id }, data: { liquidazione_id: null } });
     const b = await basePratica();
-    const bol = await db.bollettini_testata.create({ data: { fornitore_id: b.fornitore_id, fornitore_versione_id: b.fornitore_versione_id, mese: 9, anno: 2026, stato: 'da_verificare' } });
+    const bol = await db.bollettini_testata.create({ data: { fornitore_id: b.fornitore_id, mese: 9, anno: 2026, stato: 'da_verificare' } });
     await db.bollettini_righe.create({ data: { testata_id: bol.id, fattura_numero: fattura.numero, importo_riconosciuto: 1, documento_id: fattura.id } });
     await admin.delete(`/pratiche/${id}`, { motivo: 'x' }).expect(409);
   });
@@ -206,7 +206,7 @@ describe('D-207: anomalie', () => {
     const b = await basePratica();
     const arrivo = await db.documenti_in_arrivo.create({ data: {
       origine: 'caricamento', file_nome: 'conferma-908.pdf', file_hash: 'b'.repeat(64), file_percorso: 'in_arrivo/2026/20260901/y.pdf', stato: 'da_controllare',
-      fornitore_id: b.fornitore_id, fornitore_versione_id: b.fornitore_versione_id, letto_il: new Date() } });
+      fornitore_id: b.fornitore_id, letto_il: new Date() } });
     await db.documenti_campi.createMany({ data: [
       { documento_id: arrivo.id, campo: 'numero_ordine_fornitore', valore_letto: 'ORD-908' },
       { documento_id: arrivo.id, campo: 'numero', valore_letto: 'CONF-908' },
@@ -222,7 +222,7 @@ describe('D-207: anomalie', () => {
     const id = await creaPratica('OF/2026/909');
     const fattura = await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { testata_id: id, tipo: 'fattura' } });
     const b = await basePratica();
-    const bol = await db.bollettini_testata.create({ data: { fornitore_id: b.fornitore_id, fornitore_versione_id: b.fornitore_versione_id, mese: 11, anno: 2027, stato: 'da_verificare' } });
+    const bol = await db.bollettini_testata.create({ data: { fornitore_id: b.fornitore_id, mese: 11, anno: 2027, stato: 'da_verificare' } });
     await db.bollettini_righe.create({ data: { testata_id: bol.id, fattura_numero: fattura.numero, importo_riconosciuto: 10, documento_id: fattura.id } });
     await operatore.post(`/pratiche/${id}/annulla`, { motivo: 'annulla' }).expect(201);
     await operatore.get(`/bollettini/${bol.id}`).expect(200);

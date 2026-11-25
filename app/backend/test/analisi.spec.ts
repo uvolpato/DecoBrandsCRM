@@ -40,8 +40,8 @@ async function entra(utente: string) {
 let resp: Awaited<ReturnType<typeof entra>>, dati: Awaited<ReturnType<typeof entra>>, lett: Awaited<ReturnType<typeof entra>>;
 
 const fornitoreId = async (breve: string) =>
-  String((await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: breve } } })).fornitore_id);
-const clienteId = async (piva: string) => String((await db.clienti_versioni.findFirstOrThrow({ where: { piva } })).cliente_id);
+  String((await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: breve } } } })).id);
+const clienteId = async (piva: string) => String((await db.clienti.findFirstOrThrow({ where: { soggetto: { piva_numero: piva } } })).id);
 const subagenteId = async (nome: string, cognome: string) => String((await db.subagenti.findFirstOrThrow({ where: { nome, cognome } })).id);
 
 const nel = (r: any, da: string, a: string) => r.mese >= da && r.mese <= a;
@@ -167,7 +167,7 @@ describe('GET /api/analisi', () => {
 describe('filtri (D-22) e voci dei campi (D-23)', () => {
   it('filtro multiplo: voci dello stesso campo in o, campi diversi in e', async () => {
     const gries = await fornitoreId('Gries'), gasper = await fornitoreId('Gasper');
-    const piva = (await db.clienti_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Orti Urbani' } } })).piva!;
+    const piva = (await db.soggetti.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Orti Urbani' } } })).piva_numero!;
     const orti = await clienteId(piva);
     const b = await pagina(`?dal=2025-10&al=2026-09&fornitori=${gries},${gasper}`);
     const due = atteso('2025-10', '2026-09', (r) => ['Gries', 'Gasper'].includes(r.fornitore));

@@ -45,7 +45,7 @@ async function entra(utente: string) {
 }
 let resp: Awaited<ReturnType<typeof entra>>, op: Awaited<ReturnType<typeof entra>>, lett: Awaited<ReturnType<typeof entra>>, dati: Awaited<ReturnType<typeof entra>>;
 
-const fornitore = async (nome: string) => (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: nome } } })).fornitore_id;
+const fornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
 const pagina = async (a: number, t: number) => (await resp.get(`/liquidazioni?anno=${a}&trimestre=${t}`).expect(200)).body;
 const SENZA_PAGINA = (b: any) => ({ ...b, trimestri: b.trimestri.map((q: any) => ({ ...q, etichetta: undefined })) });
 const dataIt = (s: string) => s.split('-').reverse().join('/');
@@ -506,11 +506,10 @@ describe('chiusura del trimestre', () => {
 
     it('riconosciuta dopo la chiusura: va nel primo trimestre aperto e lì si lega (D-57); si chiude in ordine', async () => {
       const gries = await fornitore('Gries');
-      const f = await db.fornitori.findUniqueOrThrow({ where: { id: gries } });
       const ugo = (await db.utenti.findFirstOrThrow({ where: { username: 'ugo' } })).id;
       // il cliente paga: il bollettino di settembre, verificato a ottobre, riconosce la fattura di luglio (Q3 già chiuso)
       await db.bollettini_testata.create({ data: {
-        fornitore_id: gries, fornitore_versione_id: f.versione_corrente_id!, anno: 2026, mese: 9, stato: 'verificato', chiuso_il: new Date('2026-10-12T10:00:00Z'), chiuso_da: ugo,
+        fornitore_id: gries, anno: 2026, mese: 9, stato: 'verificato', chiuso_il: new Date('2026-10-12T10:00:00Z'), chiuso_da: ugo,
         righe: { create: [{ fattura_numero: nuovo.numero, fattura_data: nuovo.data, documento_id: nuovo.id, importo_merce: 1000, pct_riconosciuta: 10, importo_riconosciuto: 100 }] },
       } });
       const S = await caricaDati(db);

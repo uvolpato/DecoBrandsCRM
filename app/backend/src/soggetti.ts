@@ -30,7 +30,13 @@ export function normalizzaPiva(v: string) {
   const s = v.replace(/[\s.]/g, '').toUpperCase();
   return /^IT\d{11}$/.test(s) ? s.slice(2) : s;
 }
-const pivaValida = (s: string) => /^\d{11}$/.test(s) || /^[A-Z]{2}[A-Z0-9]{2,}$/.test(s);
+/** P.IVA valida sul master (D-224 §19, decisione D): 11 cifre per l'Italia; per un paese estero
+ *  (piva_paese dato e diverso da IT) vale un numero alfanumerico nudo di qualunque lunghezza. */
+export function pivaNumeroValida(numero: string, paese: string | null): boolean {
+  if (/^\d{11}$/.test(numero)) return true;
+  const p = (paese ?? '').toUpperCase();
+  return /^[A-Z]{2}$/.test(p) && p !== 'IT' && /^[A-Z0-9]{2,}$/.test(numero);
+}
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const oggi = () => giornoRoma(new Date());
@@ -39,20 +45,36 @@ const soloData = (s: string) => new Date(`${s}T00:00:00Z`);
 // Campo facoltativo che può arrivare vuoto: @IsOptional lascerebbe passare '' e farebbe fallire i @Matches
 const Facoltativo = () => ValidateIf((_o, v) => v !== undefined && v !== null && v !== '');
 
+/** P.IVA divisa (D-224 §19): piva_paese + piva_numero, mai il prefisso dentro il numero. Il prefisso
+ *  dentro il campo (es. DE305997723) va in piva_paese; altrimenti si usa il paese del soggetto. */
+export function pivaDivisa(piva: string | null, paese: string | null): { piva_paese: string | null; piva_numero: string | null } {
+  const s = (piva ?? '').replace(/[\s.]/g, '').toUpperCase();
+  const p = (paese ?? '').toUpperCase();
+  const prefisso = /^[A-Z]{2}(?=[A-Z0-9]{2,})/.test(s) ? s.slice(0, 2) : null;
+  const numero = prefisso ? s.slice(2) : s;
+  return { piva_paese: prefisso ?? (/^[A-Z]{2}$/.test(p) ? p : null), piva_numero: numero || null };
+}
+
+/** P.IVA per la visualizzazione: «IT 01234567890» (D-224 §19). */
+export function pivaTesto(piva_paese: string | null, piva_numero: string | null): string | null {
+  if (!piva_numero) return null;
+  return piva_paese ? `${piva_paese} ${piva_numero}` : piva_numero;
+}
+
 /** P.IVA e CF normalizzati con i controlli del master: senza dati fiscali non è un soggetto (§7.4).
- *  Riusata dall'import su richiesta da Integra (D-111). */
+ *  Riusata dall'import su richiesta da Integra (D-111). La P.IVA è divisa (D-224 §19). */
 export function datiFiscali(piva: string | null, codice_fiscale: string | null, paese: string) {
-  const pn = normalizzaPiva(piva ?? '');
   const cn = normalizzaCF(codice_fiscale ?? '');
   const p = paese.toUpperCase().slice(0, 2) || 'IT';
   if (!/^[A-Z]{2}$/.test(p)) throw new BadRequestException('Il paese ha due lettere (ISO 3166-1)');
-  if (!pn && !cn) throw new BadRequestException('Serve almeno P.IVA o codice fiscale: senza, sono contatti, non soggetti');
-  if (pn && !pivaValida(pn)) {
-    throw new BadRequestException('La P.IVA non è valida: le corte (9–10 cifre) vanno in scarto, non si inventano (§7.4)');
+  const { piva_paese, piva_numero } = pivaDivisa(piva, p);
+  if (!piva_numero && !cn) throw new BadRequestException('Serve almeno P.IVA o codice fiscale: senza, sono contatti, non soggetti');
+  if (piva_numero && !pivaNumeroValida(piva_numero, piva_paese)) {
+    throw new BadRequestException('La P.IVA non è valida: senza un paese estero valgono solo le 11 cifre italiane (§7.4)');
   }
   return {
-    piva: piva ? testo(piva) || null : null,
-    piva_norm: pn,
+    piva_paese,
+    piva_numero,
     codice_fiscale: codice_fiscale ? testo(codice_fiscale) || null : null,
     cf_norm: cn,
     paese: p,
@@ -97,7 +119,8 @@ class DatiSede {
   @IsOptional() @IsString() @MaxLength(100) citta?: string | null;
   @Facoltativo() @Matches(/^[A-Za-z]{2}$/, { message: 'La provincia ha due lettere' }) provincia?: string | null;
   @Facoltativo() @Matches(/^[A-Za-z]{2}$/, { message: 'Il paese ha due lettere (ISO 3166-1)' }) paese?: string | null;
-  @IsOptional() @IsBoolean() predefinita?: boolean;
+  @IsOptional() @IsBoolean() abituale?: boolean;
+  @IsOptional() @IsBoolean() spedizione?: boolean;
   @IsOptional() @IsISO8601({ strict: true }) valido_dal?: string | null;
   @IsOptional() @IsISO8601({ strict: true }) valido_al?: string | null;
 }
@@ -110,7 +133,8 @@ class ModificaSede {
   @IsOptional() @IsString() @MaxLength(100) citta?: string | null;
   @Facoltativo() @Matches(/^[A-Za-z]{2}$/, { message: 'La provincia ha due lettere' }) provincia?: string | null;
   @Facoltativo() @Matches(/^[A-Za-z]{2}$/, { message: 'Il paese ha due lettere (ISO 3166-1)' }) paese?: string | null;
-  @IsOptional() @IsBoolean() predefinita?: boolean;
+  @IsOptional() @IsBoolean() abituale?: boolean;
+  @IsOptional() @IsBoolean() spedizione?: boolean;
   @IsOptional() @IsISO8601({ strict: true }) valido_dal?: string | null;
   @IsOptional() @IsISO8601({ strict: true }) valido_al?: string | null;
 }
@@ -196,27 +220,23 @@ interface Ruolo {
   fonte: string;
 }
 
-/** I ruoli dei soggetti richiesti, letti dallo strato 0 (D-101: un codice per ruolo). */
+/** I ruoli dei soggetti richiesti (D-224 §19: il codice di ruolo sta sulla tabella del ruolo). */
 async function ruoliDi(db: Db, ids: bigint[]): Promise<Map<string, Ruolo[]>> {
   const mappa = new Map<string, Ruolo[]>();
   if (!ids.length) return mappa;
   const [clienti, fornitori, subagenti] = await Promise.all([
-    db.clienti.findMany({ where: { soggetto_id: { in: ids } }, include: { corrente: { select: { ragione_sociale: true, fonte: true } } } }),
-    db.fornitori.findMany({ where: { soggetto_id: { in: ids } }, include: { corrente: { select: { ragione_sociale: true, fonte: true } } } }),
+    db.clienti.findMany({ where: { soggetto_id: { in: ids } }, include: { soggetto: { select: { ragione_sociale: true } } } }),
+    db.fornitori.findMany({ where: { soggetto_id: { in: ids } }, include: { soggetto: { select: { ragione_sociale: true } } } }),
     db.subagenti.findMany({ where: { soggetto_id: { in: ids } } }),
   ]);
-  const [cc, cf, cs] = await Promise.all([
-    codiciPerRuolo(db, 'cliente', clienti.map((c) => c.id)),
-    codiciPerRuolo(db, 'fornitore', fornitori.map((f) => f.id)),
-    codiciPerRuolo(db, 'subagente', subagenti.map((s) => s.id)),
-  ]);
+  const cs = await codiciPerRuolo(db, 'subagente', subagenti.map((s) => s.id));
   const aggiungi = (soggetto_id: bigint | null, ruolo: Ruolo) => {
     if (soggetto_id === null) return;
     const k = String(soggetto_id);
     mappa.set(k, [...(mappa.get(k) ?? []), ruolo]);
   };
-  for (const c of clienti) aggiungi(c.soggetto_id, { tipo: 'cliente', id: String(c.id), nome: c.corrente?.ragione_sociale ?? '', codice: cc.get(String(c.id)) ?? '', attivo: c.attivo, fonte: c.corrente?.fonte ?? '' });
-  for (const f of fornitori) aggiungi(f.soggetto_id, { tipo: 'fornitore', id: String(f.id), nome: f.corrente?.ragione_sociale ?? '', codice: cf.get(String(f.id)) ?? '', attivo: f.attivo, fonte: f.corrente?.fonte ?? '' });
+  for (const c of clienti) aggiungi(c.soggetto_id, { tipo: 'cliente', id: String(c.id), nome: c.soggetto.ragione_sociale, codice: c.codice ?? '', attivo: c.attivo, fonte: c.codice ? 'integra' : '' });
+  for (const f of fornitori) aggiungi(f.soggetto_id, { tipo: 'fornitore', id: String(f.id), nome: f.soggetto.ragione_sociale, codice: f.codice ?? '', attivo: f.attivo, fonte: f.codice ? 'integra' : '' });
   for (const s of subagenti) aggiungi(s.soggetto_id, { tipo: 'subagente', id: String(s.id), nome: `${s.nome} ${s.cognome}`.trim(), codice: cs.get(String(s.id)) ?? '', attivo: s.attivo, fonte: '' });
   return mappa;
 }
@@ -229,28 +249,34 @@ async function codiciPerRuolo(db: Db, tipo: TipoRuolo, ids: bigint[]) {
 const nomeDi = (ruoli: Ruolo[]) => (ruoli.find((r) => r.attivo) ?? ruoli[0])?.nome ?? '';
 
 function mappaIdentita(s: {
-  id: bigint; codice: string; natura: string; paese: string; piva: string | null; piva_norm: string;
-  codice_fiscale: string | null; cf_norm: string; sorgente: string; attivo: boolean; note: string | null;
+  id: bigint; codice: string; id_integra: number | null; codice_master: string | null; natura: string; paese: string;
+  ragione_sociale: string; ragione_sociale2: string | null; cognome: string | null; nome: string | null;
+  indirizzo: string | null; indirizzo2: string | null; cap: string | null; citta: string | null; provincia: string | null;
+  piva_paese: string | null; piva_numero: string | null; codice_fiscale: string | null; cf_norm: string;
+  email: string | null; pec: string | null; sorgente: string; attivo: boolean; note: string | null;
   creato_il: Date; modificato_il: Date;
 }) {
   return {
-    id: String(s.id), codice: s.codice, natura: s.natura, paese: s.paese, piva: s.piva, piva_norm: s.piva_norm,
-    codice_fiscale: s.codice_fiscale, cf_norm: s.cf_norm, sorgente: s.sorgente, attivo: s.attivo, note: s.note,
+    id: String(s.id), codice: s.codice, id_integra: s.id_integra, codice_master: s.codice_master, natura: s.natura, paese: s.paese,
+    ragione_sociale: s.ragione_sociale || null, ragione_sociale2: s.ragione_sociale2, cognome: s.cognome, nome: s.nome,
+    indirizzo: s.indirizzo, indirizzo2: s.indirizzo2, cap: s.cap, citta: s.citta, provincia: s.provincia,
+    piva_paese: s.piva_paese, piva_numero: s.piva_numero, piva: pivaTesto(s.piva_paese, s.piva_numero),
+    codice_fiscale: s.codice_fiscale, cf_norm: s.cf_norm, email: s.email, pec: s.pec,
+    sorgente: s.sorgente, attivo: s.attivo, note: s.note,
     creato_il: s.creato_il, modificato_il: s.modificato_il,
   };
 }
 
 function mappaSede(s: {
-  id: bigint; soggetto_id: bigint; tipo: string; insegna: string | null; indirizzo: string | null; cap: string | null;
-  citta: string | null; provincia: string | null; paese: string; settore_id: bigint | null; gruppo_id: bigint | null;
-  predefinita: boolean; attivo: boolean; valido_dal: Date | null; valido_al: Date | null;
+  id: bigint; soggetto_id: bigint; sede_soggetto_id: bigint; tipo: string; abituale: boolean; spedizione: boolean;
+  settore_id: bigint | null; gruppo_id: bigint | null; attivo: boolean; valido_dal: Date | null; valido_al: Date | null;
 }) {
   return {
-    id: String(s.id), soggetto_id: String(s.soggetto_id), tipo: s.tipo, insegna: s.insegna, indirizzo: s.indirizzo,
-    cap: s.cap, citta: s.citta, provincia: s.provincia, paese: s.paese,
+    id: String(s.id), soggetto_id: String(s.soggetto_id), sede_soggetto_id: String(s.sede_soggetto_id), tipo: s.tipo,
+    abituale: s.abituale, spedizione: s.spedizione,
     settore_id: s.settore_id === null ? null : String(s.settore_id),
     gruppo_id: s.gruppo_id === null ? null : String(s.gruppo_id),
-    predefinita: s.predefinita, attivo: s.attivo, valido_dal: iso(s.valido_dal), valido_al: iso(s.valido_al),
+    attivo: s.attivo, valido_dal: iso(s.valido_dal), valido_al: iso(s.valido_al),
   };
 }
 
@@ -285,28 +311,6 @@ function mappaFatturazione(f: {
   };
 }
 
-/** P.IVA/CF già presenti su un altro soggetto: 409 con codice e nome dell'esistente (§4.1, D-102). */
-async function controlloDuplicati(db: Db, d: { paese: string; piva_norm: string; cf_norm: string }, escludi: bigint | null) {
-  const altro = escludi ? { id: { not: escludi } } : {};
-  if (d.piva_norm) {
-    const t = await db.soggetti.findFirst({ where: { paese: d.paese, piva_norm: d.piva_norm, ...altro } });
-    if (t) throw new ConflictException(`La P.IVA è già del soggetto ${t.codice}${await nomeDopo(db, t.id)}`);
-    return;
-  }
-  if (d.cf_norm) {
-    const t = await db.soggetti.findFirst({ where: { paese: d.paese, piva_norm: '', cf_norm: d.cf_norm, ...altro } });
-    if (t) throw new ConflictException(`Il codice fiscale è già del soggetto ${t.codice}${await nomeDopo(db, t.id)}`);
-  }
-}
-const nomeDopo = async (db: Db, id: bigint) => {
-  const nome = await nomeSoggetto(db, id);
-  return nome ? `: ${nome}` : '';
-};
-
-async function nomeSoggetto(db: Db, id: bigint) {
-  return nomeDi((await ruoliDi(db, [id])).get(String(id)) ?? []);
-}
-
 const soggettoEsiste = async (db: Db, id: bigint) => {
   const s = await db.soggetti.findUnique({ where: { id } });
   if (!s) throw new NotFoundException('Soggetto non trovato');
@@ -324,42 +328,6 @@ function daIntegra(ruoli: Ruolo[]) {
   return ruoli.some((r) => r.codice || r.fonte === 'integra');
 }
 
-/**
- * R0-D6 (D-138, D-46): la P.IVA nuova apre una versione nuova di ogni ruolo del soggetto, con gli
- * altri campi uguali; la vecchia resta nella storia e il ruolo punta alla nuova. Nella stessa
- * transazione della modifica del master (V13).
- */
-async function allineaPivaRuoli(tx: Prisma.TransactionClient, soggetto_id: bigint, piva: string | null, req: Request) {
-  const ora = new Date();
-  const creato_da = req.utente?.id ?? null;
-  for (const c of await tx.clienti.findMany({ where: { soggetto_id }, include: { corrente: true } })) {
-    const v = c.corrente;
-    if (!v || v.piva === piva) continue;
-    const nuova = await tx.clienti_versioni.create({ data: {
-      cliente_id: c.id, fonte: v.fonte, valido_dal: ora, creato_da, piva,
-      ragione_sociale: v.ragione_sociale, indirizzo: v.indirizzo, cap: v.cap, citta: v.citta, provincia: v.provincia, email: v.email,
-    } });
-    await tx.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: nuova.id } });
-    await logEvent(tx, {
-      tipo: 'crud', azione: 'update', entita: 'cliente', entita_id: c.id, esito: 'successo',
-      dettaglio: { etichetta: v.ragione_sociale, prima: { piva: v.piva }, dopo: { piva }, versione_id: String(nuova.id) },
-    }, contesto(req));
-  }
-  for (const f of await tx.fornitori.findMany({ where: { soggetto_id }, include: { corrente: true } })) {
-    const v = f.corrente;
-    if (!v || v.piva === piva) continue;
-    const nuova = await tx.fornitori_versioni.create({ data: {
-      fornitore_id: f.id, fonte: v.fonte, valido_dal: ora, creato_da, piva,
-      ragione_sociale: v.ragione_sociale, paese: v.paese,
-    } });
-    await tx.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: nuova.id } });
-    await logEvent(tx, {
-      tipo: 'crud', azione: 'update', entita: 'fornitore', entita_id: f.id, esito: 'successo',
-      dettaglio: { etichetta: v.ragione_sociale, prima: { piva: v.piva }, dopo: { piva }, versione_id: String(nuova.id) },
-    }, contesto(req));
-  }
-}
-
 // Errori del database come risposte: doppione 409, violazione di un CHECK 400 (V12)
 async function unico<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -373,26 +341,21 @@ async function unico<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// La query dell'elenco: nome dal primo ruolo attivo, filtri e ordinamento in SQL (D-52)
+// La query dell'elenco: nome e dati descrittivi stanno sul soggetto (D-224 §19), filtri e ordinamento in SQL (D-52)
 const CTE_ELENCO = Prisma.sql`
   WITH base AS (
-    SELECT s.id, s.codice, s.natura, s.paese, s.piva, s.piva_norm, s.codice_fiscale, s.cf_norm, s.attivo,
-      (SELECT cv.ragione_sociale FROM clienti c JOIN clienti_versioni cv ON cv.cliente_id = c.id AND cv.id = c.versione_corrente_id
-        WHERE c.soggetto_id = s.id AND c.attivo LIMIT 1) AS cliente_nome,
-      (SELECT fv.ragione_sociale FROM fornitori f JOIN fornitori_versioni fv ON fv.fornitore_id = f.id AND fv.id = f.versione_corrente_id
-        WHERE f.soggetto_id = s.id AND f.attivo LIMIT 1) AS fornitore_nome,
-      (SELECT sa.nome || ' ' || sa.cognome FROM subagenti sa WHERE sa.soggetto_id = s.id AND sa.attivo LIMIT 1) AS subagente_nome,
+    SELECT s.id, s.codice, s.natura, s.paese, s.ragione_sociale, s.piva_paese, s.piva_numero, s.codice_fiscale, s.cf_norm, s.attivo,
+      s.ragione_sociale AS nome,
       EXISTS (SELECT 1 FROM clienti c WHERE c.soggetto_id = s.id) AS cliente,
       EXISTS (SELECT 1 FROM fornitori f WHERE f.soggetto_id = s.id) AS fornitore,
-      EXISTS (SELECT 1 FROM subagenti sa WHERE sa.soggetto_id = s.id) AS subagente
+      EXISTS (SELECT 1 FROM subagenti sa WHERE sa.soggetto_id = s.id) AS subagente,
+      (SELECT p.ragione_sociale FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di
     FROM soggetti s
-  ), righe AS (
-    SELECT *, COALESCE(cliente_nome, fornitore_nome, subagente_nome, '') AS nome FROM base
   )`;
 
 function filtroTesto(q: string) {
   return Prisma.sql`(${q} = '' OR lower(codice) LIKE ${q} OR lower(nome) LIKE ${q}
-    OR lower(COALESCE(piva, '')) LIKE ${q} OR lower(piva_norm) LIKE ${q}
+    OR lower(COALESCE(piva_numero, '')) LIKE ${q} OR lower(COALESCE(piva_paese, '') || ' ' || COALESCE(piva_numero, '')) LIKE ${q}
     OR lower(COALESCE(codice_fiscale, '')) LIKE ${q} OR lower(cf_norm) LIKE ${q})`;
 }
 
@@ -425,20 +388,23 @@ export class SoggettiController {
         SELECT count(*)::int AS tutti, count(*) FILTER (WHERE cliente)::int AS cliente,
           count(*) FILTER (WHERE fornitore)::int AS fornitore, count(*) FILTER (WHERE subagente)::int AS subagente,
           count(*) FILTER (WHERE NOT attivo)::int AS nonattivi
-        FROM righe WHERE ${filtroTesto(q)}`),
-      this.db.$queryRaw<{ id: unknown; codice: string; natura: string; paese: string; piva: string | null; piva_norm: string; codice_fiscale: string | null; cf_norm: string; attivo: boolean }[]>(Prisma.sql`
+        FROM base WHERE ${filtroTesto(q)}`),
+      this.db.$queryRaw<{ id: unknown; codice: string; natura: string; paese: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null; codice_fiscale: string | null; cf_norm: string; attivo: boolean; sede_di: string | null }[]>(Prisma.sql`
         ${CTE_ELENCO}
-        SELECT id, codice, natura, paese, piva, piva_norm, codice_fiscale, cf_norm, attivo
-        FROM righe WHERE ${filtroTesto(q)} AND ${filtroVista(vista)}
+        SELECT id, codice, natura, paese, ragione_sociale, piva_paese, piva_numero, codice_fiscale, cf_norm, attivo, sede_di
+        FROM base WHERE ${filtroTesto(q)} AND ${filtroVista(vista)}
         ORDER BY ${ordina} ${dir}, codice ASC LIMIT ${righe} OFFSET ${salto}`),
     ]);
     const c = conteggi[0];
     const perSoggetto = await ruoliDi(this.db, pagina.map((r) => BigInt(String(r.id))));
     return {
       righe: pagina.map((r) => ({
-        id: String(r.id), codice: r.codice, natura: r.natura, paese: r.paese, piva: r.piva, piva_norm: r.piva_norm,
+        id: String(r.id), codice: r.codice, natura: r.natura, paese: r.paese,
+        ragione_sociale: r.ragione_sociale || null, piva_paese: r.piva_paese, piva_numero: r.piva_numero,
+        piva: pivaTesto(r.piva_paese, r.piva_numero),
         codice_fiscale: r.codice_fiscale, cf_norm: r.cf_norm, attivo: r.attivo,
         nome: nomeDi(perSoggetto.get(String(r.id)) ?? []),
+        sede_di: r.sede_di,
         ruoli: perSoggetto.get(String(r.id)) ?? [],
       })),
       totale: vista === 'cliente' ? c.cliente : vista === 'fornitore' ? c.fornitore : vista === 'subagente' ? c.subagente : vista === 'nonattivi' ? c.nonattivi : c.tutti,
@@ -451,7 +417,10 @@ export class SoggettiController {
   async dettaglio(@Param('id', ParseIntPipe) id: number) {
     const s = await soggettoEsiste(this.db, BigInt(id));
     const ruoli = (await ruoliDi(this.db, [s.id])).get(String(s.id)) ?? [];
-    const sedi = await this.db.sedi.findMany({ where: { soggetto_id: s.id }, orderBy: [{ tipo: 'asc' }, { id: 'asc' }] });
+    // D-224 §19: l'indirizzo della sede sta sul suo soggetto, qui si porta insieme alla riga `sedi`
+    const sedi = await this.db.sedi.findMany({
+      where: { soggetto_id: s.id }, include: { sede_soggetto: true }, orderBy: [{ tipo: 'asc' }, { id: 'asc' }],
+    });
     const contatti = await this.db.persone_contatti.findMany({
       where: { soggetto_id: s.id }, include: { persona: true }, orderBy: { id: 'asc' },
     });
@@ -465,7 +434,7 @@ export class SoggettiController {
       nome: nomeDi(ruoli),
       ruoli,
       da_integra: daIntegra(ruoli), // D-138: il frontend nasconde le modifiche del master
-      sedi: sedi.map(mappaSede),
+      sedi: sedi.map((x) => ({ ...mappaSede(x), ragione_sociale: x.sede_soggetto.ragione_sociale || null, indirizzo: x.sede_soggetto.indirizzo, cap: x.sede_soggetto.cap, citta: x.sede_soggetto.citta, provincia: x.sede_soggetto.provincia, paese: x.sede_soggetto.paese })),
       recapiti: recapiti.map(mappaRecapito),
       contatti: contatti.map((c) => ({
         id: String(c.id), persona: mappaPersona(c.persona), sede_id: c.sede_id === null ? null : String(c.sede_id),
@@ -480,7 +449,6 @@ export class SoggettiController {
   async crea(@Req() req: Request, @Body() b: DatiSoggetto) {
     return unico(() => this.db.$transaction(async (tx) => {
       const d = datiFiscali(b.piva ?? null, b.codice_fiscale ?? null, b.paese ?? 'IT');
-      await controlloDuplicati(tx, { paese: d.paese, piva_norm: d.piva_norm, cf_norm: d.cf_norm }, null);
       const creato = await tx.soggetti.create({ data: { ...d, natura: b.natura, note: b.note ? testo(b.note) : null, sorgente: 'crm' } });
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'soggetto', entita_id: creato.id, esito: 'successo',
@@ -500,18 +468,18 @@ export class SoggettiController {
       if (daIntegra((await ruoliDi(tx, [prima.id])).get(String(prima.id)) ?? [])) {
         throw new ConflictException('Dati di Integra: si correggono in Integra');
       }
+      const pivaAttuale = prima.piva_numero ? (prima.piva_paese ? `${prima.piva_paese}${prima.piva_numero}` : prima.piva_numero) : null;
       const d = datiFiscali(
-        b.piva !== undefined ? b.piva : prima.piva,
+        b.piva !== undefined ? b.piva : pivaAttuale,
         b.codice_fiscale !== undefined ? b.codice_fiscale : prima.codice_fiscale,
         b.paese !== undefined ? (b.paese ?? 'IT') : prima.paese,
       );
-      await controlloDuplicati(tx, d, prima.id);
       const dopo = {
         natura: b.natura ?? prima.natura,
         ...d,
         note: b.note !== undefined ? (b.note ? testo(b.note) : null) : prima.note,
       };
-      const campi = ['natura', 'paese', 'piva', 'piva_norm', 'codice_fiscale', 'cf_norm', 'note'] as const;
+      const campi = ['natura', 'paese', 'piva_paese', 'piva_numero', 'codice_fiscale', 'cf_norm', 'note'] as const;
       const cambi = campi
         .filter((c) => (prima as Record<string, unknown>)[c] !== (dopo as Record<string, unknown>)[c])
         .map((c) => ({ campo: c, valore_prima: prima[c] === null ? null : String(prima[c]), valore_dopo: dopo[c] === null ? null : String(dopo[c]) }));
@@ -526,7 +494,6 @@ export class SoggettiController {
           dopo: Object.fromEntries(cambi.map((c) => [c.campo, c.valore_dopo])),
         },
       }, contesto(req));
-      if (prima.piva_norm !== d.piva_norm) await allineaPivaRuoli(tx, prima.id, d.piva_norm || null, req); // R0-D6
       return mappaIdentita(aggiornato);
     }));
   }
@@ -563,27 +530,31 @@ export class SoggettiController {
   @Richiede('dati.modifica')
   async creaSede(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: DatiSede) {
     return unico(() => this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM soggetti WHERE id = ${BigInt(id)} FOR UPDATE`; // una predefinita per tipo (V13)
+      await tx.$queryRaw`SELECT id FROM soggetti WHERE id = ${BigInt(id)} FOR UPDATE`; // V13
       const s = await soggettoEsiste(tx, BigInt(id));
-      if (b.predefinita) {
-        await tx.sedi.updateMany({ where: { soggetto_id: s.id, tipo: b.tipo, predefinita: true }, data: { predefinita: false } });
-      }
-      const sede = await tx.sedi.create({ data: {
-        soggetto_id: s.id,
-        tipo: b.tipo,
-        insegna: b.insegna ? testo(b.insegna) : null,
+      // D-224 §19: la sede è un soggetto a sé; l'indirizzo sta sul suo master, non sulla riga `sedi`
+      const sedeSoggetto = await tx.soggetti.create({ data: {
+        natura: 'azienda',
+        ragione_sociale: b.insegna ? testo(b.insegna) : s.ragione_sociale,
         indirizzo: b.indirizzo ? testo(b.indirizzo) : null,
         cap: b.cap ? testo(b.cap) : null,
         citta: b.citta ? testo(b.citta) : null,
         provincia: b.provincia ? b.provincia.toUpperCase() : null,
         paese: b.paese ? b.paese.toUpperCase() : 'IT',
-        predefinita: b.predefinita ?? false,
+        sorgente: 'crm',
+      } });
+      const sede = await tx.sedi.create({ data: {
+        soggetto_id: s.id,
+        sede_soggetto_id: sedeSoggetto.id,
+        tipo: b.tipo,
+        abituale: b.abituale ?? false,
+        spedizione: b.spedizione ?? false,
         valido_dal: b.valido_dal ? soloData(b.valido_dal) : soloData(oggi()),
         valido_al: b.valido_al ? soloData(b.valido_al) : null,
       } });
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'sede', entita_id: sede.id, esito: 'successo',
-        dettaglio: { etichetta: `${s.codice} · ${sede.tipo}`, soggetto_id: String(s.id) },
+        dettaglio: { etichetta: `${s.codice} · ${sede.tipo}`, soggetto_id: String(s.id), sede_soggetto_id: String(sedeSoggetto.id) },
       }, contesto(req));
       return mappaSede(sede);
     }));
@@ -598,30 +569,33 @@ export class SoggettiController {
       if (!prima || prima.soggetto_id !== BigInt(id)) throw new NotFoundException('Sede non trovata');
       const dopo = {
         tipo: b.tipo ?? prima.tipo,
-        insegna: b.insegna !== undefined ? (b.insegna ? testo(b.insegna) : null) : prima.insegna,
-        indirizzo: b.indirizzo !== undefined ? (b.indirizzo ? testo(b.indirizzo) : null) : prima.indirizzo,
-        cap: b.cap !== undefined ? (b.cap ? testo(b.cap) : null) : prima.cap,
-        citta: b.citta !== undefined ? (b.citta ? testo(b.citta) : null) : prima.citta,
-        provincia: b.provincia !== undefined ? (b.provincia ? b.provincia.toUpperCase() : null) : prima.provincia,
-        paese: b.paese !== undefined ? (b.paese ? b.paese.toUpperCase() : 'IT') : prima.paese,
-        predefinita: b.predefinita ?? prima.predefinita,
+        abituale: b.abituale ?? prima.abituale,
+        spedizione: b.spedizione ?? prima.spedizione,
         valido_dal: b.valido_dal !== undefined ? (b.valido_dal ? soloData(b.valido_dal) : null) : prima.valido_dal,
         valido_al: b.valido_al !== undefined ? (b.valido_al ? soloData(b.valido_al) : null) : prima.valido_al,
       };
       if (dopo.valido_al && dopo.valido_dal && dopo.valido_al <= dopo.valido_dal) {
         throw new BadRequestException('La data di fine deve essere dopo la data di inizio');
       }
-      if (dopo.predefinita) {
-        await tx.sedi.updateMany({ where: { soggetto_id: prima.soggetto_id, tipo: dopo.tipo, predefinita: true, id: { not: prima.id } }, data: { predefinita: false } });
+      // D-224 §19: l'indirizzo della sede sta sul suo soggetto, non sulla riga `sedi`
+      if (b.insegna !== undefined || b.indirizzo !== undefined || b.cap !== undefined || b.citta !== undefined || b.provincia !== undefined || b.paese !== undefined) {
+        await tx.soggetti.update({ where: { id: prima.sede_soggetto_id }, data: {
+          ...(b.insegna !== undefined ? { ragione_sociale: b.insegna ? testo(b.insegna) : '' } : {}),
+          ...(b.indirizzo !== undefined ? { indirizzo: b.indirizzo ? testo(b.indirizzo) : null } : {}),
+          ...(b.cap !== undefined ? { cap: b.cap ? testo(b.cap) : null } : {}),
+          ...(b.citta !== undefined ? { citta: b.citta ? testo(b.citta) : null } : {}),
+          ...(b.provincia !== undefined ? { provincia: b.provincia ? b.provincia.toUpperCase() : null } : {}),
+          ...(b.paese !== undefined ? { paese: b.paese ? b.paese.toUpperCase() : 'IT' } : {}),
+        } });
       }
       const aggiornata = await tx.sedi.update({ where: { id: prima.id }, data: dopo });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'sede', entita_id: prima.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${aggiornata.insegna ?? aggiornata.tipo}`,
+          etichetta: `${aggiornata.tipo}`,
           soggetto_id: String(id),
-          prima: { tipo: prima.tipo, predefinita: prima.predefinita, valido_al: iso(prima.valido_al) },
-          dopo: { tipo: aggiornata.tipo, predefinita: aggiornata.predefinita, valido_al: iso(aggiornata.valido_al) },
+          prima: { tipo: prima.tipo, valido_al: iso(prima.valido_al) },
+          dopo: { tipo: aggiornata.tipo, valido_al: iso(aggiornata.valido_al) },
         },
       }, contesto(req));
       return mappaSede(aggiornata);
@@ -782,17 +756,12 @@ export class SoggettiController {
       const s = await soggettoEsiste(tx, BigInt(id));
       const nome = testo(b.ragione_sociale);
       const citta = b.citta ? testo(b.citta) : null;
-      const dal = soloData(oggi());
-      const piva = s.piva_norm || null;
+      // D-224 §19: i dati descrittivi stanno sul soggetto, non sul ruolo
+      await tx.soggetti.update({ where: { id: s.id }, data: { ragione_sociale: s.ragione_sociale || nome, ...(s.citta ? {} : { citta }) } });
 
       if (b.tipo === 'cliente') {
         if (await tx.clienti.findFirst({ where: { soggetto_id: s.id } })) throw new ConflictException('Il soggetto ha già il ruolo cliente');
-        if (piva && await tx.clienti.findFirst({ where: { corrente: { piva } } })) {
-          throw new ConflictException(`La P.IVA ${piva} è già di un altro cliente: la fusione si decide con la deduplica`);
-        }
         const ruolo = await tx.clienti.create({ data: { attivo: true, soggetto_id: s.id } });
-        const versione = await tx.clienti_versioni.create({ data: { cliente_id: ruolo.id, fonte: 'crm', valido_dal: dal, piva, ragione_sociale: nome, citta } });
-        await tx.clienti.update({ where: { id: ruolo.id }, data: { versione_corrente_id: versione.id } });
         await logEvent(tx, {
           tipo: 'crud', azione: 'create', entita: 'cliente', entita_id: ruolo.id, esito: 'successo',
           dettaglio: { etichetta: nome, soggetto_id: String(s.id) },
@@ -801,12 +770,7 @@ export class SoggettiController {
       }
 
       if (await tx.fornitori.findFirst({ where: { soggetto_id: s.id } })) throw new ConflictException('Il soggetto ha già il ruolo fornitore');
-      if (piva && await tx.fornitori.findFirst({ where: { corrente: { piva } } })) {
-        throw new ConflictException(`La P.IVA ${piva} è già di un altro fornitore: la fusione si decide con la deduplica`);
-      }
       const ruolo = await tx.fornitori.create({ data: { soggetto_id: s.id } });
-      const versione = await tx.fornitori_versioni.create({ data: { fornitore_id: ruolo.id, fonte: 'crm', valido_dal: dal, piva, ragione_sociale: nome } });
-      await tx.fornitori.update({ where: { id: ruolo.id }, data: { versione_corrente_id: versione.id } });
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'fornitore', entita_id: ruolo.id, esito: 'successo',
         dettaglio: { etichetta: nome, soggetto_id: String(s.id) },

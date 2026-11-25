@@ -33,12 +33,12 @@ interface Soggetto {
   natura: string;
   paese: string;
   piva: string | null;
-  piva_norm: string;
   codice_fiscale: string | null;
   cf_norm: string;
   attivo: boolean;
   note?: string | null;
   nome: string;
+  sede_di?: string | null;
   ruoli: Ruolo[];
 }
 interface Conteggi { tutti: number; cliente: number; fornitore: number; subagente: number; nonattivi: number }
@@ -46,12 +46,13 @@ interface Elenco { righe: Soggetto[]; totale: number; conteggi: Conteggi }
 interface Sede {
   id: string;
   tipo: string;
-  insegna: string | null;
+  ragione_sociale: string | null;
   indirizzo: string | null;
   cap: string | null;
   citta: string | null;
   provincia: string | null;
-  predefinita: boolean;
+  abituale: boolean;
+  spedizione: boolean;
   valido_al: string | null;
 }
 interface Recapito {
@@ -99,7 +100,7 @@ const SORGENTE: Record<string, string> = { integra: 'Integra', vecchio_crm: 'Vec
 const ESIGIBILITA: Record<string, string> = { I: 'Immediata', D: 'Differita', S: 'Scissione dei pagamenti' };
 const VARIANTE_RUOLO: Record<Ruolo['tipo'], Variante> = { cliente: 'info', fornitore: 'ok', subagente: 'attesa' };
 
-const fiscale = (x: Soggetto) => (x.piva_norm ? 'P.IVA ' + x.piva_norm : x.cf_norm ? 'C.F. ' + x.cf_norm : 'Nessun dato fiscale');
+const fiscale = (x: Soggetto) => (x.piva ? 'P.IVA ' + x.piva : x.cf_norm ? 'C.F. ' + x.cf_norm : 'Nessun dato fiscale');
 const aperte = <T extends { valido_al: string | null }>(righe: T[]) => righe.filter((x) => !x.valido_al); // §1.4: chiuse con valido_al
 // §4.3: valido_al è escluso e il server vuole una fine dopo l'inizio; il recapito chiude da domani
 
@@ -239,18 +240,18 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
       <FormModal titolo={(nuovo ? 'Nuova sede · ' : 'Sede · ') + (s.nome || s.codice)} conferma="Salva sede" colonne={2}
         campi={[
           { nome: 'tipo', etichetta: 'Tipo', tipo: 'select', valore: sede?.tipo ?? 'punto_vendita', opzioni: Object.entries(TITOLO_SEDE).map(([value, label]) => ({ value, label })) },
-          { nome: 'insegna', etichetta: 'Insegna del punto vendita', valore: sede?.insegna ?? '', aiuto: 'Vuota per le sedi legali o di magazzino.' },
+          { nome: 'insegna', etichetta: 'Insegna del punto vendita', valore: sede?.ragione_sociale ?? '', aiuto: 'Vuota per le sedi legali o di magazzino.' },
           { nome: 'indirizzo', etichetta: 'Indirizzo', valore: sede?.indirizzo ?? '', largo: true },
           { nome: 'cap', etichetta: 'CAP', valore: sede?.cap ?? '' },
           { nome: 'citta', etichetta: 'Città', valore: sede?.citta ?? '' },
           { nome: 'provincia', etichetta: 'Provincia', valore: sede?.provincia ?? '', aiuto: 'Due lettere.' },
-          { nome: 'predefinita', etichetta: 'Predefinita di questo tipo', tipo: 'casella', valore: !!sede?.predefinita, aiuto: 'Una sola per tipo: l’export a Integra porta l’indirizzo della predefinita.' },
+          { nome: 'abituale', etichetta: 'Indirizzo abituale', tipo: 'casella', valore: !!sede?.abituale, aiuto: 'L’indirizzo principale del soggetto: l’export a Integra porta quello abituale.' },
         ]}
         onChiudi={chiudi}
         onConferma={async (v) => {
           const corpo = {
             tipo: v.tipo, insegna: v.insegna || null, indirizzo: v.indirizzo || null, cap: v.cap || null,
-            citta: v.citta || null, provincia: v.provincia || null, predefinita: !!v.predefinita,
+            citta: v.citta || null, provincia: v.provincia || null, abituale: !!v.abituale,
           };
           const r = nuovo ? await api('soggetti/' + s.id + '/sedi', corpo) : await api('soggetti/' + s.id + '/sedi/' + sede.id, corpo, 'PUT');
           if (!r.ok) return r.messaggio;
@@ -278,7 +279,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
             disabilitato: !nuovo, aiuto: nuovo ? undefined : 'Non si sposta: per cambiarlo si crea un recapito nuovo.',
             opzioni: [
               { value: 'so', label: 'Soggetto' },
-              ...sedi.map((y) => ({ value: 'se' + y.id, label: 'Sede: ' + (y.insegna || TITOLO_SEDE[y.tipo] || y.tipo) })),
+              ...sedi.map((y) => ({ value: 'se' + y.id, label: 'Sede: ' + (y.ragione_sociale || TITOLO_SEDE[y.tipo] || y.tipo) })),
               ...contatti.map((c) => ({ value: 'pe' + c.persona.id, label: c.persona.nome + ' ' + c.persona.cognome })),
             ],
           },
@@ -359,7 +360,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
 
   const colonne: Colonna<Soggetto>[] = [
     { key: 'codice', header: 'Codice' },
-    { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || 'Senza ruolo'}</b><span className="sec-riga">{fiscale(x)}</span></> },
+    { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || (x.sede_di ? `sede di ${x.sede_di}` : 'Senza ruolo')}</b><span className="sec-riga">{fiscale(x)}</span></> },
     {
       key: 'ruoli', header: 'Ruoli', sortable: false,
       cell: (x) => x.ruoli.filter((r) => r.attivo).map((r) => <Stato key={r.tipo} v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato>),
@@ -421,8 +422,8 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
           <DataTable compatta righe={sedi} chiave={(x) => x.id} ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }}
             colonne={[
               { key: 'tipo', header: 'Tipo', cell: (x) => <Stato v={x.tipo === 'punto_vendita' ? 'attesa' : 'neutro'}>{TITOLO_SEDE[x.tipo] ?? x.tipo}</Stato> },
-              { key: 'insegna', header: 'Insegna', grow: true, cell: (x) => <><b>{x.insegna || ''}</b><span className="sec-riga">{[x.indirizzo, x.cap, x.citta, x.provincia].filter(Boolean).join(', ')}</span></> },
-              { key: 'predefinita', header: '', sortable: false, cell: (x) => (x.predefinita ? <Stato v="ok">Predefinita</Stato> : null) },
+              { key: 'insegna', header: 'Insegna', grow: true, cell: (x) => <><b>{x.ragione_sociale || ''}</b><span className="sec-riga">{[x.indirizzo, x.cap, x.citta, x.provincia].filter(Boolean).join(', ')}</span></> },
+              { key: 'abituale', header: '', sortable: false, cell: (x) => (x.abituale ? <Stato v="ok">Abituale</Stato> : null) },
             ] as Colonna<Sede>[]}
             onRowClick={puoModificare ? (x) => formSede(det, x) : undefined}
             emptyText="Nessuna sede" emptyHint="Il settore e il gruppo sono della sede, non dell’azienda." />
@@ -433,7 +434,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
 
   function tabRecapiti() {
     if (!det) return null;
-    const sedeDi = (x: Recapito) => det.sedi.find((y) => y.id === x.sede_id)?.insegna || 'sede';
+    const sedeDi = (x: Recapito) => det.sedi.find((y) => y.id === x.sede_id)?.ragione_sociale || 'sede';
     const personaDi = (x: Recapito) => {
       const c = det.contatti.find((y) => y.persona.id === x.persona_id);
       return c ? c.persona.nome + ' ' + c.persona.cognome : 'persona';
@@ -524,7 +525,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
             <Dettagli inColonne voci={[
               { etichetta: 'Codice', valore: <><b>{det.codice}</b> <span className="testo-tenue">· come si cita al telefono</span></> },
               { etichetta: 'Natura', valore: det.natura === 'persona' ? 'Persona' : 'Azienda' },
-              { etichetta: 'Partita IVA', valore: det.piva ? <>{det.piva}<span className="testo-tenue"> · normalizzata {det.piva_norm}</span></> : <span className="testo-tenue">—</span> },
+              { etichetta: 'Partita IVA', valore: det.piva ?? <span className="testo-tenue">—</span> },
               { etichetta: 'Codice fiscale', valore: det.codice_fiscale ?? <span className="testo-tenue">—</span> },
               { etichetta: 'Paese', valore: det.paese },
               { etichetta: 'Sorgente', valore: SORGENTE[det.sorgente as string] ?? String(det.sorgente ?? '—') },

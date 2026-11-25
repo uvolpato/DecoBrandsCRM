@@ -1,7 +1,7 @@
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req,
 } from '@nestjs/common';
-import { Prisma, type clienti, type clienti_versioni, type interscambio, type interscambio_storico } from '@prisma/client';
+import { Prisma, type clienti, type interscambio, type interscambio_storico } from '@prisma/client';
 import { IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto, permessiDi } from './accesso';
@@ -12,6 +12,7 @@ import { PrismaService } from './prisma.service';
 import { ricalcolaDocumentiAperti } from './pratiche';
 import { normalizzaNome } from './proposta';
 import { logEvent } from './registro';
+import { pivaTesto } from './soggetti';
 import { normalizzaPiva, segnaUsata } from './storico';
 
 // Clienti (sola lettura, da Integra) e agenzie (interscambio) (F1-A3, §7.6, §8.1, §15.2.3).
@@ -80,19 +81,26 @@ async function bloccaFornitori(tx: Prisma.TransactionClient, fids: bigint[]) {
   for (const fid of unici) await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${fid} FOR UPDATE`;
 }
 
-function mappaCliente(c: clienti & { corrente?: clienti_versioni | null; soggetto?: { id: bigint; codice: string } | null }, codice: string | null) {
-  const v = c.corrente;
+type SoggettoCliente = {
+  id: bigint; codice: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null;
+  indirizzo: string | null; cap: string | null; citta: string | null; provincia: string | null; email: string | null;
+};
+
+function mappaCliente(c: clienti & { soggetto?: SoggettoCliente | null }, codice: string | null) {
+  const v = c.soggetto;
   return {
     id: String(c.id),
     ragione_sociale: v?.ragione_sociale ?? null,
-    piva: v?.piva ?? null,
+    piva: pivaTesto(v?.piva_paese ?? null, v?.piva_numero ?? null),
+    piva_paese: v?.piva_paese ?? null,
+    piva_numero: v?.piva_numero ?? null,
     indirizzo: v?.indirizzo ?? null,
     cap: v?.cap ?? null,
     citta: v?.citta ?? null,
     provincia: v?.provincia ?? null,
     email: v?.email ?? null,
     codice_integra: codice,
-    soggetto_id: c.soggetto ? String(c.soggetto.id) : null, // D-102: l'anagrafica unica
+    soggetto_id: c.soggetto ? String(c.soggetto.id) : null, // D-224: il master descrive il ruolo
     soggetto_codice: c.soggetto?.codice ?? null,
     attivo: c.attivo,
   };
@@ -100,7 +108,7 @@ function mappaCliente(c: clienti & { corrente?: clienti_versioni | null; soggett
 
 function mappaAgenzia(a: interscambio & {
   subagente?: { id: bigint; codice: string; nome: string; cognome: string } | null;
-  fornitore?: { id: bigint; corrente?: { ragione_sociale: string | null } | null } | null;
+  fornitore?: { id: bigint; soggetto?: { ragione_sociale: string | null } | null } | null;
 }) {
   return {
     id: String(a.id),
@@ -108,7 +116,7 @@ function mappaAgenzia(a: interscambio & {
     subagente: a.subagente ? `${a.subagente.cognome} ${a.subagente.nome}` : null,
     subagente_codice: a.subagente?.codice ?? null,
     fornitore_id: String(a.fornitore_id),
-    fornitore: a.fornitore?.corrente?.ragione_sociale ?? null,
+    fornitore: a.fornitore?.soggetto?.ragione_sociale ?? null,
     codice_cliente_fornitore: a.codice_cliente_fornitore,
     sconto: Number(a.sconto),
     pct_subagente: a.pct_subagente === null ? null : Number(a.pct_subagente),
@@ -128,8 +136,7 @@ export class ClientiController {
   async elenco(@Query('fornitore_id', new ParseIntPipe({ optional: true })) fornitore_id?: number) {
     const clienti = await this.db.clienti.findMany({
       include: {
-        corrente: { select: { ragione_sociale: true, piva: true, citta: true } },
-        soggetto: { select: { id: true, codice: true } },
+        soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, citta: true } },
       },
       orderBy: { id: 'asc' },
     });
@@ -172,11 +179,11 @@ export class ClientiController {
     }
     return clienti.map((c) => ({
       id: String(c.id),
-      ragione_sociale: c.corrente?.ragione_sociale ?? null,
-      piva: c.corrente?.piva ?? null,
-      citta: c.corrente?.citta ?? null,
+      ragione_sociale: c.soggetto?.ragione_sociale ?? null,
+      piva: pivaTesto(c.soggetto?.piva_paese ?? null, c.soggetto?.piva_numero ?? null),
+      citta: c.soggetto?.citta ?? null,
       codice_integra: codicePer.get(String(c.id)) ?? null,
-      soggetto_id: c.soggetto ? String(c.soggetto.id) : null, // D-102: l'anagrafica unica
+      soggetto_id: c.soggetto ? String(c.soggetto.id) : null, // D-224: il master descrive il ruolo
       soggetto_codice: c.soggetto?.codice ?? null,
       attivo: c.attivo,
       agenzie: agenziePer.get(String(c.id)) ?? 0,
@@ -193,12 +200,11 @@ export class ClientiController {
     const c = await this.db.clienti.findUnique({
       where: { id: BigInt(id) },
       include: {
-        corrente: true,
-        soggetto: { select: { id: true, codice: true } },
+        soggetto: true,
         agenzie: {
           include: {
             subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-            fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+            fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           },
           orderBy: { id: 'asc' },
         },
@@ -224,12 +230,12 @@ export class ClientiController {
       id: bigint; numero_ordine: string; data_ordine: Date; fornitore_id: bigint;
       fornitore: string; importo_merce: Prisma.Decimal | null; stato: string;
     }[]>`
-      SELECT t.id, t.numero_ordine, t.data_ordine, t.fornitore_id, fv.ragione_sociale AS fornitore, t.importo_merce,
+      SELECT t.id, t.numero_ordine, t.data_ordine, t.fornitore_id, fs.ragione_sociale AS fornitore, t.importo_merce,
              CASE t.stato WHEN 'fatturato' THEN 'fatturata' WHEN 'confermato' THEN 'confermata'
                ELSE CASE WHEN f.giorni_attesa_conferma > 0 AND t.data_ordine + f.giorni_attesa_conferma < ${oggi}::date THEN 'scaduta' ELSE 'attesa' END END AS stato
       FROM ordini_fornitore_testata t
       JOIN fornitori f ON f.id = t.fornitore_id
-      JOIN fornitori_versioni fv ON fv.fornitore_id = t.fornitore_id AND fv.id = t.fornitore_versione_id
+      JOIN soggetti fs ON fs.id = f.soggetto_id
       WHERE t.cliente_id = ${BigInt(id)}
       ORDER BY t.data_ordine DESC, t.id DESC`;
     return ps.map((p) => ({
@@ -252,7 +258,7 @@ export class ClientiController {
       where: { cliente_id: BigInt(id) },
       include: {
         subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-        fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+        fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
       },
       orderBy: { id: 'asc' },
     });
@@ -265,12 +271,12 @@ export class ClientiController {
   @Richiede('dati.consulta')
   async nomiAgenzia(@Param('id', ParseIntPipe) id: number, @Query('fornitore_id', new ParseIntPipe()) fornitore_id: number) {
     const [c, f] = await Promise.all([
-      this.db.clienti.findUnique({ where: { id: BigInt(id) }, include: { corrente: { select: { ragione_sociale: true } } } }),
-      this.db.fornitori.findUnique({ where: { id: BigInt(fornitore_id) }, include: { corrente: { select: { ragione_sociale: true } } } }),
+      this.db.clienti.findUnique({ where: { id: BigInt(id) }, include: { soggetto: { select: { ragione_sociale: true } } } }),
+      this.db.fornitori.findUnique({ where: { id: BigInt(fornitore_id) }, include: { soggetto: { select: { ragione_sociale: true } } } }),
     ]);
     if (!c) throw new NotFoundException('Cliente non trovato');
     if (!f) throw new NotFoundException('Fornitore non trovato');
-    return { cliente: c.corrente?.ragione_sociale ?? null, fornitore: f.corrente?.ragione_sociale ?? null };
+    return { cliente: c.soggetto?.ragione_sociale ?? null, fornitore: f.soggetto?.ragione_sociale ?? null };
   }
 
   @Post(':id/agenzie')
@@ -286,10 +292,10 @@ export class ClientiController {
     if (b.valido_al && new Date(b.valido_al) <= new Date(b.valido_dal)) throw new BadRequestException('La data di fine deve essere dopo la data di inizio');
     return unico(() => this.db.$transaction(async (tx) => {
       await bloccaFornitori(tx, [BigInt(b.fornitore_id!)]);
-      const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(b.fornitore_id!) }, include: { corrente: { select: { ragione_sociale: true, piva: true } } } });
+      const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(b.fornitore_id!) }, include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } });
       if (!fornitore) throw new NotFoundException('Fornitore non trovato');
       await dopoChiusura(tx, fornitore.id, b.valido_dal!, agenziaChiusa); // D-114 §19
-      const cliente = await tx.clienti.findUnique({ where: { id: BigInt(id) }, include: { corrente: { select: { ragione_sociale: true, piva: true } } } });
+      const cliente = await tx.clienti.findUnique({ where: { id: BigInt(id) }, include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } });
       if (!cliente) throw new NotFoundException('Cliente non trovato');
       const sub = b.subagente_id ? await tx.subagenti.findUnique({ where: { id: BigInt(b.subagente_id) } }) : null;
       if (b.subagente_id && !sub) throw new NotFoundException('Subagente non trovato');
@@ -306,8 +312,8 @@ export class ClientiController {
       }
       if (legame && !stessaCoppia(
         legame,
-        { id: cliente.id, piva: cliente.corrente?.piva ?? null, nome: cliente.corrente?.ragione_sociale ?? null },
-        { id: fornitore.id, piva: fornitore.corrente?.piva ?? null, nome: fornitore.corrente?.ragione_sociale ?? null },
+        { id: cliente.id, piva: cliente.soggetto?.piva_numero ?? null, nome: cliente.soggetto?.ragione_sociale ?? null },
+        { id: fornitore.id, piva: fornitore.soggetto?.piva_numero ?? null, nome: fornitore.soggetto?.ragione_sociale ?? null },
       )) {
         throw new BadRequestException('La riga dello storico è di un altro cliente o fornitore');
       }
@@ -325,13 +331,13 @@ export class ClientiController {
         },
         include: {
           subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-          fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+          fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'interscambio', entita_id: creato.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${cliente.corrente?.ragione_sociale ?? ''} · ${fornitore.corrente?.ragione_sociale ?? ''}`,
+          etichetta: `${cliente.soggetto?.ragione_sociale ?? ''} · ${fornitore.soggetto?.ragione_sociale ?? ''}`,
           subagente_id: creato.subagente_id === null ? null : String(creato.subagente_id),
           cliente_id: String(creato.cliente_id),
           fornitore_id: String(creato.fornitore_id),
@@ -355,8 +361,8 @@ export class ClientiController {
         where: { id: BigInt(aid) },
         include: {
           subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-          fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
-          cliente: { include: { corrente: { select: { ragione_sociale: true } } } },
+          fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
+          cliente: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
       if (!prima || prima.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
@@ -420,7 +426,7 @@ export class ClientiController {
           where: { id: prima.id },
           include: {
             subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-            fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+            fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           },
         });
         return mappaAgenzia(ag as never);
@@ -456,13 +462,13 @@ export class ClientiController {
         },
         include: {
           subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-          fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+          fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'interscambio', entita_id: prima.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${prima.cliente?.corrente?.ragione_sociale ?? ''} · ${prima.fornitore?.corrente?.ragione_sociale ?? ''}`,
+          etichetta: `${prima.cliente?.soggetto?.ragione_sociale ?? ''} · ${prima.fornitore?.soggetto?.ragione_sociale ?? ''}`,
           prima: primaDiff,
           dopo: dopoDiff,
           ...(prima.da_confermare ? { confermata: true } : {}),
@@ -484,8 +490,8 @@ export class ClientiController {
         where: { id: BigInt(aid) },
         include: {
           subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-          fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
-          cliente: { include: { corrente: { select: { ragione_sociale: true } } } },
+          fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
+          cliente: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
       if (!prima || prima.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
@@ -495,13 +501,13 @@ export class ClientiController {
         data: { da_confermare: false },
         include: {
           subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
-          fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+          fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'interscambio', entita_id: prima.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${prima.cliente?.corrente?.ragione_sociale ?? ''} · ${prima.fornitore?.corrente?.ragione_sociale ?? ''}`,
+          etichetta: `${prima.cliente?.soggetto?.ragione_sociale ?? ''} · ${prima.fornitore?.soggetto?.ragione_sociale ?? ''}`,
           prima: { da_confermare: true },
           dopo: { da_confermare: false },
         },
@@ -519,8 +525,8 @@ export class ClientiController {
       const a = await tx.interscambio.findUnique({
         where: { id: BigInt(aid) },
         include: {
-          cliente: { include: { corrente: { select: { ragione_sociale: true } } } },
-          fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+          cliente: { include: { soggetto: { select: { ragione_sociale: true } } } },
+          fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
       if (!a || a.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
@@ -535,7 +541,7 @@ export class ClientiController {
       await logEvent(tx, {
         tipo: 'crud', azione: 'delete', entita: 'interscambio', entita_id: a.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${a.cliente?.corrente?.ragione_sociale ?? ''} · ${a.fornitore?.corrente?.ragione_sociale ?? ''}`,
+          etichetta: `${a.cliente?.soggetto?.ragione_sociale ?? ''} · ${a.fornitore?.soggetto?.ragione_sociale ?? ''}`,
           interscambio_id: String(a.id),
           subagente_id: a.subagente_id === null ? null : String(a.subagente_id),
           cliente_id: String(a.cliente_id),

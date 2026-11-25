@@ -36,29 +36,29 @@ async function pulisciPonte() {
 
 async function mettiCliente(r: Record<string, unknown>) {
   const base = {
-    id_integra: 1, codice: 'C00001', ragione_sociale: 'Cliente Uno', piva: '12345678901',
-    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'Italia',
+    id_integra: 1, codice: 'C00001', codice_master: null, ragione_sociale: 'Cliente Uno', piva: '12345678901',
+    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'IT',
     email: null, pec: null, codice_agente: null, attivo: true, modificato_il: data('2026-09-04T09:00:00Z'),
   };
   const v = { ...base, ...r };
   await ponte.query(
-    `INSERT INTO public.integra_v_clienti (id_integra, codice, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, codice_agente, attivo, modificato_il)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-    [v.id_integra, v.codice, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.codice_agente, v.attivo, v.modificato_il],
+    `INSERT INTO public.integra_v_clienti (id_integra, codice, codice_master, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, codice_agente, attivo, modificato_il)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+    [v.id_integra, v.codice, v.codice_master, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.codice_agente, v.attivo, v.modificato_il],
   );
 }
 
 async function mettiFornitore(r: Record<string, unknown>) {
   const base = {
-    id_integra: 1, codice: 'F00001', ragione_sociale: 'Fornitore Uno', piva: '12345678901',
-    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'Italia',
+    id_integra: 1, codice: 'F00001', codice_master: null, ragione_sociale: 'Fornitore Uno', piva: '12345678901',
+    codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'IT',
     email: null, pec: null, attivo: true, modificato_il: data('2026-09-04T09:00:00Z'),
   };
   const v = { ...base, ...r };
   await ponte.query(
-    `INSERT INTO public.integra_v_fornitori (id_integra, codice, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, attivo, modificato_il)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-    [v.id_integra, v.codice, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.attivo, v.modificato_il],
+    `INSERT INTO public.integra_v_fornitori (id_integra, codice, codice_master, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, attivo, modificato_il)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    [v.id_integra, v.codice, v.codice_master, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.attivo, v.modificato_il],
   );
 }
 
@@ -104,17 +104,16 @@ beforeEach(async () => {
 });
 
 describe('importa', () => {
-  it('crea cliente dalla vista: soggetto + ruolo + versione + codice + evento', async () => {
+  it('crea cliente dalla vista: soggetto + ruolo + codice + evento', async () => {
     await mettiCliente({ id_integra: 10, codice: 'C00010', ragione_sociale: 'Cliente Dieci', piva: '12345678901' });
     const r = await importa(db, ponte, SCHEMA, 'cliente', 10, {});
     expect(r).toMatchObject({ creato: true, codice: 'C00010' });
     expect(await db.soggetti.count()).toBe(1);
     expect(await db.clienti.count()).toBe(1);
-    expect(await db.clienti_versioni.count()).toBe(1);
     const ce = await db.codici_esterni.findFirstOrThrow({ where: { sistema: 'integra', tipo: 'cliente', codice: 'C00010' } });
     expect(ce.etichetta).toBe('C00010');
     const s = await db.soggetti.findFirstOrThrow();
-    expect(s.piva_norm).toBe('12345678901');
+    expect(s.piva_numero).toBe('12345678901');
     expect(s.sorgente).toBe('integra');
     expect(s.codice).toMatch(/^C\d{6}$/);
     expect(await db.registro.count({ where: { entita: 'cliente', codice: 'crud.create' } })).toBe(1);
@@ -125,16 +124,15 @@ describe('importa', () => {
     const r = await importa(db, ponte, SCHEMA, 'fornitore', 20, {});
     expect(r).toMatchObject({ creato: true, codice: 'F00020' });
     expect(await db.fornitori.count()).toBe(1);
-    expect(await db.fornitori_versioni.count()).toBe(1);
     expect(await db.registro.count({ where: { entita: 'fornitore', codice: 'crud.create' } })).toBe(1);
   });
 
-  it('ruolo aggiunto: fornitore con la P.IVA di un cliente esistente → stesso soggetto', async () => {
-    await mettiCliente({ id_integra: 30, codice: 'C00030', piva: '12345678901' });
+  it('ruolo aggiunto: fornitore e cliente con lo stesso id_integra → stesso soggetto (D-224)', async () => {
+    await mettiCliente({ id_integra: 30, codice: 'C00030', codice_master: 'MA30', piva: '12345678901' });
     await importa(db, ponte, SCHEMA, 'cliente', 30, {});
-    await mettiFornitore({ id_integra: 31, codice: 'F00031', piva: '12345678901' });
-    const r = await importa(db, ponte, SCHEMA, 'fornitore', 31, {});
-    expect(r).toMatchObject({ creato: true, codice: 'F00031' });
+    await mettiFornitore({ id_integra: 30, codice: 'F00030', codice_master: 'MA30', piva: '12345678901' });
+    const r = await importa(db, ponte, SCHEMA, 'fornitore', 30, {});
+    expect(r).toMatchObject({ creato: true, codice: 'F00030' });
     expect(await db.soggetti.count()).toBe(1);
     const cliente = await db.clienti.findFirstOrThrow();
     const fornitore = await db.fornitori.findFirstOrThrow();
@@ -151,14 +149,15 @@ describe('importa', () => {
     expect(await db.codici_esterni.count({ where: { tipo: 'cliente' } })).toBe(1);
   });
 
-  it('stessa P.IVA su due codici Integra: 409, un solo codice (C5)', async () => {
+  it('stessa P.IVA su due id_integra diversi: due soggetti, niente 409 (D-224)', async () => {
     await mettiFornitore({ id_integra: 50, codice: 'F00050', piva: '12345678901' });
     await importa(db, ponte, SCHEMA, 'fornitore', 50, {});
     await mettiFornitore({ id_integra: 51, codice: 'F00051', piva: '12345678901' });
-    await expect(importa(db, ponte, SCHEMA, 'fornitore', 51, {})).rejects.toMatchObject({ status: 409 });
-    expect(await db.soggetti.count()).toBe(1);
-    expect(await db.fornitori.count()).toBe(1);
-    expect(await db.codici_esterni.count({ where: { sistema: 'integra' } })).toBe(1);
+    const r = await importa(db, ponte, SCHEMA, 'fornitore', 51, {});
+    expect(r).toMatchObject({ creato: true, codice: 'F00051' });
+    expect(await db.soggetti.count()).toBe(2);
+    expect(await db.fornitori.count()).toBe(2);
+    expect(await db.codici_esterni.count({ where: { sistema: 'integra' } })).toBe(2);
     expect(await db.registro.count({ where: { codice: 'crud.update' } })).toBe(0);
   });
 
@@ -166,44 +165,32 @@ describe('importa', () => {
     await expect(importa(db, ponte, SCHEMA, 'cliente', 999999, {})).rejects.toMatchObject({ status: 404 });
   });
 
-  it('P.IVA estera: paese dal prefisso, stesso soggetto (R1-03)', async () => {
-    await db.soggetti.create({ data: {
-      natura: 'azienda', piva: 'DE123456789', piva_norm: 'DE123456789', paese: 'DE', sorgente: 'crm',
-    } });
-    await mettiFornitore({
-      id_integra: 120, codice: 'F00120', ragione_sociale: 'Keller Garten', piva: 'DE123456789', paese: 'Germania',
-    });
+  it('P.IVA estera: paese separato dal numero, mai il prefisso dentro (decisione D, R1-03)', async () => {
+    // il prefisso nel campo va in piva_paese, il numero resta nudo
+    await mettiFornitore({ id_integra: 120, codice: 'F00120', ragione_sociale: 'Keller Garten', piva: 'DE123456789', paese: 'DE' });
     expect(await importa(db, ponte, SCHEMA, 'fornitore', 120, {})).toMatchObject({ creato: true });
     expect(await db.soggetti.count()).toBe(1);
-    expect((await db.fornitori.findFirstOrThrow()).soggetto_id).toBe((await db.soggetti.findFirstOrThrow()).id);
-    // variante: in Integra la P.IVA estera è senza prefisso → lo mette il paese, e il soggetto è quello
-    await db.soggetti.create({ data: {
-      natura: 'azienda', piva: 'DE777777777', piva_norm: 'DE777777777', paese: 'DE', sorgente: 'crm',
-    } });
-    await mettiFornitore({
-      id_integra: 121, codice: 'F00121', ragione_sociale: 'Keller Garten DE', piva: '777777777', paese: 'DE',
-    });
+    expect(await db.soggetti.findFirstOrThrow()).toMatchObject({ piva_paese: 'DE', piva_numero: '123456789' });
+    // numero nudo + paese: lo mette il paese, il numero resta nudo; id_integra diverso = soggetto diverso (D-224)
+    await mettiFornitore({ id_integra: 121, codice: 'F00121', ragione_sociale: 'Keller Garten DE', piva: '777777777', paese: 'DE' });
     expect(await importa(db, ponte, SCHEMA, 'fornitore', 121, {})).toMatchObject({ creato: true });
     expect(await db.soggetti.count()).toBe(2);
-    expect(await db.fornitori.count()).toBe(2);
-    const ce = await db.codici_esterni.findFirstOrThrow({ where: { codice: 'F00121' } });
-    const keller = await db.fornitori.findUniqueOrThrow({ where: { id: ce.entita_id } });
-    expect((await db.soggetti.findUniqueOrThrow({ where: { id: keller.soggetto_id! } })).piva_norm).toBe('DE777777777');
+    const keller = await db.fornitori.findFirstOrThrow({ where: { codice: 'F00121' } });
+    expect(await db.soggetti.findUniqueOrThrow({ where: { id: keller.soggetto_id } })).toMatchObject({ piva_paese: 'DE', piva_numero: '777777777' });
   });
 
   it('ruolo già presente senza codice Integra: registra il codice, la ricerca non lo ripropone (R1-04)', async () => {
     await mettiCliente({ id_integra: 130, codice: 'C00130', ragione_sociale: 'Rossi Giardini', piva: '33333333333' });
     const primo = await importa(db, ponte, SCHEMA, 'cliente', 130, {});
     await db.codici_esterni.deleteMany({}); // nato dal vecchio CRM: nessun codice di Integra
-    await mettiCliente({ id_integra: 131, codice: 'C00131', ragione_sociale: 'Rossi Giardini', piva: '33333333333' });
-    expect(await importa(db, ponte, SCHEMA, 'cliente', 131, {})).toMatchObject({
+    expect(await importa(db, ponte, SCHEMA, 'cliente', 130, {})).toMatchObject({
       gia_presente: true, codice_registrato: true, id: primo.id,
     });
     const ce = await db.codici_esterni.findFirstOrThrow({ where: { sistema: 'integra', tipo: 'cliente' } });
-    expect(ce).toMatchObject({ codice: 'C00131', entita_id: BigInt(primo.id!) });
+    expect(ce).toMatchObject({ codice: 'C00130', entita_id: BigInt(primo.id!) });
     expect(await db.registro.count({ where: { entita: 'cliente', codice: 'crud.update' } })).toBe(1);
     const c = await cerca(db, ponte, SCHEMA, 'cliente', 'Rossi Giardini');
-    expect(c.righe!.map((x) => x.codice)).not.toContain('C00131');
+    expect(c.righe!.map((x) => x.codice)).not.toContain('C00130');
   });
 
   it('due import insieme dello stesso soggetto: un creato, un gia_presente (R1-05)', async () => {
@@ -239,7 +226,6 @@ describe('importa con documento_id (D-133)', () => {
     expect(r).toMatchObject({ creato: true });
     const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } });
     expect(String(dopo.fornitore_id)).toBe(r.id);
-    expect(dopo.fornitore_versione_id).not.toBeNull();
     expect(await db.documenti_campi.count({ where: { documento_id: doc.id } })).toBe(campiPrima);
     expect(await db.registro.count({ where: { entita: 'documento', codice: 'documento.update' } })).toBe(1);
   });

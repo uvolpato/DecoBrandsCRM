@@ -25,9 +25,7 @@ describe('seed §12', () => {
 
   it('conteggi principali', async () => {
     expect(await db.fornitori.count()).toBe(12); // 11 del prototipo + MCL (D-101)
-    expect(await db.fornitori_versioni.count()).toBe(12);
     expect(await db.clienti.count()).toBe(13); // 11 del prototipo + MCL e Consorzio Agrario
-    expect(await db.clienti_versioni.count()).toBe(13);
     expect(await db.codici_esterni.count()).toBe(25); // 22 + i due codici di MCL e quello del Consorzio
     expect(await db.subagenti.count()).toBe(4);
     expect(await db.interscambio.count()).toBe(18);
@@ -52,14 +50,14 @@ describe('seed §12', () => {
   });
 
   it('anagrafica a soggetti: un soggetto per ruolo, MCL con due ruoli (D-101, D-102)', async () => {
-    expect(await db.soggetti.count()).toBe(28); // 12 fornitori + 13 clienti − MCL condivisa + 4 subagenti persone
+    expect(await db.soggetti.count()).toBe(36); // 12 fornitori + 13 clienti − MCL condivisa + 4 subagenti persone + 8 sedi (soggetti a sé)
     expect(await db.sedi.count()).toBe(8); // MCL 4, Consorzio 4
     expect(await db.recapiti.count()).toBe(5);
     expect(await db.persone.count()).toBe(1);
     expect(await db.persone_contatti.count()).toBe(2); // la stessa persona referente di due aziende
     expect(await db.fatturazione.count()).toBe(2);
 
-    const mcl = await db.soggetti.findFirstOrThrow({ where: { piva_norm: '08943010155' }, include: { clienti: true, fornitori: true } });
+    const mcl = await db.soggetti.findFirstOrThrow({ where: { piva_numero: '08943010155' }, include: { clienti: true, fornitori: true } });
     expect(mcl.codice).toMatch(/^C\d{6}$/);
     expect(mcl.clienti).toHaveLength(1);
     expect(mcl.fornitori).toHaveLength(1);
@@ -68,10 +66,11 @@ describe('seed §12', () => {
     expect(await db.subagenti.count({ where: { soggetto_id: { not: null } } })).toBe(4);
   });
 
-  it('ogni pratica punta alla versione corrente dei suoi fornitore e cliente', async () => {
-    const t = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { numero_ordine: 'OF/2026/045' }, include: { fornitore: { include: { fornitore: true } } } });
-    expect(t.fornitore_versione_id).toBe(t.fornitore.fornitore.versione_corrente_id);
-    expect(t.fornitore.ragione_sociale).toMatch(/^Gries/);
+  it('ogni pratica porta la fotografia del fornitore e del cliente (D-224)', async () => {
+    const t = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { numero_ordine: 'OF/2026/045' }, include: { fornitore: { include: { soggetto: true } }, cliente: { include: { soggetto: true } } } });
+    expect(t.fornitore_ragione_sociale).toBe(t.fornitore.soggetto.ragione_sociale);
+    expect(t.fornitore_ragione_sociale).toMatch(/^Gries/);
+    expect(t.cliente_ragione_sociale).toBe(t.cliente.soggetto.ragione_sociale);
   });
 
   it('conferma ridotta 7/10', async () => {
@@ -95,12 +94,12 @@ describe('seed §12', () => {
   });
 
   it('eccezione Bastasin 3 sullo sconto 1 % di Gries, dal 2025-01-01 senza fine (D-51)', async () => {
-    const e = await db.provvigioni_eccezioni.findMany({ include: { fornitore: { include: { corrente: true } }, subagente: true } });
+    const e = await db.provvigioni_eccezioni.findMany({ include: { fornitore: { include: { soggetto: true } }, subagente: true } });
     expect(e).toHaveLength(1);
     expect(e[0].subagente.cognome).toBe('Bastasin');
     expect(Number(e[0].pct_personale)).toBe(3);
     expect(Number(e[0].sconto_min)).toBe(1);
     expect([e[0].valido_dal.toISOString().slice(0, 10), e[0].valido_al]).toEqual(['2025-01-01', null]);
-    expect(e[0].fornitore.corrente?.ragione_sociale).toMatch(/^Gries/);
+    expect(e[0].fornitore.soggetto?.ragione_sociale).toMatch(/^Gries/);
   });
 });

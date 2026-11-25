@@ -188,8 +188,8 @@ let agenteDeco: bigint | null = null;
 
 /** Carica lo stato già presente nel database (solo --aggiungi): si riusa, mai si riscrive. */
 async function caricaEsistente(tx: Tx) {
-  for (const s of await tx.soggetti.findMany({ select: { id: true, paese: true, piva_norm: true, cf_norm: true } })) {
-    if (s.piva_norm) soggettoPer.set(`p:${s.paese}:${s.piva_norm}`, s.id);
+  for (const s of await tx.soggetti.findMany({ select: { id: true, paese: true, piva_numero: true, cf_norm: true } })) {
+    if (s.piva_numero) soggettoPer.set(`p:${s.paese}:${s.piva_numero}`, s.id);
     if (s.cf_norm) soggettoPer.set(`c:${s.paese}:${s.cf_norm}`, s.id);
   }
   for (const g of await tx.gruppi.findMany({ select: { id: true, codice: true } })) {
@@ -201,8 +201,8 @@ async function caricaEsistente(tx: Tx) {
   for (const c of await tx.clienti.findMany({ select: { id: true, soggetto_id: true } })) {
     if (c.soggetto_id != null) clientePerSoggetto.set(c.soggetto_id, c.id);
   }
-  for (const f of await tx.fornitori.findMany({ include: { corrente: { select: { ragione_sociale: true } } } })) {
-    if (f.corrente?.ragione_sociale) fornitorePerNome.set(normalizza(f.corrente.ragione_sociale), f.id);
+  for (const f of await tx.fornitori.findMany({ include: { soggetto: { select: { ragione_sociale: true } } } })) {
+    if (f.soggetto?.ragione_sociale) fornitorePerNome.set(normalizza(f.soggetto.ragione_sociale), f.id);
     if (f.soggetto_id != null) fornitorePerSoggetto.set(f.soggetto_id, f.id);
   }
   for (const a of await tx.agenti.findMany({ select: { id: true, nome: true, cognome: true } })) {
@@ -224,14 +224,14 @@ async function caricaEsistente(tx: Tx) {
 
 // ---------- Svuota (solo --sostituisci, mai con --aggiungi) ----------
 async function svuotaImport(db: PrismaClient) {
-  await db.$executeRawUnsafe(`ALTER TABLE clienti_versioni DISABLE TRIGGER USER; ALTER TABLE fornitori_versioni DISABLE TRIGGER USER; ALTER TABLE registro DISABLE TRIGGER USER`);
+  await db.$executeRawUnsafe(`ALTER TABLE registro DISABLE TRIGGER USER`);
   try {
     await db.$executeRawUnsafe(`
-      TRUNCATE sconti, interscambio, subagenti, agenti, fornitori, fornitori_versioni, clienti, clienti_versioni,
+      TRUNCATE sconti, interscambio, subagenti, agenti, fornitori, clienti,
         fatturazione, persone_contatti, persone, recapiti, sedi, soggetti, gruppi, settori, codici_esterni, modifiche, registro
         RESTART IDENTITY CASCADE`);
   } finally {
-    await db.$executeRawUnsafe(`ALTER TABLE clienti_versioni ENABLE TRIGGER USER; ALTER TABLE fornitori_versioni ENABLE TRIGGER USER; ALTER TABLE registro ENABLE TRIGGER USER`);
+    await db.$executeRawUnsafe(`ALTER TABLE registro ENABLE TRIGGER USER`);
   }
   await db.$executeRawUnsafe(`ALTER SEQUENCE soggetti_codice_seq RESTART WITH 1`);
 }
@@ -299,7 +299,7 @@ async function importa(tx: Tx) {
     const gia = soggettoPer.get(chiave);
     if (gia) { report.gia_soggetti++; return gia; }
     const s = await tx.soggetti.create({ data: {
-      natura, paese, piva: piva || null, piva_norm: pn, codice_fiscale: cf || null, cf_norm: cn, sorgente: 'vecchio_crm',
+      natura, paese, piva_paese: paese, piva_numero: pn, codice_fiscale: cf || null, cf_norm: cn, sorgente: 'vecchio_crm',
     } });
     soggettoPer.set(chiave, s.id);
     soggettiNuovi.add(s.id);
@@ -353,21 +353,20 @@ async function importa(tx: Tx) {
     const pnPrin = normPiva(pivaRawPrin);
     const soggettoNuovo = soggettiNuovi.has(soggettoId);
     const ruolo = await tx.clienti.create({ data: { attivo: true, soggetto_id: soggettoId } });
-    const v = await tx.clienti_versioni.create({ data: {
-      cliente_id: ruolo.id, fonte: 'crm', valido_dal: DAL,
-      piva: pivaRawPrin || null, ragione_sociale: testo(prin.ragione_sociale) || testo(prin.elenco.Name),
+    // D-224 §19: i descrittivi stanno sul soggetto
+    await tx.soggetti.update({ where: { id: soggettoId }, data: {
+      ragione_sociale: testo(prin.ragione_sociale) || testo(prin.elenco.Name),
       indirizzo: testo(amm.indirizzo) || null, citta: testo(prin.elenco.City) || null,
       provincia: provinciaNorm(prin.elenco.Province), email: testo(amm.Mail).toLowerCase() || null,
     } });
-    await tx.clienti.update({ where: { id: ruolo.id }, data: { versione_corrente_id: v.id } });
     clientePerSoggetto.set(soggettoId, ruolo.id);
     report.ruoli_cliente++;
 
     // --aggiungi: su un soggetto già presente si aggiunge solo il ruolo, niente sedi/recapiti/fatturazione
     if (!soggettoNuovo) continue;
 
-    // Sedi: la scheda principale è legale (predefinita), le altre punto_vendita (catena, D-102)
-    const sediData: Prisma.sediCreateManyInput[] = [];
+    // Sedi: la scheda principale è legale, le altre punto_vendita (catena, D-102). D-224 §19: la sede è
+    // un soggetto a sé; l'indirizzo sta sul suo master, la riga `sedi` è il collegamento.
     const recapData: { tipo: string; valore: string; etichetta: string | null; predefinito: boolean }[] = [];
     const visto = new Set<string>();
     const accoda = (tipo: string, valore: string, etichetta: string | null, predefinito: boolean) => {
@@ -380,24 +379,27 @@ async function importa(tx: Tx) {
     };
     for (const [i, scheda] of schedeSoggetto.entries()) {
       const sa = scheda.dati_amministrativi ?? {};
-      sediData.push({
-        soggetto_id: soggettoId, tipo: i === 0 ? 'legale' : 'punto_vendita', predefinita: i === 0,
-        insegna: i === 0 ? null : (testo(scheda.elenco.SellingPoint) || testo(scheda.punto_vendita?.nome) || null),
+      const sedeSoggetto = await tx.soggetti.create({ data: {
+        natura: 'azienda',
+        ragione_sociale: i === 0 ? (testo(prin.ragione_sociale) || testo(prin.elenco.Name)) : (testo(scheda.elenco.SellingPoint) || testo(scheda.punto_vendita?.nome) || ''),
         indirizzo: testo(sa.indirizzo) || null,
         citta: testo(scheda.elenco.City) || null,
         cap: capDa(sa),
         provincia: provinciaNorm(scheda.elenco.Province),
         paese: paeseDi(normPiva(testo(sa['PARTITA IVA'] ?? scheda.elenco.VatNumber))),
+        sorgente: 'vecchio_crm',
+      } });
+      await tx.sedi.create({ data: {
+        soggetto_id: soggettoId, sede_soggetto_id: sedeSoggetto.id, tipo: i === 0 ? 'legale' : 'punto_vendita',
         settore_id: (scheda.elenco.SectorId != null && settoreDb[Number(scheda.elenco.SectorId)]) ? settoreDb[Number(scheda.elenco.SectorId)] : null,
         gruppo_id: (scheda.elenco.GroupId != null && gruppoDb[Number(scheda.elenco.GroupId)]) ? gruppoDb[Number(scheda.elenco.GroupId)] : null,
         valido_dal: DAL,
-      });
+      } });
+      report.sedi++;
       accoda('email', testo(sa.Mail), i === 0 ? 'ordini' : null, i === 0);
       accoda('telefono', testo(sa.Telefono), null, false);
       accoda('fax', testo(sa.Fax), null, false);
     }
-    if (sediData.length) await tx.sedi.createMany({ data: sediData });
-    report.sedi += sediData.length;
     soggettiConLegale.add(soggettoId);
     if (recapData.length) {
       await tx.recapiti.createMany({ data: recapData.map((r) => ({ ...r, soggetto_id: soggettoId, sede_id: null, persona_id: null, valido_dal: DAL })) });
@@ -456,23 +458,24 @@ async function importa(tx: Tx) {
       if (AGGIUNGI && fornitorePerNome.has(nomeNorm)) { report.gia_fornitori++; continue; }
       conflitto('fornitore_senza_piva', `"${nome}" importato come fornitore senza soggetto (nessuna P.IVA)`);
     }
+    if (soggettoId === null) continue; // D-224 §19: senza soggetto non c'è ruolo fornitore
     const ruolo = await tx.fornitori.create({ data: { soggetto_id: soggettoId, attivo: Number(f.elenco.State) === 0 } });
-    const vers = await tx.fornitori_versioni.create({ data: {
-      fornitore_id: ruolo.id, fonte: 'crm', valido_dal: DAL,
-      piva: pivaRaw || null, ragione_sociale: testo(f.scheda['Company.BusinessName']) || nome,
-      paese: testo(f.scheda['Company.Address.Nation']) || null,
-    } });
-    await tx.fornitori.update({ where: { id: ruolo.id }, data: { versione_corrente_id: vers.id } });
+    if (soggettoId !== null) {
+      await tx.soggetti.update({ where: { id: soggettoId }, data: {
+        ragione_sociale: testo(f.scheda['Company.BusinessName']) || nome,
+      } });
+    }
     // D-101: se il soggetto è già cliente (stessa P.IVA), la sede legale c'è già; senza P.IVA non c'è sede
     if (soggettoId !== null && !soggettiConLegale.has(soggettoId)) {
-      await tx.sedi.create({ data: {
-        soggetto_id: soggettoId, tipo: 'legale', predefinita: true,
+      const sedeSoggetto = await tx.soggetti.create({ data: {
+        natura: 'azienda', ragione_sociale: testo(f.scheda['Company.BusinessName']) || nome,
         indirizzo: testo(f.scheda['Company.Address.Street']) || null,
         cap: testo(f.scheda['Company.Address.ZipCode']) || null,
         citta: testo(f.scheda['Company.Address.City']) || null,
         provincia: provinciaNorm(f.scheda['Company.Address.Province']),
-        paese, valido_dal: DAL,
+        paese, sorgente: 'vecchio_crm',
       } });
+      await tx.sedi.create({ data: { soggetto_id: soggettoId, sede_soggetto_id: sedeSoggetto.id, tipo: 'legale', valido_dal: DAL } });
       soggettiConLegale.add(soggettoId);
       report.sedi++;
     }

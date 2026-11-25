@@ -81,17 +81,13 @@ describe('aggiornaPratica salva lo stato (D-223, V12)', () => {
   /** Fornitore (con predefinito), cliente, agenzia e scaglioni: una pratica con un solo ordine. */
   async function scenario(primoFornitore: boolean, primoDocumento: boolean | null) {
     const s = String(++scenarioN);
-    const f = await db.fornitori.create({ data: { primo_documento_conferma: primoFornitore } });
-    const fv = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'crm', ragione_sociale: 'Fornitore ' + s } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: fv.id } });
-    const c = await db.clienti.create({ data: {} });
-    const cv = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'crm', ragione_sociale: 'Cliente ' + s } });
-    await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: cv.id } });
+    const f = await db.fornitori.create({ data: { primo_documento_conferma: primoFornitore, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore ' + s } } } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente ' + s } } } });
     const ag = await db.agenti.create({ data: { codice: 'AGP' + s, nome: 'Ag', cognome: 'P' } });
     const sub = await db.subagenti.create({ data: { agente_id: ag.id, codice: 'SUBP' + s, nome: 'Sub', cognome: 'P' } });
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 15, pct_subagente: 8, valido_dal: new Date('2025-01-01') } });
-    const t = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, fornitore_versione_id: fv.id, cliente_id: c.id, cliente_versione_id: cv.id, numero_ordine: 'OF/2026/1' + s, data_ordine: new Date('2026-10-01') } });
+    const t = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: 'Fornitore ' + s, cliente_ragione_sociale: 'Cliente ' + s, numero_ordine: 'OF/2026/1' + s, data_ordine: new Date('2026-10-01') } });
     const d = await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'ordine', numero: 'O' + s, data: new Date('2026-10-01'), importo: 100, primo_documento_conferma: primoDocumento } });
     return { t, d };
   }
@@ -152,17 +148,13 @@ describe('aggiornaPratica salva lo stato (D-223, V12)', () => {
   it('cambio del predefinito: ricalcola solo le pratiche non fatturate e non annullate', async () => {
     const a = await apriSessione();
     // fornitore con predefinito false e due pratiche: una fatturata, una in attesa
-    const f = await db.fornitori.create({ data: { primo_documento_conferma: false } });
-    const fv = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'crm', ragione_sociale: 'Fornitore PDC' } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: fv.id } });
-    const c = await db.clienti.create({ data: {} });
-    const cv = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'crm', ragione_sociale: 'Cliente PDC' } });
-    await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: cv.id } });
+    const f = await db.fornitori.create({ data: { primo_documento_conferma: false, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore PDC' } } } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente PDC' } } } });
 
-    const fatturata = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, fornitore_versione_id: fv.id, cliente_id: c.id, cliente_versione_id: cv.id, numero_ordine: 'OF/2099/901', data_ordine: new Date('2026-10-01'), stato: 'fatturato' } });
+    const fatturata = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: 'Fornitore PDC', cliente_ragione_sociale: 'Cliente PDC', numero_ordine: 'OF/2099/901', data_ordine: new Date('2026-10-01'), stato: 'fatturato' } });
     await db.ordini_fornitore_documenti.create({ data: { testata_id: fatturata.id, tipo: 'fattura', numero: 'F901', data: new Date('2026-10-10'), importo: 100 } });
 
-    const attesa = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, fornitore_versione_id: fv.id, cliente_id: c.id, cliente_versione_id: cv.id, numero_ordine: 'OF/2099/902', data_ordine: new Date('2026-10-01'), stato: 'inviato' } });
+    const attesa = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: 'Fornitore PDC', cliente_ragione_sociale: 'Cliente PDC', numero_ordine: 'OF/2099/902', data_ordine: new Date('2026-10-01'), stato: 'inviato' } });
     await db.ordini_fornitore_documenti.create({ data: { testata_id: attesa.id, tipo: 'ordine', numero: 'O902', data: new Date('2026-10-01'), importo: 100, primo_documento_conferma: null } });
 
     const fatturataPrima = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: fatturata.id } });

@@ -33,20 +33,21 @@ SELECT c.cli_cdcli                                        AS id_integra,
        c.cli_cap                                          AS cap,
        c.cli_citta                                        AS citta,
        c.cli_prov                                         AS provincia,
-       CASE c.cli_stacod
-         WHEN '086' THEN 'Italia'
-         WHEN '094' THEN 'Germania'
-         ELSE NULL                                        -- shortcut: manca la tabella nomi nazione (§4.5)
-       END                                                AS paese,
-       NULLIF(trim(c.cli_email), '')                      AS email,
-       NULLIF(trim(c.cli_pecdest), '')                    AS pec,
-       NULLIF(az.cla_agecod, '--')                        AS codice_agente,
-       (c.cli_obsoleto = 0 AND az.cla_obsoleto = 0)       AS attivo,
-       GREATEST(
-         COALESCE(to_timestamp(EXTRACT(epoch FROM c.cli_dtvar)  + c.cli_oravar  * 3600 + c.cli_minvar  * 60), to_timestamp(0)),
-         COALESCE(to_timestamp(EXTRACT(epoch FROM az.cla_dtvar) + az.cla_oravar * 3600 + az.cla_minvar * 60), to_timestamp(0)),
-         COALESCE(to_timestamp(EXTRACT(epoch FROM c.cli_dtins)  + c.cli_orains  * 3600 + c.cli_minins  * 60), to_timestamp(0))
-       )                                                  AS modificato_il
+        CASE c.cli_stacod
+          WHEN '086' THEN 'IT'
+          WHEN '094' THEN 'DE'
+          WHEN '050' THEN 'NL'
+          ELSE NULL                                        -- shortcut: manca la tabella nomi nazione (§4.5)
+        END                                                AS paese,
+        NULLIF(trim(c.cli_email), '')                      AS email,
+        NULLIF(trim(c.cli_pecdest), '')                    AS pec,
+        NULLIF(az.cla_agecod, '--')                        AS codice_agente,
+        (c.cli_obsoleto = 0 AND az.cla_obsoleto = 0)       AS attivo,
+        GREATEST(
+          COALESCE(to_timestamp(EXTRACT(epoch FROM c.cli_dtvar)  + c.cli_oravar  * 3600 + c.cli_minvar  * 60), to_timestamp(0)),
+          COALESCE(to_timestamp(EXTRACT(epoch FROM az.cla_dtvar) + az.cla_oravar * 3600 + az.cla_minvar * 60), to_timestamp(0)),
+          COALESCE(to_timestamp(EXTRACT(epoch FROM c.cli_dtins)  + c.cli_orains  * 3600 + c.cli_minins  * 60), to_timestamp(0))
+        )                                                  AS modificato_il
 FROM integra.clienti c
 JOIN integra.cliazi az
   ON az.cla_clicdcli = c.cli_cdcli
@@ -70,14 +71,15 @@ SELECT c.cli_cdcli                                        AS id_integra,
        c.cli_cap                                          AS cap,
        c.cli_citta                                        AS citta,
        c.cli_prov                                         AS provincia,
-       CASE c.cli_stacod
-         WHEN '086' THEN 'Italia'
-         WHEN '094' THEN 'Germania'
-         ELSE NULL
-       END                                                AS paese,
-       NULLIF(trim(c.cli_email), '')                      AS email,
-       NULLIF(trim(c.cli_pecdest), '')                    AS pec,
-       (c.cli_obsoleto = 0 AND az.cla_obsoleto = 0)       AS attivo,
+        CASE c.cli_stacod
+          WHEN '086' THEN 'IT'
+          WHEN '094' THEN 'DE'
+          WHEN '050' THEN 'NL'
+          ELSE NULL
+        END                                                AS paese,
+        NULLIF(trim(c.cli_email), '')                      AS email,
+        NULLIF(trim(c.cli_pecdest), '')                    AS pec,
+        (c.cli_obsoleto = 0 AND az.cla_obsoleto = 0)       AS attivo,
        GREATEST(
          COALESCE(to_timestamp(EXTRACT(epoch FROM c.cli_dtvar)  + c.cli_oravar  * 3600 + c.cli_minvar  * 60), to_timestamp(0)),
          COALESCE(to_timestamp(EXTRACT(epoch FROM az.cla_dtvar) + az.cla_oravar * 3600 + az.cla_minvar * 60), to_timestamp(0)),

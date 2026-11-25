@@ -14,6 +14,7 @@ import { piuGiorni } from './motore/motore';
 import { aggiornaAnomalieFornitore, aggiornaPratica, ricalcolaDocumentiAperti } from './pratiche';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
+import { pivaTesto } from './soggetti';
 
 // Fornitori e scaglioni (F1-A1, §7.4, §8.1). Le anagrafiche (ragione sociale, P.IVA, paese) vengono da
 // Integra e si leggono da fornitori_versioni: qui si modificano solo le regole del CRM.
@@ -145,7 +146,7 @@ const usate = (d: string) => (c: string) =>
 /** Fornitore bloccato per la transazione (V13): una scrittura di percentuali o eccezioni alla volta. */
 async function fornitoreBloccato(tx: Db, id: number | bigint) {
   await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${BigInt(id)} FOR UPDATE`;
-  const f = await tx.fornitori.findUnique({ where: { id: BigInt(id) }, include: { corrente: { select: { ragione_sociale: true, piva: true, paese: true } } } });
+  const f = await tx.fornitori.findUnique({ where: { id: BigInt(id) }, include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true } } } });
   if (!f) throw new NotFoundException('Fornitore non trovato');
   return f;
 }
@@ -221,14 +222,14 @@ const perEvento = (scaglioni: { sconto_min: number | Prisma.Decimal; pct_agente:
 
 const CAMPI_REGOLE =['giorni_attesa_conferma', 'giorno_bollettino', 'tipo_provvigione', 'giorni_incasso', 'spese_base_provvigione', 'raggruppamento', 'scaglioni_esatti', 'primo_documento_conferma', 'note'] as const;
 
-function mappaFornitore(f: fornitori & { corrente?: { ragione_sociale: string; piva: string | null; paese: string | null } | null; soggetto?: { id: bigint; codice: string } | null }, codice: string | null) {
+function mappaFornitore(f: fornitori & { soggetto?: { id: bigint; codice: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null; paese: string } | null }, codice: string | null) {
   return {
     id: String(f.id),
-    ragione_sociale: f.corrente?.ragione_sociale ?? null,
-    piva: f.corrente?.piva ?? null,
-    paese: f.corrente?.paese ?? null,
+    ragione_sociale: f.soggetto?.ragione_sociale ?? null,
+    piva: pivaTesto(f.soggetto?.piva_paese ?? null, f.soggetto?.piva_numero ?? null),
+    paese: f.soggetto?.paese ?? null,
     codice_integra: codice,
-    soggetto_id: f.soggetto ? String(f.soggetto.id) : null, // D-102: l'anagrafica unica
+    soggetto_id: f.soggetto ? String(f.soggetto.id) : null, // D-224: il master descrive il ruolo
     soggetto_codice: f.soggetto?.codice ?? null,
     giorni_attesa_conferma: f.giorni_attesa_conferma,
     giorno_bollettino: f.giorno_bollettino,
@@ -263,8 +264,7 @@ export class FornitoriController {
     const [fornitori, codici, conti] = await Promise.all([
       this.db.fornitori.findMany({
         include: {
-          corrente: { select: { ragione_sociale: true, piva: true, paese: true } },
-          soggetto: { select: { id: true, codice: true } },
+          soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } },
         },
         orderBy: { id: 'asc' },
       }),
@@ -314,10 +314,9 @@ export class FornitoriController {
       this.db.fornitori.findUnique({
         where: { id: BigInt(id) },
         include: {
-          corrente: { select: { ragione_sociale: true, piva: true, paese: true } },
-          soggetto: { select: { id: true, codice: true } },
+          soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } },
           scaglioni: { orderBy: { sconto_min: 'asc' } },
-          agenzie: { include: { cliente: { include: { corrente: { select: { ragione_sociale: true, piva: true } } } }, subagente: { select: { id: true, codice: true, nome: true, cognome: true } } } },
+          agenzie: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true } } } }, subagente: { select: { id: true, codice: true, nome: true, cognome: true } } } },
         },
       }),
       // D-113: senza una versione delle percentuali valida oggi la pratica non si apre
@@ -334,8 +333,8 @@ export class FornitoriController {
       clienti_seguiti: f.agenzie.map((a) => ({
         id: String(a.id),
         cliente_id: String(a.cliente_id),
-        cliente: a.cliente.corrente?.ragione_sociale ?? null,
-        piva: a.cliente.corrente?.piva ?? null,
+        cliente: a.cliente.soggetto?.ragione_sociale ?? null,
+        piva: pivaTesto(a.cliente.soggetto?.piva_paese ?? null, a.cliente.soggetto?.piva_numero ?? null),
         subagente_id: a.subagente_id ? String(a.subagente_id) : null,
         subagente: a.subagente ? `${a.subagente.cognome} ${a.subagente.nome}` : null,
         codice: a.subagente?.codice ?? null,
@@ -375,10 +374,10 @@ export class FornitoriController {
       if (dopoDiff.tipo_provvigione !== undefined && await ultimaChiusura(tx, prima.id)) {
         throw new ConflictException('Il tipo di provvigione non si cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)');
       }
-      const dopo = await tx.fornitori.update({ where: { id: BigInt(id) }, data: aggiornamenti, include: { corrente: { select: { ragione_sociale: true, piva: true, paese: true } } } });
+      const dopo = await tx.fornitori.update({ where: { id: BigInt(id) }, data: aggiornamenti, include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } } } });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'fornitore', entita_id: prima.id, esito: 'successo',
-        dettaglio: { etichetta: prima.corrente?.ragione_sociale ?? '', prima: primaDiff, dopo: dopoDiff },
+        dettaglio: { etichetta: prima.soggetto?.ragione_sociale ?? '', prima: primaDiff, dopo: dopoDiff },
       }, contesto(req));
       // D-183: il cambio dell'accordo sulle spese ricalcola i documenti aperti del fornitore (i congelati restano)
       if (dopoDiff.spese_base_provvigione !== undefined) await ricalcolaDocumentiAperti(tx, prima.id);
@@ -423,7 +422,7 @@ export class FornitoriController {
       await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni) });
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'scaglione', entita_id: f.id, esito: 'successo', // un evento per versione (§15.2.2)
-        dettaglio: { etichetta: `${f.corrente?.ragione_sociale ?? ''} · dal ${b.valido_dal}`, fornitore_id: String(f.id), valido_dal: b.valido_dal, scaglioni: perEvento(b.scaglioni) },
+        dettaglio: { etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${b.valido_dal}`, fornitore_id: String(f.id), valido_dal: b.valido_dal, scaglioni: perEvento(b.scaglioni) },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183: scaglioni/percentuali cambiate → ricalcola gli aperti (i congelati restano)
       return percentualiFornitore(tx, f.id);
@@ -448,7 +447,7 @@ export class FornitoriController {
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'scaglione', entita_id: f.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${f.corrente?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), valido_dal: d,
+          etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), valido_dal: d,
           prima: { scaglioni: perEvento(prima) }, dopo: { scaglioni: perEvento(b.scaglioni) },
         },
       }, contesto(req));
@@ -476,7 +475,7 @@ export class FornitoriController {
       await tx.provvigioni_scaglioni.deleteMany({ where: { fornitore_id: f.id, valido_dal: dal } });
       await logEvent(tx, {
         tipo: 'crud', azione: 'delete', entita: 'scaglione', entita_id: f.id, esito: 'successo',
-        dettaglio: { etichetta: `${f.corrente?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), valido_dal: d, scaglioni: perEvento(righe) },
+        dettaglio: { etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), valido_dal: d, scaglioni: perEvento(righe) },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183
     });
@@ -486,7 +485,7 @@ export class FornitoriController {
 /* ---------- Eccezioni personali (§4.2.3, §5.2, §7.5, D-26, D-51) ---------- */
 const conDettagli = {
   subagente: { select: { nome: true, cognome: true } },
-  fornitore: { include: { corrente: { select: { ragione_sociale: true } } } },
+  fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
 } as const;
 type EccezioneCompleta = Prisma.provvigioni_eccezioniGetPayload<{ include: typeof conDettagli }>;
 
@@ -510,7 +509,7 @@ async function mappaEccezioni(db: Db, ee: EccezioneCompleta[]) {
       subagente_id: String(e.subagente_id),
       subagente: nomeSub(e.subagente),
       fornitore_id: String(e.fornitore_id),
-      fornitore: e.fornitore.corrente?.ragione_sociale ?? null,
+      fornitore: e.fornitore.soggetto?.ragione_sociale ?? null,
       sconto_min: Number(e.sconto_min),
       pct_personale: Number(e.pct_personale),
       pct_standard: std ? Number(std.pct_subagente) : null,
@@ -521,7 +520,7 @@ async function mappaEccezioni(db: Db, ee: EccezioneCompleta[]) {
   });
 }
 const mappaEccezione = async (db: Db, e: EccezioneCompleta) => (await mappaEccezioni(db, [e]))[0];
-const etichettaEcc = (e: EccezioneCompleta) => `${nomeSub(e.subagente)} · ${e.fornitore.corrente?.ragione_sociale ?? ''} ${Number(e.sconto_min)} %`;
+const etichettaEcc = (e: EccezioneCompleta) => `${nomeSub(e.subagente)} · ${e.fornitore.soggetto?.ragione_sociale ?? ''} ${Number(e.sconto_min)} %`;
 const perEventoEcc = (e: EccezioneCompleta) => ({
   etichetta: etichettaEcc(e), eccezione_id: String(e.id), fornitore_id: String(e.fornitore_id), subagente_id: String(e.subagente_id),
   sconto_min: Number(e.sconto_min), pct_personale: Number(e.pct_personale), valido_dal: iso(e.valido_dal), valido_al: e.valido_al ? iso(e.valido_al) : null,

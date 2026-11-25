@@ -100,7 +100,7 @@ describe('elenco e dettaglio', () => {
     const senza = await db.fornitori.findFirstOrThrow({ where: { scaglioni: { none: {} } }, orderBy: { id: 'asc' } });
     expect((await a.get('/fornitori/' + senza.id).expect(200)).body.mancano_scaglioni).toBe(true);
     // una versione che comincia domani non vale oggi: mancano lo stesso
-    const futuro = await db.fornitori.create({ data: {} });
+    const futuro = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: futuro.id, sconto_min: 0, pct_agente: 10, pct_subagente: 2, valido_dal: new Date('2050-01-01') } });
     expect((await a.get('/fornitori/' + futuro.id).expect(200)).body.mancano_scaglioni).toBe(true);
     // chi ha una versione già in vigore non ha l’avviso
@@ -111,7 +111,7 @@ describe('elenco e dettaglio', () => {
 
 describe('sconti in vigore', () => {
   it('per fornitore le soglie dell’ultima versione non futura (R2-06)', async () => {
-    const f = await db.fornitori.create({ data: {} });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
     // tre versioni: vale la 2021 (la 2099 è futura, la 2020 è superata)
     const versioni: [string, number[]][] = [['2020-01-01', [0, 10]], ['2021-01-01', [0, 10, 20]], ['2099-01-01', [0]]];
     for (const [dal, sconti] of versioni) {
@@ -170,7 +170,7 @@ describe('tipo di provvigione fisso dopo la prima chiusura (D-121)', () => {
 
   it('senza chiusure: cambio del tipo 200', async () => {
     const a = await entra('ammi-forn');
-    const f = await db.fornitori.create({ data: {} });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
     // le liquidazioni valgono per tutti i fornitori: si tolgono per avere ultimaChiusura null
     await db.$executeRaw`UPDATE ordini_fornitore_documenti SET liquidazione_id = NULL`;
     await db.$executeRaw`UPDATE bollettini_righe SET liquidazione_id = NULL`;

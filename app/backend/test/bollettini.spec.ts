@@ -51,7 +51,7 @@ const statoApi = (x: string) => x === 'da_verificare' || x === 'pronto' ? 'arriv
   : x === 'mancante' ? 'ritardo' : x === 'non_atteso' ? 'nessuno' : x;
 const somma = (b: any) => M.r2(b.righe.reduce((s: number, r: any) => s + r.importo, 0));
 const fornitoreId = async (inizio: string) =>
-  (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: inizio } } })).fornitore_id;
+  (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: inizio } } } })).id;
 
 beforeAll(async () => {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -173,10 +173,8 @@ describe('POST /api/bollettini', () => {
     const r = await op.post('/bollettini', { fornitore_id: Number(ing), anno: 2026, mese: 9 }).expect(201);
     const id = BigInt(r.body.id as string);
     const t = await db.bollettini_testata.findUniqueOrThrow({ where: { id } });
-    const f = await db.fornitori.findUniqueOrThrow({ where: { id: ing } });
     expect(t.stato).toBe('da_verificare');
     expect(t.fornitore_id).toBe(ing);
-    expect(t.fornitore_versione_id).toBe(f.versione_corrente_id);
 
     const eventi = await db.registro.findMany({ where: { codice: 'crud.create', entita: 'bollettino', entita_id: id } });
     expect(eventi).toHaveLength(1);
@@ -278,7 +276,7 @@ describe('righe del bollettino dal PDF letto (F7-A7)', () => {
     const f = righe[0];
     expect([f.fattura_numero, f.fattura_data?.toISOString().slice(0, 10), Number(f.importo_merce), Number(f.importo_riconosciuto), Number(f.pct_riconosciuta), Number(f.quota_pagata), f.tipo_riga])
       .toEqual(['F-2026-0921', '2026-08-20', 3980, 557.2, 14, 96.43, 'provvigione']);
-    expect([f.documento_id, f.cliente_id, f.cliente_versione_id]).toEqual([doc.id, doc.testata.cliente_id, doc.testata.cliente_versione_id]);
+    expect([f.documento_id, f.cliente_id]).toEqual([doc.id, doc.testata.cliente_id]);
     // fattura che non conosciamo: resta la riga del fornitore, senza documento né cliente
     expect([righe[1].documento_id, righe[1].cliente_id, Number(righe[1].importo_riconosciuto)]).toEqual([null, null, 90]);
     // imponibile 0: nessuna percentuale, non un errore

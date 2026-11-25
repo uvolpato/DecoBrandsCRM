@@ -56,7 +56,7 @@ const GRIES_NUOVE = [
   { sconto_min: 10, pct_agente: 6, pct_subagente: 2 },
   { sconto_min: 100, pct_agente: 0, pct_subagente: 0 },
 ];
-const idFornitore = async (nome: string) => (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: nome } } })).fornitore_id;
+const idFornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
 const date = (r: { body: { versioni: { valido_dal: string }[] } }) => r.body.versioni.map((v) => v.valido_dal);
 const scaglioneDi = (r: { body: { versioni: { valido_dal: string; scaglioni: { sconto_min: number }[] }[] } }, d: string, sconto: number) =>
   r.body.versioni.find((v) => v.valido_dal === d)!.scaglioni.find((s) => s.sconto_min === sconto) as unknown as Record<string, unknown> & { eccezioni: unknown[] };
@@ -242,7 +242,7 @@ describe('percentuali datate', () => {
   });
 
   it('l\'unica versione non si elimina', async () => {
-    const f = await db.fornitori.create({ data: {} });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
     await resp.post(`/fornitori/${f.id}/percentuali`, { valido_dal: '2026-12-01', scaglioni: [GRIES_NUOVE[0]] }).expect(201);
     const r = await resp.del(`/fornitori/${f.id}/percentuali/2026-12-01`).expect(409);
     expect(r.body.message).toMatch(/unica versione/);
@@ -280,7 +280,7 @@ describe('correzione: scaglioni aggiunti e tolti (D-163)', () => {
     r.body.versioni.find((v) => v.valido_dal === '2026-09-01')!.scaglioni.map((s) => s.sconto_min);
 
   beforeAll(async () => {
-    f = String((await db.fornitori.create({ data: {} })).id);
+    f = String((await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id);
     await resp.post(p(), { valido_dal: '2026-09-01', scaglioni: SC }).expect(201);
   });
 

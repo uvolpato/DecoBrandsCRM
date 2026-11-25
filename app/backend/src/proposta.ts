@@ -299,38 +299,35 @@ export function normalizzaNome(s: string): string {
   return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 }
 
-/** Versione corrente del fornitore il cui nome normalizzato coincide; nessun match o più di uno → null.
+/** Fornitore il cui nome (sul soggetto, D-224 §19) normalizzato coincide; nessun match o più di uno → null.
  *  Se il nome letto è troncato (il modello a volte perde una parola, D-71) si riprova senza le sigle
  *  societarie, accettando un nome contenuto nell'altro solo quando il match è unico. Niente distanza
  *  di modifica: resta un confronto per parole intere. */
-export async function risolviFornitore(db: Db, nome: string): Promise<{ fornitore_id: bigint; fornitore_versione_id: bigint } | null> {
+export async function risolviFornitore(db: Db, nome: string): Promise<{ fornitore_id: bigint } | null> {
   const t = normalizzaNome(nome ?? '');
   if (!t) return null;
   // D-164: vocabolario imparato (l'operatore ha già scelto questo nome a mano per un fornitore)
   const alias = await db.alias_letti.findUnique({ where: { tipo_nome_normalizzato: { tipo: 'fornitore', nome_normalizzato: t } } });
-  if (alias) {
-    const f = await db.fornitori.findUnique({ where: { id: alias.ruolo_id }, select: { versione_corrente_id: true } });
-    if (f?.versione_corrente_id) return { fornitore_id: alias.ruolo_id, fornitore_versione_id: f.versione_corrente_id };
-  }
-  const fornitori = await db.fornitori.findMany({ where: { versione_corrente_id: { not: null } }, include: { corrente: true } });
-  const esatti = fornitori.filter((f) => f.corrente && normalizzaNome(f.corrente.ragione_sociale) === t);
+  if (alias) return { fornitore_id: alias.ruolo_id };
+  const fornitori = await db.fornitori.findMany({ include: { soggetto: true } });
+  const esatti = fornitori.filter((f) => f.soggetto && normalizzaNome(f.soggetto.ragione_sociale) === t);
   const scelti = esatti.length ? esatti : [];
   if (!scelti.length) {
     const t2 = senzaSigle(nome);
     if (t2.length >= 3) {
       const larga = fornitori.filter((f) => {
-        if (!f.corrente) return false;
-        const n = senzaSigle(f.corrente.ragione_sociale);
+        if (!f.soggetto) return false;
+        const n = senzaSigle(f.soggetto.ragione_sociale);
         return n === t2 || n.startsWith(t2 + ' ') || t2.startsWith(n + ' ');
       });
-      if (larga.length === 1) return { fornitore_id: larga[0].id, fornitore_versione_id: larga[0].versione_corrente_id! };
+      if (larga.length === 1) return { fornitore_id: larga[0].id };
     }
     // D-164: somiglianza pg_trgm — un solo candidato sopra soglia, o il primo ben distaccato, si riconosce
     const scelto = unicoPerDistacco(await fornitoriSimili(db, nome));
-    if (scelto) return { fornitore_id: scelto.fornitore_id, fornitore_versione_id: scelto.fornitore_versione_id };
+    if (scelto) return { fornitore_id: scelto.fornitore_id };
     return null;
   }
-  return scelti.length === 1 ? { fornitore_id: scelti[0].id, fornitore_versione_id: scelti[0].versione_corrente_id! } : null;
+  return scelti.length === 1 ? { fornitore_id: scelti[0].id } : null;
 }
 
 /** Sigle societarie che il modello può saltare o aggiungere (D-71): fuori dal confronto del ripiego. */
@@ -358,8 +355,8 @@ async function clienteDaVocabolario(db: Db, nome: string | null): Promise<{ clie
   if (!n) return null;
   const alias = await db.alias_letti.findUnique({ where: { tipo_nome_normalizzato: { tipo: 'cliente', nome_normalizzato: n } } });
   if (!alias) return null;
-  const c = await db.clienti.findUnique({ where: { id: alias.ruolo_id }, include: { corrente: true } });
-  return c?.corrente ? { cliente_id: c.id, ragione: c.corrente.ragione_sociale } : null;
+  const c = await db.clienti.findUnique({ where: { id: alias.ruolo_id }, include: { soggetto: true } });
+  return c?.soggetto ? { cliente_id: c.id, ragione: c.soggetto.ragione_sociale } : null;
 }
 
 /* ---------- Somiglianza del nome (pg_trgm, D-164) ---------- */
@@ -383,31 +380,31 @@ function unicoPerDistacco<T extends { sim: number }>(simili: T[]): T | null {
   return null;
 }
 
-/** Fornitori il cui nome corrente somiglia a quello letto (pg_trgm), dal più simile, senza le sigle
- *  societarie dai due lati (D-164). `nome` può essere il testo grezzo letto. */
-async function fornitoriSimili(db: Db, nome: string, limite = 10): Promise<{ fornitore_id: bigint; fornitore_versione_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]> {
+/** Fornitori il cui nome somiglia a quello letto (pg_trgm), dal più simile, senza le sigle
+ *  societarie dai due lati (D-164). D-224 §19: il nome sta sul soggetto. `nome` può essere il testo grezzo letto. */
+async function fornitoriSimili(db: Db, nome: string, limite = 10): Promise<{ fornitore_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]> {
   const t = senzaSigle(nome);
   if (t.length < 3) return [];
-  return db.$queryRaw<{ fornitore_id: bigint; fornitore_versione_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]>`
-    SELECT f.id AS fornitore_id, f.versione_corrente_id AS fornitore_versione_id, fv.ragione_sociale, fv.piva,
-           similarity(${t}, ${NOME_NETTO('fv.ragione_sociale')}) AS sim
+  return db.$queryRaw<{ fornitore_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]>`
+    SELECT f.id AS fornitore_id, s.ragione_sociale, s.piva_numero AS piva,
+           similarity(${t}, ${NOME_NETTO('s.ragione_sociale')}) AS sim
     FROM fornitori f
-    JOIN fornitori_versioni fv ON fv.id = f.versione_corrente_id
-    WHERE similarity(${t}, ${NOME_NETTO('fv.ragione_sociale')}) > ${SOGLIA_SIM}
+    JOIN soggetti s ON s.id = f.soggetto_id
+    WHERE similarity(${t}, ${NOME_NETTO('s.ragione_sociale')}) > ${SOGLIA_SIM}
     ORDER BY sim DESC
     LIMIT ${limite}`;
 }
 
-/** Clienti il cui nome corrente somiglia a quello letto (D-164): stesse regole del fornitore. */
+/** Clienti il cui nome somiglia a quello letto (D-164): stesse regole del fornitore (D-224: nome sul soggetto). */
 async function clientiSimili(db: Db, nome: string, limite = 10): Promise<{ cliente_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]> {
   const t = senzaSigle(nome);
   if (t.length < 3) return [];
   return db.$queryRaw<{ cliente_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]>`
-    SELECT c.id AS cliente_id, cv.ragione_sociale, cv.piva,
-           similarity(${t}, ${NOME_NETTO('cv.ragione_sociale')}) AS sim
+    SELECT c.id AS cliente_id, s.ragione_sociale, s.piva_numero AS piva,
+           similarity(${t}, ${NOME_NETTO('s.ragione_sociale')}) AS sim
     FROM clienti c
-    JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
-    WHERE similarity(${t}, ${NOME_NETTO('cv.ragione_sociale')}) > ${SOGLIA_SIM}
+    JOIN soggetti s ON s.id = c.soggetto_id
+    WHERE similarity(${t}, ${NOME_NETTO('s.ragione_sociale')}) > ${SOGLIA_SIM}
     ORDER BY sim DESC
     LIMIT ${limite}`;
 }
@@ -437,17 +434,17 @@ async function agenziaPerCodice(db: Db, l: Letto): Promise<{
     },
     select: {
       cliente_id: true, codice_cliente_fornitore: true, da_confermare: true,
-      cliente: { select: { corrente: { select: { ragione_sociale: true } } } },
-      fornitore: { select: { corrente: { select: { ragione_sociale: true } } } },
+      cliente: { select: { soggetto: { select: { ragione_sociale: true } } } },
+      fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } },
     },
   });
   if (!a) return null;
   return {
     cliente_id: a.cliente_id,
-    cliente: a.cliente.corrente?.ragione_sociale ?? null,
+    cliente: a.cliente.soggetto?.ragione_sociale ?? null,
     codice: a.codice_cliente_fornitore ?? l.codice_cliente,
     da_confermare: a.da_confermare,
-    fornitore: a.fornitore.corrente?.ragione_sociale ?? null,
+    fornitore: a.fornitore.soggetto?.ragione_sociale ?? null,
   };
 }
 
@@ -481,7 +478,7 @@ export async function esitoCodiceCliente(db: Db, l: Letto, associato: bigint | n
  *  (`IT 012…`, `DE 012…`, D-124), con la stessa base dell'import da Integra (R1-09). */
 export const normalizzaPiva = (s: string) => pivaNormalizzata((s || '').replace(/[^0-9A-Za-z]/g, '')).replace(/^[A-Z]{2}(?=\d)/, '');
 
-export type ClienteConCorrente = { id: bigint; corrente: { piva: string | null; ragione_sociale: string; citta: string | null } | null };
+export type ClienteConCorrente = { id: bigint; soggetto: { piva_numero: string | null; ragione_sociale: string; citta: string | null } | null };
 
 /** Risolve il cliente per P.IVA o ragione sociale (D-92, D-124): vince la P.IVA; se più clienti
  *  hanno quella P.IVA (sedi di una catena in Integra) decide la ragione sociale normalizzata, e solo
@@ -492,17 +489,17 @@ export function riconosciClienteDai(clienti: ClienteConCorrente[], piva_cliente:
   const piva = normalizzaPiva(piva_cliente ?? '');
   const nome = normalizzaNome(cliente ?? '');
   if (piva.length >= 11) {
-    const perPiva = clienti.filter((x) => x.corrente?.piva != null && normalizzaPiva(x.corrente.piva) === piva);
-    if (perPiva.length === 1) return { cliente_id: perPiva[0].id, ragione: perPiva[0].corrente!.ragione_sociale };
+    const perPiva = clienti.filter((x) => x.soggetto?.piva_numero != null && normalizzaPiva(x.soggetto.piva_numero) === piva);
+    if (perPiva.length === 1) return { cliente_id: perPiva[0].id, ragione: perPiva[0].soggetto!.ragione_sociale };
     // P.IVA condivisa: fra i soli clienti con quella P.IVA, un solo nome uguale → quello, altrimenti niente (D-124)
     if (perPiva.length > 1) {
-      const scelti = nome ? perPiva.filter((x) => normalizzaNome(x.corrente!.ragione_sociale) === nome) : [];
-      return scelti.length === 1 ? { cliente_id: scelti[0].id, ragione: scelti[0].corrente!.ragione_sociale } : null;
+      const scelti = nome ? perPiva.filter((x) => normalizzaNome(x.soggetto!.ragione_sociale) === nome) : [];
+      return scelti.length === 1 ? { cliente_id: scelti[0].id, ragione: scelti[0].soggetto!.ragione_sociale } : null;
     }
   }
   if (nome) {
-    const cc = clienti.filter((x) => x.corrente && normalizzaNome(x.corrente.ragione_sociale) === nome);
-    if (cc.length === 1) return { cliente_id: cc[0].id, ragione: cc[0].corrente!.ragione_sociale };
+    const cc = clienti.filter((x) => x.soggetto && normalizzaNome(x.soggetto.ragione_sociale) === nome);
+    if (cc.length === 1) return { cliente_id: cc[0].id, ragione: cc[0].soggetto!.ragione_sociale };
   }
   return null;
 }
@@ -513,7 +510,7 @@ export async function riconosciCliente(db: Db, l: Letto): Promise<{ cliente_id: 
   const vocabolario = await clienteDaVocabolario(db, l.cliente);
   if (vocabolario) return vocabolario;
   // una sola lettura dei clienti con la versione corrente (P.IVA e ragione sociale stanno sulla versione, §4.6)
-  const clienti = await db.clienti.findMany({ where: { versione_corrente_id: { not: null } }, include: { corrente: true } });
+  const clienti = await db.clienti.findMany({ include: { soggetto: true } });
   const esatto = riconosciClienteDai(clienti as ClienteConCorrente[], l.piva_cliente, l.cliente);
   return esatto ?? await clientePerSomiglianza(db, l.cliente);
 }
@@ -525,18 +522,18 @@ export async function riconosciCliente(db: Db, l: Letto): Promise<{ cliente_id: 
 async function candidatiFornitoreCrm(db: Db, nome: string): Promise<CandidatoSoggetto[]> {
   const t = normalizzaNome(nome ?? '');
   if (!t) return [];
-  const fornitori = await db.fornitori.findMany({ where: { versione_corrente_id: { not: null } }, include: { corrente: true } });
+  const fornitori = await db.fornitori.findMany({ include: { soggetto: true } });
   const t2 = senzaSigle(nome);
   const visti = new Set<bigint>();
   const out: CandidatoSoggetto[] = [];
   for (const f of fornitori) {
-    if (!f.corrente) continue;
-    const n = normalizzaNome(f.corrente.ragione_sociale);
-    const sn = senzaSigle(f.corrente.ragione_sociale);
+    if (!f.soggetto) continue;
+    const n = normalizzaNome(f.soggetto.ragione_sociale);
+    const sn = senzaSigle(f.soggetto.ragione_sociale);
     const simile = n === t || (t2.length >= 3 && sn.length >= 3 && (sn === t2 || sn.startsWith(t2 + ' ') || t2.startsWith(sn + ' ')));
     if (simile && !visti.has(f.id)) {
       visti.add(f.id);
-      out.push({ fonte: 'crm', id: String(f.id), ragione_sociale: f.corrente.ragione_sociale, piva: f.corrente.piva ?? null, citta: null, motivo: 'nome simile' });
+      out.push({ fonte: 'crm', id: String(f.id), ragione_sociale: f.soggetto.ragione_sociale, piva: f.soggetto.piva_numero ?? null, citta: null, motivo: 'nome simile' });
     }
   }
   // D-164: i nomi solo simili (una lettera diversa) si propongono con il punteggio, mai una scelta a caso
@@ -553,13 +550,13 @@ async function candidatiFornitoreCrm(db: Db, nome: string): Promise<CandidatoSog
 function candidatiClienteCrm(clienti: ClienteConCorrente[], piva_cliente: string | null, cliente: string | null): CandidatoSoggetto[] {
   const piva = normalizzaPiva(piva_cliente ?? '');
   const nome = normalizzaNome(cliente ?? '');
-  const perPiva = piva.length >= 11 ? clienti.filter((x) => x.corrente?.piva != null && normalizzaPiva(x.corrente.piva) === piva) : [];
+  const perPiva = piva.length >= 11 ? clienti.filter((x) => x.soggetto?.piva_numero != null && normalizzaPiva(x.soggetto.piva_numero) === piva) : [];
   if (perPiva.length) {
-    return perPiva.slice(0, 10).map((x) => ({ fonte: 'crm', id: String(x.id), ragione_sociale: x.corrente!.ragione_sociale, piva: x.corrente!.piva, citta: x.corrente!.citta ?? null, motivo: 'P.IVA uguale' as const }));
+    return perPiva.slice(0, 10).map((x) => ({ fonte: 'crm', id: String(x.id), ragione_sociale: x.soggetto!.ragione_sociale, piva: x.soggetto!.piva_numero, citta: x.soggetto!.citta ?? null, motivo: 'P.IVA uguale' as const }));
   }
   if (nome) {
-    const perNome = clienti.filter((x) => x.corrente && normalizzaNome(x.corrente.ragione_sociale) === nome);
-    return perNome.slice(0, 10).map((x) => ({ fonte: 'crm', id: String(x.id), ragione_sociale: x.corrente!.ragione_sociale, piva: x.corrente!.piva, citta: x.corrente!.citta ?? null, motivo: 'nome simile' as const }));
+    const perNome = clienti.filter((x) => x.soggetto && normalizzaNome(x.soggetto.ragione_sociale) === nome);
+    return perNome.slice(0, 10).map((x) => ({ fonte: 'crm', id: String(x.id), ragione_sociale: x.soggetto!.ragione_sociale, piva: x.soggetto!.piva_numero, citta: x.soggetto!.citta ?? null, motivo: 'nome simile' as const }));
   }
   return [];
 }
@@ -590,11 +587,11 @@ async function agenziaMancante(db: Db, l: Letto, ab: Abbinamento | null, riconos
   const cliente_id = ab?.cliente_id ?? riconosciuto?.cliente_id ?? null;
   if (cliente_id == null) return null;
   if (await agenziaValida(db, cliente_id, l.fornitore_id, l.data)) return null;
-  const f = await db.fornitori.findUnique({ where: { id: l.fornitore_id }, include: { corrente: true } });
+  const f = await db.fornitori.findUnique({ where: { id: l.fornitore_id }, include: { soggetto: true } });
   return {
     cliente_id, fornitore_id: l.fornitore_id,
     cliente: ab?.cliente ?? riconosciuto?.ragione ?? null,
-    fornitore: f?.corrente?.ragione_sociale ?? null,
+    fornitore: f?.soggetto?.ragione_sociale ?? null,
     codice_cliente: l.codice_cliente, data: l.data,
   };
 }
@@ -684,15 +681,15 @@ async function praticaPerOrdine(db: Db, l: Letto): Promise<PraticaOrdine[]> {
     where: { numero_ordine_fornitore: numero, annullata_il: null, ...(l.fornitore_id != null ? { fornitore_id: l.fornitore_id } : {}) }, // D-207: una pratica annullata non si abbina da sola
     select: {
       id: true, numero_ordine: true, numero_ordine_fornitore: true, fornitore_id: true, cliente_id: true, stato: true, data_ordine: true,
-      fornitore: { select: { ragione_sociale: true } },
-      cliente: { select: { ragione_sociale: true } },
+      fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } },
+      cliente: { select: { soggetto: { select: { ragione_sociale: true } } } },
     },
     orderBy: { id: 'asc' },
   });
   return pratiche.map((p) => ({
     id: String(p.id), numero: p.numero_ordine, numero_ordine_fornitore: p.numero_ordine_fornitore ?? numero,
-    cliente: p.cliente?.ragione_sociale ?? null, cliente_id: p.cliente_id,
-    fornitore: p.fornitore?.ragione_sociale ?? null, fornitore_id: p.fornitore_id,
+    cliente: p.cliente?.soggetto?.ragione_sociale ?? null, cliente_id: p.cliente_id,
+    fornitore: p.fornitore?.soggetto?.ragione_sociale ?? null, fornitore_id: p.fornitore_id,
     stato: p.stato, data_ordine: iso(p.data_ordine),
   }));
 }
@@ -719,8 +716,8 @@ async function clienteCoincideOrdine(db: Db, l: Letto, p: PraticaOrdine): Promis
   }
   // 2. P.IVA del documento contro la P.IVA del cliente della pratica
   if (l.piva_cliente) {
-    const c = await db.clienti.findUnique({ where: { id: p.cliente_id }, select: { versione_corrente_id: true, corrente: { select: { piva: true } } } });
-    const piva = c?.corrente?.piva ?? null;
+    const c = await db.clienti.findUnique({ where: { id: p.cliente_id }, select: { soggetto: { select: { piva_numero: true } } } });
+    const piva = c?.soggetto?.piva_numero ?? null;
     if (piva) return normalizzaPiva(piva) === normalizzaPiva(l.piva_cliente);
   }
   // 3. nome letto contro la ragione sociale della pratica
@@ -770,7 +767,7 @@ export function ruoloConferma(imp: number, ordine: number, validi: { id: bigint;
 const CON_PROP = {
   righe: { orderBy: { numero_riga: 'asc' as const } },
   documenti: { select: { id: true, tipo: true, numero: true, importo: true, superato_da: true } },
-  cliente: { select: { ragione_sociale: true } },
+  cliente: { select: { soggetto: { select: { ragione_sociale: true } } } },
 } satisfies Prisma.ordini_fornitore_testataInclude;
 
 /** D-204/D-34: i documenti aperti (pratica senza documenti congelati o liquidati) con lo stesso numero
@@ -788,14 +785,14 @@ export async function candidatiDoppio(db: Db, l: Letto, tipo: string): Promise<D
     },
     select: {
       id: true, data: true, importo: true, testata_id: true,
-      testata: { select: { numero_ordine: true, cliente: { select: { ragione_sociale: true } } } },
+      testata: { select: { numero_ordine: true, cliente: { select: { soggetto: { select: { ragione_sociale: true } } } } } },
       _count: { select: { righe: true } },
     },
   });
   const out = g.map((x) => ({
     tipo, pratica_id: String(x.testata_id), pratica_numero: x.testata.numero_ordine,
     documento_id: String(x.id), numero, data: iso(x.data), importo: Number(x.importo),
-    righe: x._count.righe, cliente: x.testata.cliente?.ragione_sociale ?? null,
+    righe: x._count.righe, cliente: x.testata.cliente?.soggetto?.ragione_sociale ?? null,
   }));
   // il più vicino per data al documento letto; senza data letta, il più recente
   if (l.data) {
@@ -867,15 +864,15 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
 
   // Cliente scelto a mano nella correzione: certo, vince su codice/P.IVA/nome (come il fornitore scelto).
   const scelto = l.cliente_id != null && /^\d+$/.test(l.cliente_id)
-    ? await db.clienti.findUnique({ where: { id: BigInt(l.cliente_id) }, select: { versione_corrente_id: true, corrente: { select: { ragione_sociale: true } } } })
+    ? await db.clienti.findUnique({ where: { id: BigInt(l.cliente_id) }, select: { soggetto: { select: { ragione_sociale: true } } } })
     : null;
-  const clienteScelto = scelto?.versione_corrente_id != null ? { cliente_id: BigInt(l.cliente_id!), ragione: scelto.corrente?.ragione_sociale ?? null } : null;
+  const clienteScelto = scelto?.soggetto != null ? { cliente_id: BigInt(l.cliente_id!), ragione: scelto.soggetto?.ragione_sociale ?? null } : null;
   const ab = clienteScelto ? null : await abbinamentoPerCodice(db, l);
   // D-164: cliente per vocabolario (nome letto già scelto a mano in passato)
   const clienteVocabolario = !clienteScelto && !ab ? await clienteDaVocabolario(db, l.cliente) : null;
   // D-92 + D-106: cliente riconosciuto (codice del fornitore, altrimenti P.IVA/ragione sociale).
   // D-152: i clienti con la versione corrente si leggono una volta sola, per riconoscimento e candidati.
-  const clienti = (ab || clienteScelto || clienteVocabolario) ? [] : await db.clienti.findMany({ where: { versione_corrente_id: { not: null } }, include: { corrente: true } });
+  const clienti = (ab || clienteScelto || clienteVocabolario) ? [] : await db.clienti.findMany({ include: { soggetto: true } });
   let cliente_riconosciuto = clienteScelto ?? clienteVocabolario ?? (ab ? null : riconosciClienteDai(clienti as ClienteConCorrente[], l.piva_cliente, l.cliente));
   // D-164: somiglianza del nome anche per il cliente (stesse regole del fornitore): un solo candidato
   // (o il primo ben distaccato) si riconosce, più candidati vicini → da scegliere più sotto.
@@ -1014,7 +1011,7 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
       }
     }
     return {
-      pratica: { id: String(t.id), numero: t.numero_ordine, cliente: t.cliente?.ragione_sociale ?? null, stato: t.stato, data_ordine: iso(t.data_ordine) },
+      pratica: { id: String(t.id), numero: t.numero_ordine, cliente: t.cliente?.soggetto?.ragione_sociale ?? null, stato: t.stato, data_ordine: iso(t.data_ordine) },
       punteggio: quota - (giaFatt ? 0.5 : 0),
       motivi,
       delta: round2(imp - importoRif),

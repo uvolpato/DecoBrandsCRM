@@ -59,21 +59,7 @@ async function conTempo<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Paese del soggetto e P.IVA con il prefisso del paese: la stessa regola di `paeseDi` degli script
- * d'import (prisma/import-vecchio-crm.ts, prisma/import-storico.ts), così il master è lo stesso
- * (D-101, D-102). Una P.IVA estera senza prefisso in Integra lo prende dal paese, altrimenti non si
- * ritrova il soggetto e nasce un doppione.
- * ponytail: la regola vive in tre punti (qui e nei due script, che questo pacchetto non tocca); un
- * aiuto unico quando uno dei due si riapre.
- */
-function paesePiva(r: Riga): { paese: string; piva: string | null } {
-  const pn = normalizzaPiva(testo(r.piva));
-  const p = testo(r.paese).toUpperCase();
-  const paese = /^[A-Z]{2}$/.test(p) ? p : /^[A-Z]{2}/.test(pn) ? pn.slice(0, 2) : 'IT';
-  return { paese, piva: pn && paese !== 'IT' && !/^[A-Z]{2}/.test(pn) ? paese + pn : pn || null };
-}
-
-/** Sigle societarie e congiunzioni tolte dalla ricerca per parole (D-153): «Arte Wohnaccessoires
+ * Sigle societarie e congiunzioni tolte dalla ricerca per parole (D-153): «Arte Wohnaccessoires
  *  GmbH & Co. KG» e «ARTE WOHNACCESSOIRES GMBH & CO.KG» si ritrovano per le parole vere, non per
  *  il testo intero (punti, spazi e maiuscole diverse in Integra). */
 const SIGLE_PAROLE = new Set(['srl', 'snc', 'spa', 'sas', 'gmbh', 'co', 'kg', 'sa', 'ltd', 'inc', 'llc', 'ag', 'ohg', 'ug', 'bv', 'nv', 'sarl', 'and', 'und']);
@@ -182,7 +168,6 @@ export async function importa(
   chiudiInterruttore(); // la ricerca su richiesta riuscita richiude l'interruttore
   const r = rows[0];
   if (!r) throw new NotFoundException(`${tipo} ${idIntegra} non trovato in Integra`);
-  const p = paesePiva(r);
   const ora = new Date();
 
   // C3: nome letto e ricerca sul ponte **prima** della transazione: un ponte lento non tiene aperti
@@ -237,14 +222,12 @@ export async function importa(
       nomeFile = doc.file_nome;
     }
 
-    /** D-133: del documento si scrivono solo fornitore e versione, mai campi o righe. */
-    const collegaDocumento = async (f: { id: bigint; versione_corrente_id: bigint | null }) => {
+    /** D-133: del documento si scrive solo il fornitore, mai campi o righe. D-224 §19: niente versione. */
+    const collegaDocumento = async (f: { id: bigint }) => {
       if (!documento) return false;
-      // i due campi vanno insieme (CHECK `fornitore_check`): senza versione corrente non si collega
-      if (!f.versione_corrente_id) throw new ConflictException('Il fornitore non ha una versione corrente: riprova dalla scheda del fornitore');
       await tx.documenti_in_arrivo.update({
         where: { id: documento.id },
-        data: { fornitore_id: f.id, fornitore_versione_id: f.versione_corrente_id },
+        data: { fornitore_id: f.id },
       });
       await logEvent(tx, {
         tipo: 'documento', azione: 'update', entita: 'documento', entita_id: documento.id, esito: 'successo',
@@ -256,8 +239,8 @@ export async function importa(
       return true;
     };
 
-    /** R1-04: il ruolo c'era già ma senza il codice di Integra: si registra, così il giro lo aggiorna
-     *  e la ricerca non lo ripropone più (D-102, D-111). */
+    /** R1-04: il ruolo c'era già ma senza il codice di Integra: si registra sul ruolo e in codici_esterni,
+     *  così il giro lo aggiorna e la ricerca non lo ripropone più (D-102, D-111). */
     const registraCodice = async (entitaId: bigint) => {
       // C5: un ruolo con un altro codice Integra è un doppione in Integra (stessa P.IVA su due master):
       // registrargli il secondo farebbe alternare il ruolo a ogni giro
@@ -268,6 +251,7 @@ export async function importa(
         throw new ConflictException(`Il ${tipo} è già legato al codice Integra ${altro.codice}: in Integra c'è un doppione con la stessa P.IVA (da correggere in Integra)`);
       }
       await tx.codici_esterni.create({ data: { sistema: 'integra', tipo, codice, etichetta: codice, entita_id: entitaId } });
+      await (tipo === 'cliente' ? tx.clienti.update({ where: { id: entitaId }, data: { codice } }) : tx.fornitori.update({ where: { id: entitaId }, data: { codice } }));
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: tipo, entita_id: entitaId, esito: 'successo',
         dettaglio: {
@@ -281,26 +265,38 @@ export async function importa(
     if (esistente) {
       let documentoCollegato = false;
       if (tipo === 'fornitore') {
-        const f = await tx.fornitori.findUnique({ where: { id: esistente.entita_id }, select: { id: true, versione_corrente_id: true } });
+        const f = await tx.fornitori.findUnique({ where: { id: esistente.entita_id }, select: { id: true } });
         if (f) documentoCollegato = await collegaDocumento(f);
       }
       return { gia_presente: true, codice_registrato: false, documento_collegato: documentoCollegato, id: String(esistente.entita_id) };
     }
 
-    const d = datiFiscali(p.piva, r.codice_fiscale ?? null, p.paese);
-    // stessa P.IVA/CF → stesso soggetto, si aggiunge il ruolo, non un secondo soggetto (D-102)
-    const trovato = d.piva_norm
-      ? await tx.soggetti.findFirst({ where: { paese: d.paese, piva_norm: d.piva_norm } })
-      : await tx.soggetti.findFirst({ where: { paese: d.paese, piva_norm: '', cf_norm: d.cf_norm } });
+    const d = datiFiscali(r.piva, r.codice_fiscale ?? null, testo(r.paese) || 'IT');
+    // D-224 §19: il soggetto si abbina solo per id_integra/codice_master, mai per P.IVA (può essere
+    // condivisa da più sedi). La P.IVA si usa solo per creare il soggetto, non per ritrovarlo.
+    const codiceMaster = testo(r.codice_master) || null;
+    const trovato = await tx.soggetti.findFirst({
+      where: { OR: [{ id_integra: r.id_integra }, ...(codiceMaster ? [{ codice_master: codiceMaster }] : [])] },
+    });
     const soggetto = trovato ?? await tx.soggetti.create({ data: {
       natura: 'azienda',
-      piva: d.piva,
-      piva_norm: d.piva_norm,
+      id_integra: r.id_integra,
+      codice_master: testo(r.codice_master) || null,
+      ragione_sociale: testo(r.ragione_sociale),
+      indirizzo: testo(r.indirizzo) || null,
+      cap: testo(r.cap) || null,
+      citta: testo(r.citta) || null,
+      provincia: testo(r.provincia) || null,
+      piva_paese: d.piva_paese,
+      piva_numero: d.piva_numero,
       codice_fiscale: d.codice_fiscale,
       cf_norm: d.cf_norm,
       paese: d.paese,
+      email: testo(r.email)?.toLowerCase() || null,
+      pec: testo(r.pec) || null,
       sorgente: 'integra',
       attivo: r.attivo ?? true,
+      sincronizzato_il: ora,
     } });
 
     if (tipo === 'cliente') {
@@ -309,9 +305,7 @@ export async function importa(
         await registraCodice(gia.id); // idempotente anche per P.IVA
         return { gia_presente: true, codice_registrato: true, documento_collegato: false, id: String(gia.id) };
       }
-      const ruolo = await tx.clienti.create({ data: { soggetto_id: soggetto.id, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
-      const versione = await tx.clienti_versioni.create({ data: { cliente_id: ruolo.id, fonte: 'integra', valido_dal: ora, ...datiCliente(r) } });
-      await tx.clienti.update({ where: { id: ruolo.id }, data: { versione_corrente_id: versione.id } });
+      const ruolo = await tx.clienti.create({ data: { soggetto_id: soggetto.id, codice, codice_agente: testo(r.codice_agente) || null, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
       await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice, etichetta: codice, entita_id: ruolo.id } });
       await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'cliente', entita_id: ruolo.id, esito: 'successo', dettaglio: { etichetta: nome, codice, id_integra: r.id_integra } }, ctx);
       return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome };
@@ -323,11 +317,9 @@ export async function importa(
       const documentoCollegato = await collegaDocumento(gia);
       return { gia_presente: true, codice_registrato: true, documento_collegato: documentoCollegato, id: String(gia.id) };
     }
-    const ruolo = await tx.fornitori.create({ data: { soggetto_id: soggetto.id, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
-    const versione = await tx.fornitori_versioni.create({ data: { fornitore_id: ruolo.id, fonte: 'integra', valido_dal: ora, ...datiFornitore(r) } });
-    await tx.fornitori.update({ where: { id: ruolo.id }, data: { versione_corrente_id: versione.id } });
+    const ruolo = await tx.fornitori.create({ data: { soggetto_id: soggetto.id, codice, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
     await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'fornitore', codice, etichetta: codice, entita_id: ruolo.id } });
-    await collegaDocumento({ id: ruolo.id, versione_corrente_id: versione.id });
+    await collegaDocumento({ id: ruolo.id });
     await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'fornitore', entita_id: ruolo.id, esito: 'successo', dettaglio: { etichetta: nome, codice, id_integra: r.id_integra } }, ctx);
     return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome };
   });

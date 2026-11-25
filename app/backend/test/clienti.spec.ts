@@ -120,8 +120,8 @@ describe('elenco e dettaglio', () => {
   it('agenzia-nuova: nomi della coppia cliente-fornitore (D-158)', async () => {
     const a = await entra('ammi-cli');
     const r = await a.get('/clienti/' + clienteId + '/agenzia-nuova?fornitore_id=' + fornitoreId).expect(200);
-    const f = await db.fornitori.findUniqueOrThrow({ where: { id: BigInt(fornitoreId) }, include: { corrente: { select: { ragione_sociale: true } } } });
-    expect(r.body.fornitore).toBe(f.corrente?.ragione_sociale);
+    const f = await db.fornitori.findUniqueOrThrow({ where: { id: BigInt(fornitoreId) }, include: { soggetto: { select: { ragione_sociale: true } } } });
+    expect(r.body.fornitore).toBe(f.soggetto?.ragione_sociale);
     await a.get('/clienti/' + clienteId + '/agenzia-nuova?fornitore_id=999999').expect(404);
   });
 
@@ -185,15 +185,11 @@ describe('percentuale e regola del subagente', () => {
 describe('agenzia dallo storico (D-112)', () => {
   const ESTRATTO = new Date('2026-11-08T00:00:00Z');
   async function clienteConPiva(piva: string, nome: string) {
-    const c = await db.clienti.create({ data: {} });
-    const v = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', piva, ragione_sociale: nome, valido_dal: new Date('2025-01-01') } });
-    await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: v.id } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva } } } });
     return c.id;
   }
   async function fornitoreConPiva(piva: string, nome: string) {
-    const f = await db.fornitori.create({ data: {} });
-    const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', piva, ragione_sociale: nome, valido_dal: new Date('2025-01-01') } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva } } } });
     return f.id;
   }
 
@@ -523,9 +519,7 @@ describe('agenzia senza subagente', () => {
 describe('togliere il subagente (D-205)', () => {
   it('modifica con subagente_id null: si toglie e azzera pct/regola; campo non mandato invariato; null con pct 400', async () => {
     const a = await entra('ammi-cli');
-    const c = await db.clienti.create({ data: {} });
-    const cv = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: 'Cliente Togli 2', valido_dal: new Date('2025-01-01') } });
-    await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: cv.id } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Togli 2' } } } });
     const r = await a.post('/clienti/' + c.id + '/agenzie', {
       subagente_id: Number(subagenteId), fornitore_id: Number(fornitoreId), sconto: 2,
       pct_subagente: 10, regola_mensile: 'prima', valido_dal: '2053-01-01',
@@ -547,13 +541,9 @@ describe('togliere il subagente (D-205)', () => {
 
   it('togliere il subagente vale da una data: i documenti prima restano del subagente, dopo a Decobrands', async () => {
     const a = await entra('ammi-cli');
-    const f = await db.fornitori.create({ data: {} });
-    const fv = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: 'Fornitore Togli', valido_dal: new Date('2025-01-01') } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: fv.id } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Togli' } } } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 18, pct_subagente: 10, valido_dal: new Date('2025-01-01') } });
-    const c = await db.clienti.create({ data: {} });
-    const cv = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: 'Cliente Togli', valido_dal: new Date('2025-01-01') } });
-    await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: cv.id } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Togli' } } } });
     // agenzia "storica" con subagente fino a X
     await a.post('/clienti/' + c.id + '/agenzie', {
       subagente_id: Number(subagenteId), fornitore_id: Number(f.id), sconto: 0, valido_dal: '2054-01-01', valido_al: '2054-07-01',
@@ -564,9 +554,9 @@ describe('togliere il subagente (D-205)', () => {
     }).expect(201);
     creati.push(BigInt(r.body.id));
     // due pratiche con un documento fiscale: una prima di X, una dopo
-    const tp = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, fornitore_versione_id: fv.id, numero_ordine: 'OF/2054/001', data_ordine: new Date('2054-03-01'), cliente_id: c.id, cliente_versione_id: cv.id } });
+    const tp = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, numero_ordine: 'OF/2054/001', data_ordine: new Date('2054-03-01'), cliente_id: c.id, fornitore_ragione_sociale: 'Fornitore Togli', cliente_ragione_sociale: 'Cliente Togli' } });
     const dp = await db.ordini_fornitore_documenti.create({ data: { testata_id: tp.id, tipo: 'fattura', numero: 'F-PRIMA', data: new Date('2054-03-15'), importo: 1000 } });
-    const td = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, fornitore_versione_id: fv.id, numero_ordine: 'OF/2054/002', data_ordine: new Date('2054-08-01'), cliente_id: c.id, cliente_versione_id: cv.id } });
+    const td = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, numero_ordine: 'OF/2054/002', data_ordine: new Date('2054-08-01'), cliente_id: c.id, fornitore_ragione_sociale: 'Fornitore Togli', cliente_ragione_sociale: 'Cliente Togli' } });
     const dd = await db.ordini_fornitore_documenti.create({ data: { testata_id: td.id, tipo: 'fattura', numero: 'F-DOPO', data: new Date('2054-08-15'), importo: 1000 } });
     // ricalcola gli aperti: prima della modifica entrambi al subagente
     await db.$transaction((tx) => ricalcolaDocumentiAperti(tx, f.id));
@@ -616,7 +606,7 @@ describe('agenzia da confermare (D-159)', () => {
   it('conferma di un agenzia di un altro cliente: 404', async () => {
     const a = await entra('ammi-cli');
     const altro = await db.clienti.findFirstOrThrow({ where: { id: { not: BigInt(clienteId) } } });
-    const f = await db.fornitori.create({ data: {} });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
     const ag = await db.interscambio.create({ data: { subagente_id: BigInt(subagenteId), cliente_id: altro.id, fornitore_id: f.id, sconto: 1, valido_dal: new Date('2047-01-01'), da_confermare: true } });
     creati.push(ag.id);
     await a.post('/clienti/' + clienteId + '/agenzie/' + ag.id + '/conferma', {}).expect(404);
@@ -640,7 +630,7 @@ describe('agenzia nel periodo chiuso (D-114)', () => {
     if (!chiuso) throw new Error('seed senza bollettini chiusi');
     fornitoreChiuso = String(chiuso.fornitore_id);
     chiusura = (await ultimaChiusura(db, chiuso.fornitore_id))!;
-    const c = await db.clienti.create({ data: {} });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
     clienteChiuso = String(c.id);
     // agenzia nata prima della chiusura, scritta direttamente in banca dati (via API sarebbe 409)
     const ag = await db.interscambio.create({
@@ -691,8 +681,8 @@ describe('ricerca cliente con codice fornitore (D-157)', () => {
       codice_cliente_fornitore: codice, sconto: 0, valido_dal: new Date(dal), valido_al: al ? new Date(al) : null } });
 
   beforeAll(async () => {
-    c = (await db.clienti.create({ data: {} })).id;
-    f = (await db.fornitori.create({ data: {} })).id;
+    c = (await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id;
+    f = (await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id;
   });
 
   it('con fornitore_id porta il codice dell’agenzia valida oggi', async () => {
@@ -703,7 +693,7 @@ describe('ricerca cliente con codice fornitore (D-157)', () => {
   });
 
   it('agenzia chiusa: vale l’ultima (codice più recente)', async () => {
-    const c2 = (await db.clienti.create({ data: {} })).id;
+    const c2 = (await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id;
     await agenzia(c2, 'COD-ULTIMA', '2021-01-01', '2021-12-31');
     const a = await entra('ammi-cli');
     const el = await a.get('/clienti?fornitore_id=' + f).expect(200);
@@ -711,7 +701,7 @@ describe('ricerca cliente con codice fornitore (D-157)', () => {
   });
 
   it('senza agenzia per quel fornitore: codice_fornitore null', async () => {
-    const c3 = (await db.clienti.create({ data: {} })).id;
+    const c3 = (await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id;
     const a = await entra('ammi-cli');
     const el = await a.get('/clienti?fornitore_id=' + f).expect(200);
     expect(el.body.find((x: { id: string }) => x.id === String(c3)).codice_fornitore).toBeNull();

@@ -38,16 +38,12 @@ async function entra(utente: string) {
 
 /* ---------- Dati di prova: fornitore, cliente e pratica freschi, come in proposta.spec ---------- */
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: {} });
-  const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: nome } });
-  await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
-  return { id: f.id, versione_id: v.id };
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string) {
-  const c = await db.clienti.create({ data: {} });
-  const v = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: nome, piva } });
-  await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: v.id } });
-  return { id: c.id, versione_id: v.id };
+  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '') } } } });
+  return { id: c.id };
 }
 
 let forn: Awaited<ReturnType<typeof creaFornitore>>;
@@ -70,16 +66,13 @@ async function creaDoc(o: {
   nome?: string; percorso?: string; stato?: string; tipo?: string | null; fornitore_id?: bigint | null;
   ricevuto?: string; livello?: string | null; campi?: CampoProva[]; controlli?: unknown;
 }) {
-  const versione = o.fornitore_id != null
-    ? (await db.fornitori.findUniqueOrThrow({ where: { id: o.fornitore_id } })).versione_corrente_id
-    : null;
   const k = ++n;
   const d = await db.documenti_in_arrivo.create({
     data: {
       origine: 'email', file_nome: o.nome ?? `doc-${k}.pdf`, stato: o.stato ?? 'da_controllare',
       file_hash: createHash('sha256').update('doc-' + k).digest('hex'),
       file_percorso: o.percorso ?? `in_arrivo/2026/20260901/doc-${k}.pdf`,
-      tipo: o.tipo ?? null, fornitore_id: o.fornitore_id ?? null, fornitore_versione_id: versione,
+      tipo: o.tipo ?? null, fornitore_id: o.fornitore_id ?? null,
       ricevuto_il: new Date(o.ricevuto ?? '2026-09-01T10:00:00Z'),
       livello: o.livello ?? null, controlli: o.controlli as never,
     },
@@ -124,8 +117,8 @@ beforeAll(async () => {
   });
   const t = await db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: forn.id, fornitore_versione_id: forn.versione_id,
-      cliente_id: cli.id, cliente_versione_id: cli.versione_id,
+      fornitore_id: forn.id, cliente_id: cli.id,
+      fornitore_ragione_sociale: 'Gries Prova GmbH', cliente_ragione_sociale: 'Verde Prova snc',
       numero_ordine: 'OF/2026/900', data_ordine: new Date('2026-08-01'), importo_merce: 100,
     },
   });
@@ -261,7 +254,7 @@ describe('GET /api/documenti/:id — dettaglio', () => {
     expect(r.body.bollettino).toEqual({ esiste: false });
     expect(r.body.proposta).toMatchObject({ esito: 'bollettino', importo: 1 }); // la provvigione, non l'imponibile
     await db.bollettini_testata.create({
-      data: { fornitore_id: forn.id, fornitore_versione_id: forn.versione_id, mese, anno: 2026 },
+      data: { fornitore_id: forn.id, mese, anno: 2026 },
     });
     r = await oper.get(`/documenti/${id}`).expect(200);
     expect(r.body.bollettino).toEqual({ esiste: true });

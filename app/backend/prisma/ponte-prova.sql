@@ -8,6 +8,7 @@ DROP TABLE IF EXISTS public.integra_v_clienti;
 CREATE TABLE public.integra_v_clienti (
   id_integra integer NOT NULL,
   codice varchar(20),
+  codice_master varchar(20),
   ragione_sociale varchar(170),
   piva varchar(20),
   codice_fiscale varchar(20),
@@ -26,6 +27,7 @@ CREATE TABLE public.integra_v_clienti (
 CREATE TABLE public.integra_v_fornitori (
   id_integra integer NOT NULL,
   codice varchar(20),
+  codice_master varchar(20),
   ragione_sociale varchar(170),
   piva varchar(20),
   codice_fiscale varchar(20),

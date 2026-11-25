@@ -195,10 +195,8 @@ describe('F6-A2 lettura dalla coda', () => {
     expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).stato).toBe('abbinato');
   });
 
-  it('con fornitore riconosciuto salva fornitore_id e versione (D-71)', async () => {
-    const f = await db.fornitori.create({ data: {} });
-    const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: 'Gries GmbH & Co. KG' } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
+  it('con fornitore riconosciuto salva fornitore_id (D-71)', async () => {
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gries GmbH & Co. KG' } } } });
     const d = await inCoda();
     const r: Lettura = {
       modello: 'finto:1', crediti: null, risultato: { tipo: 'fattura', fornitore: 'gries gmbh & co. kg' },
@@ -206,7 +204,7 @@ describe('F6-A2 lettura dalla coda', () => {
     };
     await leggiDallaCoda(db, config, async () => r);
     const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
-    expect(riga).toMatchObject({ fornitore_id: f.id, fornitore_versione_id: v.id });
+    expect(riga).toMatchObject({ fornitore_id: f.id });
   });
 
   it('un campo a 0,5 porta il livello a bassa', async () => {
@@ -220,9 +218,7 @@ describe('F6-A2 lettura dalla coda', () => {
   });
 
   it('un controllo fallito compare in controlli e porta il livello a bassa', async () => {
-    const f = await db.fornitori.create({ data: {} });
-    const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: 'Gries GmbH & Co. KG' } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gries GmbH & Co. KG' } } } });
     const d = await inCoda();
     const r: Lettura = {
       modello: 'finto:1', crediti: null, risultato: { tipo: 'fattura', fornitore: 'Gries GmbH & Co. KG', codice_cliente: 'ZZZ-999' },

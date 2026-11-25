@@ -23,15 +23,15 @@ beforeAll(async () => {
   await db.connect();
   // Le prove partono da un database vuoto: altri file (in ordine diverso) lasciano dati del seed (es. l'utente
   // «ugo»), e i vincoli univoci (utenti_username_key) farebbero fallire ogni caso. Stessa pulizia di svuota.ts.
-  await q(`ALTER TABLE clienti_versioni DISABLE TRIGGER USER; ALTER TABLE fornitori_versioni DISABLE TRIGGER USER; ALTER TABLE registro DISABLE TRIGGER USER`);
+  await q(`ALTER TABLE registro DISABLE TRIGGER USER`);
   try {
     await q(`TRUNCATE bollettini_righe, bollettini_testata, ordini_fornitore_righe, provvigioni_correzioni, ordini_fornitore_documenti, ordini_fornitore_testata,
       documenti_campi, documenti_in_arrivo, liquidazioni, interscambio, provvigioni_eccezioni, provvigioni_scaglioni, subagenti, agenti,
-      codici_esterni, alias_letti, servizi_esecuzioni, impostazioni, registro, clienti, clienti_versioni, fornitori, fornitori_versioni,
+      codici_esterni, alias_letti, servizi_esecuzioni, impostazioni, registro, clienti, fornitori,
       modifiche, sconti, recapiti, persone_contatti, fatturazione, sedi, persone, soggetti, gruppi, settori,
       interscambio_storico, soggetti_storico RESTART IDENTITY CASCADE`);
   } finally {
-    await q(`ALTER TABLE clienti_versioni ENABLE TRIGGER USER; ALTER TABLE fornitori_versioni ENABLE TRIGGER USER; ALTER TABLE registro ENABLE TRIGGER USER`);
+    await q(`ALTER TABLE registro ENABLE TRIGGER USER`);
   }
   await q(`ALTER SEQUENCE soggetti_codice_seq RESTART WITH 1`);
   await q(`DELETE FROM sessioni WHERE utente_id IN (SELECT id FROM utenti WHERE email LIKE '%@prova-%' OR username IN ('ugo','matteo','giulia','luca','servizi'))`);
@@ -41,18 +41,15 @@ afterAll(() => db.end());
 beforeEach(async () => {
   await q('BEGIN');
   await q(`INSERT INTO utenti (id, username, email, nome, ruolo, password_hash) VALUES (1, 'ugo', 'ugo@decobrands.it', 'Ugo', 'amministratore', 'x')`);
-  // identità + prima versione (D-46): la versione corrente si imposta dopo, perché la chiave è composta
-  await q(`INSERT INTO fornitori (id) VALUES (1)`);
-  await q(`INSERT INTO fornitori_versioni (id, fornitore_id, fonte, ragione_sociale) VALUES (1, 1, 'integra', 'Gries')`);
-  await q(`UPDATE fornitori SET versione_corrente_id = 1 WHERE id = 1`);
-  await q(`INSERT INTO clienti (id) VALUES (1), (2)`);
-  await q(`INSERT INTO clienti_versioni (id, cliente_id, fonte, piva, ragione_sociale) VALUES (1, 1, 'integra', 'IT1', 'Vivaio Rossi'), (2, 2, 'integra', 'IT2', 'Garden Bianchi')`);
-  await q(`UPDATE clienti SET versione_corrente_id = id`);
+  // anagrafica unica a soggetti (D-224): descrittivi sul soggetto, il ruolo punta con soggetto_id
+  await q(`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (1, 'azienda', 'Gries'), (2, 'azienda', 'Vivaio Rossi'), (3, 'azienda', 'Garden Bianchi')`);
+  await q(`INSERT INTO fornitori (id, soggetto_id) VALUES (1, 1)`);
+  await q(`INSERT INTO clienti (id, soggetto_id) VALUES (1, 2), (2, 3)`);
   await q(`INSERT INTO agenti (id, codice, nome, cognome) VALUES (1, 'DECO', 'Decobrands', 'SRL')`);
   await q(`INSERT INTO subagenti (id, agente_id, codice, nome, cognome) VALUES (1, 1, 'S1', 'Anna', 'R'), (2, 1, 'S2', 'Luca', 'B')`);
-  await q(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, fornitore_versione_id, numero_ordine, data_ordine, cliente_id, cliente_versione_id) VALUES (1, 1, 1, 'O1', '2026-03-01', 1, 1)`);
+  await q(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id, fornitore_ragione_sociale, cliente_ragione_sociale) VALUES (1, 1, 'O1', '2026-03-01', 1, 'Gries', 'Vivaio Rossi')`);
   await q(`INSERT INTO ordini_fornitore_documenti (id, testata_id, tipo, numero, data, importo) VALUES (1, 1, 'fattura', 'FT1', '2026-03-10', 1000)`);
-  await q(`INSERT INTO bollettini_testata (id, fornitore_id, fornitore_versione_id, mese, anno) VALUES (1, 1, 1, 3, 2026)`);
+  await q(`INSERT INTO bollettini_testata (id, fornitore_id, mese, anno) VALUES (1, 1, 3, 2026)`);
   await q(`INSERT INTO liquidazioni (id, anno, trimestre, chiusa_da, totali) VALUES (1, 2026, 1, 1, '{}')`);
 });
 afterEach(() => q('ROLLBACK'));
@@ -145,7 +142,7 @@ describe('documenti e liquidazione (D-34)', () => {
 
   it('il numero della pratica è unico anche nel database (A3-10, 23505)', async () => {
     // il numero non si ripete nemmeno per un seed o un import che salta il blocco consultivo di nuovaPratica
-    expect(await errore(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, fornitore_versione_id, numero_ordine, data_ordine, cliente_id, cliente_versione_id) VALUES (2, 1, 1, 'O1', '2026-03-02', 1, 1)`))
+    expect(await errore(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id, fornitore_ragione_sociale, cliente_ragione_sociale) VALUES (2, 1, 'O1', '2026-03-02', 1, 'Gries', 'Vivaio Rossi')`))
       .toMatch('ordini_fornitore_testata_numero_ordine_key');
   });
 });
@@ -233,42 +230,8 @@ describe('valori ammessi (spec §4.2, fase 2a)', () => {
   });
 });
 
-describe('anagrafiche con versioni (D-46)', () => {
-  const ver = `INSERT INTO clienti_versioni (id, cliente_id, fonte, piva, ragione_sociale) VALUES (nextval('clienti_versioni_id_seq') + 100, $1, $2, 'IT9', 'Vivaio')`;
-
-  it('P.IVA doppia ammessa, fonte solo integra o crm', async () => {
-    expect(await errore(ver, [1, 'integra'])).toBe('');
-    expect(await errore(ver, [2, 'integra'])).toBe(''); // stessa P.IVA su un altro cliente
-    expect(await errore(ver, [1, 'excel'])).toMatch('clienti_versioni_fonte_check');
-  });
-
-  it('la versione non si modifica né si cancella', async () => {
-    expect(await errore(`UPDATE clienti_versioni SET ragione_sociale = 'Altro' WHERE id = 1`)).toMatch('si aggiungono soltanto');
-    expect(await errore(`DELETE FROM fornitori_versioni WHERE id = 1`)).toMatch('si aggiungono soltanto');
-  });
-
-  it('la versione corrente è una versione della stessa identità', async () => {
-    expect(await errore(`UPDATE clienti SET versione_corrente_id = 2 WHERE id = 1`)).toMatch('clienti_versione_corrente_fkey');
-  });
-
-  it('un fatto non punta alla versione di un altro cliente', async () => {
-    const ins = `INSERT INTO ordini_fornitore_testata (id, fornitore_id, fornitore_versione_id, numero_ordine, data_ordine, cliente_id, cliente_versione_id) VALUES (2, 1, 1, 'O2', '2026-03-02', $1, $2)`;
-    expect(await errore(ins, [1, 2])).toMatch('ordini_fornitore_testata_cliente_versione_fkey');
-    expect(await errore(ins, [2, 2])).toBe('');
-    const riga = `INSERT INTO bollettini_righe (testata_id, fattura_numero, importo_riconosciuto, cliente_id, cliente_versione_id) VALUES (1, 'FT1', 1, $1, $2)`;
-    expect(await errore(riga, [1, 2])).toMatch('bollettini_righe_cliente_versione_fkey');
-    expect(await errore(riga, [1, null])).toMatch('bollettini_righe_cliente_check');
-    expect(await errore(riga, [null, null])).toBe('');
-  });
-
-  it('un fatto non punta alla versione di un altro fornitore', async () => {
-    await q(`INSERT INTO fornitori (id) VALUES (2)`);
-    await q(`INSERT INTO fornitori_versioni (id, fornitore_id, fonte, ragione_sociale) VALUES (2, 2, 'integra', 'Gasper')`);
-    expect(await errore(`INSERT INTO bollettini_testata (id, fornitore_id, fornitore_versione_id, mese, anno) VALUES (2, 1, 2, 4, 2026)`))
-      .toMatch('bollettini_testata_fornitore_versione_fkey');
-  });
-
-  it('codici esterni: niente doppioni, due codici sulla stessa identità', async () => {
+describe('codici esterni (D-224)', () => {
+  it('niente doppioni, due codici sulla stessa identità', async () => {
     const ins = `INSERT INTO codici_esterni (sistema, tipo, codice, entita_id) VALUES ($1, $2, $3, $4)`;
     expect(await errore(ins, ['integra', 'cliente', 'C1', 1])).toBe('');
     expect(await errore(ins, ['integra', 'cliente', 'C1', 2])).toMatch('codici_esterni_sistema_tipo_codice_key');

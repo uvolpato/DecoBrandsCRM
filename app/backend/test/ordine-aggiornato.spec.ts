@@ -32,29 +32,25 @@ const R = (over: Partial<RigaLetta>): RigaLetta => ({
 });
 const giorno = (s: string) => new Date(s + 'T00:00:00Z');
 
-let gries: { id: bigint; versione_id: bigint };
-let c1: { id: bigint; versione_id: bigint };
-let c2: { id: bigint; versione_id: bigint };
+let gries: { id: bigint };
+let c1: { id: bigint };
+let c2: { id: bigint };
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: {} });
-  const v = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: nome } });
-  await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: v.id } });
-  return { id: f.id, versione_id: v.id };
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string) {
-  const c = await db.clienti.create({ data: {} });
-  const v = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: nome, piva } });
-  await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: v.id } });
-  return { id: c.id, versione_id: v.id };
+  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '') } } } });
+  return { id: c.id };
 }
 
 /** Pratica del cliente c1 col fornitore gries e un documento (ordine/conferma/proforma) con righe e un file vecchio. */
 async function creaPraticaConDocumento(tipo: string, numero: string, data: string, righe: { codice: string; quantita: number; prezzo: number }[], importo: number) {
   const t = await db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: gries.id, fornitore_versione_id: gries.versione_id,
-      cliente_id: c1.id, cliente_versione_id: c1.versione_id,
+      fornitore_id: gries.id, cliente_id: c1.id,
+      fornitore_ragione_sociale: 'Gries GmbH & Co. KG', cliente_ragione_sociale: 'Verde Vita snc',
       numero_ordine: `OF/2026/${String(++n).padStart(3, '0')}`, data_ordine: giorno(data),
     },
   });
@@ -84,7 +80,7 @@ async function creaArrivo(tipo: string, fornitore_id: bigint, campi: [string, st
     data: {
       origine: 'email', file_nome: `agg-${++n}.pdf`, stato: 'da_controllare',
       file_hash: createHash('sha256').update(`agg-${n}`).digest('hex'), file_percorso: `in_arrivo/agg-${n}.pdf`,
-      tipo, fornitore_id, fornitore_versione_id: (await db.fornitori.findUniqueOrThrow({ where: { id: fornitore_id } })).versione_corrente_id,
+      tipo, fornitore_id,
     },
   });
   await db.documenti_campi.createMany({

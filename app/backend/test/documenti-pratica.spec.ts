@@ -110,8 +110,6 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
     expect(r.pratica).toMatchObject({ numero, stato: 'inviato', importo: 50 });
     expect(r.altri).toEqual([expect.objectContaining({ tipo: 'ordine', numero: 'AB 4711/26', file_nome: 'Auftrag 4711.pdf' })]);
     pid = r.pratica.id;
-    const t = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: BigInt(pid) }, include: { cliente: true } });
-    expect(t.cliente_versione_id).toBe(t.cliente.id); // D-46: versione corrente
     const x = await arrivo(a.id);
     expect(x).toMatchObject({ stato: 'abbinato', tipo: 'ordine', abbinato_pratica_id: BigInt(pid) });
     const cartella = `pratiche/2026/202609/${numero.replace(/\//g, '-')}`;
@@ -350,16 +348,13 @@ describe('correzioni dopo la revisione (D-60)', () => {
     // agenzia 01/01→30/06, ordine del 10/05: una fattura di luglio entra nella pratica e la provvigione resta
     const agente = await db.agenti.create({ data: { codice: 'AG-D137', nome: 'Agente', cognome: 'Prova' } });
     const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB-D137', nome: 'Sub', cognome: 'Prova' } });
-    const f = await db.fornitori.create({ data: {} });
-    const fv = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: 'Fornitore D137' } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: fv.id } });
-    const c = await db.clienti.create({ data: {} });
-    const cv = await db.clienti_versioni.create({ data: { cliente_id: c.id, fonte: 'integra', ragione_sociale: 'Cliente D137' } });
-    await db.clienti.update({ where: { id: c.id }, data: { versione_corrente_id: cv.id } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore D137' } } } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente D137' } } } });
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 5, valido_dal: new Date('2026-01-01'), valido_al: new Date('2026-06-30') } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2026-01-01') } });
     const t = await db.ordini_fornitore_testata.create({ data: {
-      fornitore_id: f.id, fornitore_versione_id: fv.id, cliente_id: c.id, cliente_versione_id: cv.id,
+      fornitore_id: f.id, cliente_id: c.id,
+      fornitore_ragione_sociale: 'Fornitore D137', cliente_ragione_sociale: 'Cliente D137',
       numero_ordine: 'OF/2026/997', data_ordine: new Date('2026-05-10'), agente_id: agente.id,
     } });
     await op.post(`/pratiche/${t.id}/documenti`, { tipo: 'fattura', numero: 'D137-1', data: '2026-07-15', importo: 100 }).expect(201);
@@ -371,9 +366,7 @@ describe('correzioni dopo la revisione (D-60)', () => {
 
   it('pratica nuova solo se il fornitore ha uno scaglione per lo sconto dell agenzia (D-87)', async () => {
     // fornitore senza scaglioni: l'agenzia c'è ma la provvigione sarebbe 0% → il documento non apre la pratica
-    const f = await db.fornitori.create({ data: {} });
-    const fv = await db.fornitori_versioni.create({ data: { fornitore_id: f.id, fonte: 'integra', ragione_sociale: 'Fornitore Senza Scaglioni' } });
-    await db.fornitori.update({ where: { id: f.id }, data: { versione_corrente_id: fv.id } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Scaglioni' } } } });
     const sub = await db.subagenti.findFirstOrThrow();
     const cliente = await db.clienti.findFirstOrThrow();
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: cliente.id, fornitore_id: f.id, sconto: 0, codice_cliente_fornitore: 'FS-1', valido_dal: new Date('2025-01-01') } });
@@ -496,12 +489,11 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   const hash = () => (Date.now().toString(36) + (n++).toString(36)).padStart(64, '0').slice(0, 64);
   // un documento in coda già letto (tipo e fornitore riconosciuti, campi letti), come arriva dal lettore
   async function letto(o: { fornitore_id: bigint; cliente_id?: bigint | null; tipo: string | null; numero: string; data?: string; importo?: string }) {
-    const fv = (await db.fornitori.findUniqueOrThrow({ where: { id: o.fornitore_id }, select: { versione_corrente_id: true } })).versione_corrente_id;
     const d = await db.documenti_in_arrivo.create({
       data: {
         origine: 'caricamento', file_nome: o.numero + '.pdf', file_hash: hash(),
         file_percorso: 'in_arrivo/' + o.numero + '.pdf', stato: 'da_controllare',
-        tipo: o.tipo, fornitore_id: o.fornitore_id, fornitore_versione_id: fv, livello: 'affidabile',
+        tipo: o.tipo, fornitore_id: o.fornitore_id, livello: 'affidabile',
       },
     });
     const campi = [

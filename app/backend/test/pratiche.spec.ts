@@ -106,8 +106,8 @@ describe('GET /api/pratiche', () => {
   });
 
   it('filtro multiplo per fornitore: solo quelli scelti; i conteggi seguono (D-23)', async () => {
-    const gries = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
-    const gasper = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gasper' } } })).fornitore_id;
+    const gries = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
+    const gasper = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gasper' } } } })).id;
     const scelti = new Set([String(gries), String(gasper)]);
     const r = await resp.get(`/pratiche?fornitori=${gries},${gasper}`).expect(200);
     const b = r.body as Elenco;
@@ -119,7 +119,7 @@ describe('GET /api/pratiche', () => {
   });
 
   it('il filtro di stato non cambia i conteggi, cambia solo le righe (D-23)', async () => {
-    const gries = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const gries = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     const base = (await resp.get(`/pratiche?fornitori=${gries}`).expect(200)).body as Elenco;
     const fatta = (await resp.get(`/pratiche?fornitori=${gries}&stato=fatturata`).expect(200)).body as Elenco;
     expect(fatta.conteggi).toEqual(base.conteggi);
@@ -253,7 +253,7 @@ describe('GET /api/pratiche/:id', () => {
 
 describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () => {
   it('solo le pratiche del fornitore, con numero, cliente, data e stato', async () => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     const b = (await resp.get(`/pratiche/cerca?fornitore_id=${f}`).expect(200)).body as { id: string; numero: string; cliente: string; data: string; stato: string }[];
     const attese = M.S.pratiche.filter((p: any) => String(p.fornitore_id) === String(f));
     expect(b.map((x) => x.numero).sort()).toEqual(attese.map((p: any) => p.numero).sort());
@@ -262,7 +262,7 @@ describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () 
 
   // §16.4 §19: colonna Importo = importoPratica (l'ultima fase: fatture − note, conferme, ordini)
   it('importo = importoPratica: fatture − note di credito, conferme o ordini', async () => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     const b = (await resp.get(`/pratiche/cerca?fornitore_id=${f}`).expect(200)).body as { numero: string; importo: number }[];
     const attese = new Map<string, number>(M.S.pratiche.filter((p: any) => String(p.fornitore_id) === String(f)).map((p: any) => [p.numero, Number(M.importoPratica(p))] as [string, number]));
     expect(b.every((x) => attese.has(x.numero))).toBe(true);
@@ -276,8 +276,9 @@ describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () 
   it('due ordini senza conferma: importo = somma degli ordini', async () => {
     const base = await db.ordini_fornitore_testata.findFirstOrThrow();
     const t = await db.ordini_fornitore_testata.create({ data: {
-      fornitore_id: base.fornitore_id, fornitore_versione_id: base.fornitore_versione_id,
-      cliente_id: base.cliente_id, cliente_versione_id: base.cliente_versione_id,
+      fornitore_id: base.fornitore_id,
+      cliente_id: base.cliente_id,
+      fornitore_ragione_sociale: base.fornitore_ragione_sociale, cliente_ragione_sociale: base.cliente_ragione_sociale,
       numero_ordine: 'OF/2026/998', data_ordine: new Date('2026-09-01'),
     } });
     await db.ordini_fornitore_documenti.createMany({ data: [
@@ -297,7 +298,7 @@ describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () 
 
   // D-177 §19: il filtro per stato è del server; un caso per ogni stato
   it.each(['attesa', 'confermata', 'fatturata'] as const)('filtro per stato %s: solo le pratiche in quello stato', async (stato) => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     const b = (await resp.get(`/pratiche/cerca?fornitore_id=${f}&stato=${stato}`).expect(200)).body as { id: string; stato: string }[];
     const nomeDb = { fatturata: 'fatturato', confermata: 'confermato', attesa: 'inviato', scaduta: 'inviato' } as const;
     const attese = M.S.pratiche.filter((p: any) => String(p.fornitore_id) === String(f) && nomeDb[M.statoPratica(p).chiave as keyof typeof nomeDb] === nomeDb[stato]);
@@ -306,13 +307,13 @@ describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () 
   });
 
   it('stato non ammesso: 400 (lista chiusa, V12)', async () => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     await resp.get(`/pratiche/cerca?fornitore_id=${f}&stato=qualsiasi`).expect(400);
   });
 
   // Ugo 18/11/2026: «Non pagata» = fatturata senza un documento di pagamento (sostituisce `senza_pagamento`)
   it('stato=non_pagata: le fatturate senza un pagamento, non tutte le fatturate', async () => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     const fatturate = (await resp.get(`/pratiche/cerca?fornitore_id=${f}&stato=fatturata`).expect(200)).body as { id: string }[];
     expect(fatturate.length).toBeGreaterThan(0); // il seed ha pratiche fatturate
     const pag = await db.ordini_fornitore_documenti.create({ data: {
@@ -330,7 +331,7 @@ describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () 
   });
 
   it('il parametro nascosto senza_pagamento non esiste più: 400 (V12)', async () => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     await resp.get(`/pratiche/cerca?fornitore_id=${f}&senza_pagamento=1`).expect(400);
   });
 
@@ -356,7 +357,7 @@ describe('GET /api/pratiche/cerca (D-60: il campo di ricerca dello Sposta)', () 
   });
 
   it('cliente_id non valido: 400 (15/11/2026)', async () => {
-    const f = (await db.fornitori_versioni.findFirstOrThrow({ where: { ragione_sociale: { startsWith: 'Gries' } } })).fornitore_id;
+    const f = (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id;
     await resp.get(`/pratiche/cerca?fornitore_id=${f}&cliente_id=abc`).expect(400);
   });
 });
@@ -366,8 +367,9 @@ describe('GET /api/pratiche/:id/documenti/:did/confronto (A5-02, D-78, V12)', ()
     // ordine con l'articolo X su due righe (10 + 5 pezzi), fattura con X su una riga (15 pezzi)
     const base = await db.ordini_fornitore_testata.findFirstOrThrow();
     const t = await db.ordini_fornitore_testata.create({ data: {
-      fornitore_id: base.fornitore_id, fornitore_versione_id: base.fornitore_versione_id,
-      cliente_id: base.cliente_id, cliente_versione_id: base.cliente_versione_id,
+      fornitore_id: base.fornitore_id,
+      cliente_id: base.cliente_id,
+      fornitore_ragione_sociale: base.fornitore_ragione_sociale, cliente_ragione_sociale: base.cliente_ragione_sociale,
       numero_ordine: 'OF/2026/999', data_ordine: new Date('2026-09-01'),
     } });
     const ordine = await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'ordine', numero: 'AB 999', data: new Date('2026-09-01'), importo: 75 } });

@@ -40,10 +40,10 @@ export async function cercaLegame(db: Db, c: CercaLegame): Promise<interscambio_
   if (c.fornitoreId != null && !piva && !nome) {
     const f = await db.fornitori.findUnique({
       where: { id: c.fornitoreId },
-      include: { corrente: { select: { piva: true, ragione_sociale: true } } },
+      include: { soggetto: { select: { piva_numero: true, ragione_sociale: true } } },
     });
-    piva = f?.corrente?.piva ? normalizzaPiva(f.corrente.piva) : null;
-    nome = f?.corrente?.ragione_sociale ? normalizzaNome(f.corrente.ragione_sociale) : null;
+    piva = f?.soggetto?.piva_numero ? normalizzaPiva(f.soggetto.piva_numero) : null;
+    nome = f?.soggetto?.ragione_sociale ? normalizzaNome(f.soggetto.ragione_sociale) : null;
   }
   // Un codice cliente da solo non è univoco: è il codice di *quel* fornitore. Senza fornitore
   // non si propone niente (D-112: proporre l'agenzia sbagliata è peggio che non proporla).
@@ -62,14 +62,14 @@ export async function cercaLegame(db: Db, c: CercaLegame): Promise<interscambio_
     if (r.length) return r;
   }
   const cli = c.clienteId != null
-    ? await db.clienti.findUnique({ where: { id: c.clienteId }, include: { corrente: { select: { piva: true, ragione_sociale: true } } } })
+    ? await db.clienti.findUnique({ where: { id: c.clienteId }, include: { soggetto: { select: { piva_numero: true, ragione_sociale: true } } } })
     : null;
-  if (cli?.corrente?.piva) {
-    const r = await prendi({ cliente_piva_norm: normalizzaPiva(cli.corrente.piva) });
+  if (cli?.soggetto?.piva_numero) {
+    const r = await prendi({ cliente_piva_norm: normalizzaPiva(cli.soggetto.piva_numero) });
     if (r.length) return r;
   }
-  if (cli?.corrente?.ragione_sociale) {
-    const nn = normalizzaNome(cli.corrente.ragione_sociale);
+  if (cli?.soggetto?.ragione_sociale) {
+    const nn = normalizzaNome(cli.soggetto.ragione_sociale);
     const tutte = await prendi({}, 5000); // proposta: tutto l'ambito del fornitore
     return tutte.filter((r) => r.cliente_ragione_sociale && normalizzaNome(r.cliente_ragione_sociale) === nn).slice(0, 5);
   }
