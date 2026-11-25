@@ -50,7 +50,7 @@ async function entra() {
 let n = 0;
 async function fornitore() {
   const sf = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: `Fornitore P5b ${++n}` } });
-  return (await db.fornitori.create({ data: { soggetto_id: sf.id, tipo_provvigione: 'fatturato' } })).id;
+  return (await db.fornitori.create({ data: { soggetto_id: sf.id, tipo_provvigione: 'fatturato', abilitato_rappresentanza: true } })).id;
 }
 
 // Una chiusura è un bollettino con chiuso_il valorizzato (D-11): nessuna liquidazione, che vale per tutti i fornitori.

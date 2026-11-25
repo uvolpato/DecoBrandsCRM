@@ -108,6 +108,7 @@ CREATE TABLE public.integra_v_giacenze (
   articolo varchar(20) NOT NULL,
   magazzino varchar(20),
   quantita numeric,
+  disponibile numeric,
   data timestamptz
 );
 

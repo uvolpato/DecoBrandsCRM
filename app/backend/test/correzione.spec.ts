@@ -169,7 +169,7 @@ describe('PUT /api/documenti-fiscali/:id/correzione', () => {
 
   it('senza subagente: la correzione della quota è rifiutata (400)', async () => {
     const cli = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Senza Sub' } } } });
-    const forn = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Sub' } } } });
+    const forn = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Sub' } }, abilitato_rappresentanza: true } });
     await db.interscambio.create({ data: { subagente_id: null, cliente_id: cli.id, fornitore_id: forn.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
     const t = await db.ordini_fornitore_testata.create({ data: {
       fornitore_id: forn.id, cliente_id: cli.id,

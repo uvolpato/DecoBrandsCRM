@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { permessiDi, Richiede } from './accesso';
 import { erroriOggi } from './registro-api';
 import { liquidazione } from './liquidazioni';
-import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, colonnaAbilitato, giornoRoma } from './motore/dati';
 import { abbinamento, analisiTrimestre, giorni, importoPratica, pagamentiDaSollecitare, piuGiorni, riconcilia, statoPratica, trimestre } from './motore/motore';
 import { letturaConfig } from './impostazioni';
 import { PrismaService } from './prisma.service';
@@ -73,7 +73,7 @@ async function mesiBollettini(db: PrismaService, oggi: string, linea: Linea): Pr
     JOIN soggetti s ON s.id = f.soggetto_id
     CROSS JOIN periodi p
     LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
-    WHERE f.attivo
+    WHERE f.attivo AND f.${Prisma.raw(colonnaAbilitato(linea))}
     ORDER BY s.ragione_sociale, p.anno, p.mese`;
 }
 

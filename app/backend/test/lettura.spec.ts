@@ -196,7 +196,7 @@ describe('F6-A2 lettura dalla coda', () => {
   });
 
   it('con fornitore riconosciuto salva fornitore_id (D-71)', async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gries GmbH & Co. KG' } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gries GmbH & Co. KG' } }, abilitato_rappresentanza: true } });
     const d = await inCoda();
     const r: Lettura = {
       modello: 'finto:1', crediti: null, risultato: { tipo: 'fattura', fornitore: 'gries gmbh & co. kg' },
@@ -218,7 +218,7 @@ describe('F6-A2 lettura dalla coda', () => {
   });
 
   it('un controllo fallito compare in controlli e porta il livello a bassa', async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gries GmbH & Co. KG' } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gries GmbH & Co. KG' } }, abilitato_rappresentanza: true } });
     const d = await inCoda();
     const r: Lettura = {
       modello: 'finto:1', crediti: null, risultato: { tipo: 'fattura', fornitore: 'Gries GmbH & Co. KG', codice_cliente: 'ZZZ-999' },

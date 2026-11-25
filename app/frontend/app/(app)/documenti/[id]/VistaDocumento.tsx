@@ -162,6 +162,7 @@ interface Proposta {
   integra_non_raggiungibile: boolean;
   pratica_ordine: { pratica: { id: string; numero: string; numero_ordine_fornitore: string; cliente: string | null; cliente_id: string; fornitore: string | null; fornitore_id: string; stato: string; data_ordine: string }; cliente_coincide: boolean | null } | null;
   doppio: { tipo: string; pratica_id: string; pratica_numero: string; documento_id: string; numero: string; data: string; importo: number; righe: number; cliente: string | null } | null;
+  fornitore_non_abilitato: { fornitore_id: string; fornitore: string | null; linea: string } | null;
 }
 interface Dettaglio {
   id: string; file_nome: string; file_tipo: 'pdf' | 'jpg' | 'png'; stato: string; tipo: string | null;
@@ -694,6 +695,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     const fd = doc.proposta.fornitore_da_integra;
     const cd = doc.proposta.cliente_da_integra;
     const nr = doc.proposta.manca_rappresentanza;
+    const fna = doc.proposta.fornitore_non_abilitato;
     // D-152: candidati da scegliere (il riconoscimento non è univoco)
     const riquadroScelta = (ruolo: 'fornitore' | 'cliente', candidati: CandidatoSoggetto[]) => (
       <div className="pila">
@@ -718,6 +720,9 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     if (doc.proposta.candidati_cliente.length) return riquadroScelta('cliente', doc.proposta.candidati_cliente);
     return (
       <>
+        {fna && (
+          <Nota>Fornitore non abilitato alla {fna.linea === 'distribuzione' ? 'Distribuzione' : 'Rappresentanza'}: <Link href={'/fornitori/' + fna.fornitore_id}>abilitalo in Fornitori</Link> prima di creare la pratica.</Nota>
+        )}
         {doc.integra === 'non_disponibile' && (
           <Nota>Integra non raggiungibile: i candidati da importare non sono aggiornati.</Nota>
         )}

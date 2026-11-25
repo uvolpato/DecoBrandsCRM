@@ -198,7 +198,7 @@ describe('agenzia dallo storico (D-112)', () => {
     return c.id;
   }
   async function fornitoreConPiva(piva: string, nome: string) {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva } }, abilitato_rappresentanza: true } });
     return f.id;
   }
 
@@ -550,7 +550,7 @@ describe('togliere il subagente (D-205)', () => {
 
   it('togliere il subagente vale da una data: i documenti prima restano del subagente, dopo a Decobrands', async () => {
     const a = await entra('ammi-cli');
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Togli' } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Togli' } }, abilitato_rappresentanza: true } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 18, pct_subagente: 10, valido_dal: new Date('2025-01-01') } });
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Togli' } } } });
     // agenzia "storica" con subagente fino a X
@@ -615,7 +615,7 @@ describe('agenzia da confermare (D-159)', () => {
   it('conferma di un agenzia di un altro cliente: 404', async () => {
     const a = await entra('ammi-cli');
     const altro = await db.clienti.findFirstOrThrow({ where: { id: { not: BigInt(clienteId) } } });
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } }, abilitato_rappresentanza: true } });
     const ag = await db.interscambio.create({ data: { subagente_id: BigInt(subagenteId), cliente_id: altro.id, fornitore_id: f.id, sconto: 1, valido_dal: new Date('2047-01-01'), da_confermare: true } });
     creati.push(ag.id);
     await a.post('/clienti/' + clienteId + '/agenzie/' + ag.id + '/conferma', {}).expect(404);
@@ -691,7 +691,7 @@ describe('ricerca cliente con codice fornitore (D-157)', () => {
 
   beforeAll(async () => {
     c = (await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id;
-    f = (await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id;
+    f = (await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } }, abilitato_rappresentanza: true } })).id;
   });
 
   it('con fornitore_id porta il codice dell’agenzia valida oggi', async () => {

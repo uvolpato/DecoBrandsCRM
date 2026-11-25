@@ -32,6 +32,9 @@ model fornitori {
   primo_documento_conferma Boolean  @default(false)
   note                   String?
   attivo                 Boolean   @default(true)
+  // D-236 §19: abilitazione alla linea (dato nostro, non di Integra; la sincronizzazione D-230 non lo tocca)
+  abilitato_rappresentanza Boolean @default(false)
+  abilitato_distribuzione  Boolean @default(false)
   creato_il              DateTime  @default(now()) @db.Timestamptz(6)
   modificato_il          DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
   sincronizzato_il       DateTime? @db.Timestamptz(6)

@@ -45,16 +45,17 @@ describe('viste articoli e giacenze del ponte di prova (PD1)', () => {
 
   it('legge integra_v_giacenze (quantita numeric) e il tipo la accoglie', async () => {
     await ponte.query(
-      `INSERT INTO public.integra_v_giacenze (articolo, magazzino, quantita, data)
-       VALUES ('ART-0001', '001', 100, '2026-09-04T09:00:00Z')`,
+      `INSERT INTO public.integra_v_giacenze (articolo, magazzino, quantita, disponibile, data)
+       VALUES ('ART-0001', '001', 100, 80, '2026-09-04T09:00:00Z')`,
     );
     const { rows } = await ponte.query<RigaGiacenza>(
-      `SELECT articolo, magazzino, quantita, data FROM public.integra_v_giacenze WHERE articolo = 'ART-0001'`,
+      `SELECT articolo, magazzino, quantita, disponibile, data FROM public.integra_v_giacenze WHERE articolo = 'ART-0001'`,
     );
     expect(rows).toHaveLength(1);
     expect(rows[0].articolo).toBe('ART-0001');
     expect(rows[0].magazzino).toBe('001');
     expect(Number(rows[0].quantita)).toBe(100);
+    expect(Number(rows[0].disponibile)).toBe(80);
     expect(rows[0].data).toBeInstanceOf(Date);
   });
 

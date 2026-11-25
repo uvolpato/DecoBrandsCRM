@@ -15,7 +15,7 @@ import { datiFiscali, normalizzaPiva } from './soggetti';
 
 // Anagrafica di Integra su richiesta (F1-A11, D-111, §4.7.1): niente import massivo, solo le righe
 // che servono a un documento. `cerca` legge la vista con LIMIT 10; `importa` crea soggetto + ruolo +
-// versione + codici_esterni in una transazione (V13). Il server rilegge tutto dalla vista per id:
+// codice (sul ruolo, D-228 §19) in una transazione (V13). Il server rilegge tutto dalla vista per id:
 // dal browser arriva solo `tipo` e `id_integra` (V12, D-28). Con `documento_id` collega anche il
 // documento, nella stessa transazione (D-133).
 
@@ -126,12 +126,13 @@ export async function cerca(db: Db, ponte: Pool, schema: string, tipo: Tipo, q: 
     return { errore: 'ponte non raggiungibile' as const, ms: Date.now() - inizio };
   }
   if (!automatica) chiudiInterruttore(); // la ricerca su richiesta riuscita richiude l'interruttore
-  // esclude chi è già in anagrafica: una sola query sui codici trovati, niente cicli (D-111)
+  // esclude chi è già in anagrafica: una sola query sui codici trovati, niente cicli (D-111).
+  // D-228 §19: il codice di Integra sta sul ruolo (clienti.codice / fornitori.codice), non in codici_esterni.
   const codici = righe.map(codiceDi);
-  const importati = new Set(
-    (await db.codici_esterni.findMany({ where: { sistema: 'integra', tipo, codice: { in: codici } }, select: { codice: true } }))
-      .map((x) => x.codice),
-  );
+  const ruoli = tipo === 'cliente'
+    ? await db.clienti.findMany({ where: { codice: { in: codici } }, select: { codice: true } })
+    : await db.fornitori.findMany({ where: { codice: { in: codici } }, select: { codice: true } });
+  const importati = new Set(ruoli.map((x) => x.codice).filter((c): c is string => c !== null));
   return {
     righe: righe.filter((r) => !importati.has(codiceDi(r))).map((r) => ({
       id_integra: r.id_integra, codice: testo(r.codice), ragione_sociale: testo(r.ragione_sociale),
@@ -239,18 +240,17 @@ export async function importa(
       return true;
     };
 
-    /** R1-04: il ruolo c'era già ma senza il codice di Integra: si registra sul ruolo e in codici_esterni,
+    /** R1-04: il ruolo c'era già ma senza il codice di Integra: si registra sul ruolo (D-228 §19),
      *  così il giro lo aggiorna e la ricerca non lo ripropone più (D-102, D-111). */
     const registraCodice = async (entitaId: bigint) => {
       // C5: un ruolo con un altro codice Integra è un doppione in Integra (stessa P.IVA su due master):
       // registrargli il secondo farebbe alternare il ruolo a ogni giro
-      const altro = await tx.codici_esterni.findFirst({
-        where: { sistema: 'integra', tipo, entita_id: entitaId, codice: { not: codice } }, select: { codice: true },
-      });
-      if (altro) {
-        throw new ConflictException(`Il ${tipo} è già legato al codice Integra ${altro.codice}: in Integra c'è un doppione con la stessa P.IVA (da correggere in Integra)`);
+      const ruolo = tipo === 'cliente'
+        ? await tx.clienti.findUnique({ where: { id: entitaId }, select: { codice: true } })
+        : await tx.fornitori.findUnique({ where: { id: entitaId }, select: { codice: true } });
+      if (ruolo?.codice && ruolo.codice !== codice) {
+        throw new ConflictException(`Il ${tipo} è già legato al codice Integra ${ruolo.codice}: in Integra c'è un doppione con la stessa P.IVA (da correggere in Integra)`);
       }
-      await tx.codici_esterni.create({ data: { sistema: 'integra', tipo, codice, etichetta: codice, entita_id: entitaId } });
       await (tipo === 'cliente' ? tx.clienti.update({ where: { id: entitaId }, data: { codice } }) : tx.fornitori.update({ where: { id: entitaId }, data: { codice } }));
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: tipo, entita_id: entitaId, esito: 'successo',
@@ -261,14 +261,16 @@ export async function importa(
       }, ctx);
     };
 
-    const esistente = await tx.codici_esterni.findFirst({ where: { sistema: 'integra', tipo, codice } });
+    // D-228 §19: il codice di Integra sta sul ruolo, non in codici_esterni (svuotato dall'import massivo)
+    const esistente = tipo === 'cliente'
+      ? await tx.clienti.findFirst({ where: { codice }, select: { id: true } })
+      : await tx.fornitori.findFirst({ where: { codice }, select: { id: true } });
     if (esistente) {
       let documentoCollegato = false;
       if (tipo === 'fornitore') {
-        const f = await tx.fornitori.findUnique({ where: { id: esistente.entita_id }, select: { id: true } });
-        if (f) documentoCollegato = await collegaDocumento(f);
+        documentoCollegato = await collegaDocumento({ id: esistente.id });
       }
-      return { gia_presente: true, codice_registrato: false, documento_collegato: documentoCollegato, id: String(esistente.entita_id) };
+      return { gia_presente: true, codice_registrato: false, documento_collegato: documentoCollegato, id: String(esistente.id) };
     }
 
     const d = datiFiscali(r.piva, r.codice_fiscale ?? null, testo(r.paese) || 'IT');
@@ -306,7 +308,6 @@ export async function importa(
         return { gia_presente: true, codice_registrato: true, documento_collegato: false, id: String(gia.id) };
       }
       const ruolo = await tx.clienti.create({ data: { soggetto_id: soggetto.id, codice, codice_agente: testo(r.codice_agente) || null, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
-      await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice, etichetta: codice, entita_id: ruolo.id } });
       await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'cliente', entita_id: ruolo.id, esito: 'successo', dettaglio: { etichetta: nome, codice, id_integra: r.id_integra } }, ctx);
       return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome };
     }
@@ -318,7 +319,6 @@ export async function importa(
       return { gia_presente: true, codice_registrato: true, documento_collegato: documentoCollegato, id: String(gia.id) };
     }
     const ruolo = await tx.fornitori.create({ data: { soggetto_id: soggetto.id, codice, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
-    await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'fornitore', codice, etichetta: codice, entita_id: ruolo.id } });
     await collegaDocumento({ id: ruolo.id });
     await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'fornitore', entita_id: ruolo.id, esito: 'successo', dettaglio: { etichetta: nome, codice, id_integra: r.id_integra } }, ctx);
     return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome };

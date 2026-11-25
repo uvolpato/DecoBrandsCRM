@@ -1,7 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { sediPerCodice } from './codici-fornitore';
 import { letturaConfig } from './impostazioni';
-import { fiscale, iso } from './motore/dati';
+import { fiscale, iso, fornitoreAbilitato, LINEA_RAPPRESENTANZA, type Linea } from './motore/dati';
 import { normalizzaPiva as pivaNormalizzata } from './soggetti';
 
 // F6-A3 (§6.5 punti 5–6, D-71): livello del documento, controlli fissi e proposta di abbinamento.
@@ -117,7 +117,7 @@ export interface PraticaOrdine {
   data_ordine: string;
 }
 
-export type Esito = 'doppio' | 'bollettino' | 'nuova' | 'certo' | 'probabile' | 'ambiguo' | 'nessuno' | 'manca_agenzia' | 'manca_rappresentanza' | 'fornitore_da_integra' | 'cliente_da_integra' | 'fornitore_da_scegliere' | 'cliente_da_scegliere';
+export type Esito = 'doppio' | 'bollettino' | 'nuova' | 'certo' | 'probabile' | 'ambiguo' | 'nessuno' | 'manca_agenzia' | 'manca_rappresentanza' | 'fornitore_da_integra' | 'cliente_da_integra' | 'fornitore_da_scegliere' | 'cliente_da_scegliere' | 'fornitore_non_abilitato';
 
 /** Filtro per stato delle pratiche suggerite nella scheda «Pratica proposta» (D-178 §19): il browser
  *  manda solo la scelta (lista chiusa), il server filtra le candidate prima di ordinarle (V12). */
@@ -217,6 +217,8 @@ export interface Proposta {
   pratica_ordine: { pratica: PraticaOrdine; cliente_coincide: boolean | null } | null;
   /** D-204: documento già registrato (ordine/conferma/proforma) da poter sostituire; null per fattura e nota di credito. */
   doppio: DocumentoDoppio | null;
+  /** D-236 §19: fornitore riconosciuto ma non abilitato alla linea: il documento non apre la pratica. */
+  fornitore_non_abilitato: { fornitore_id: bigint; fornitore: string | null; linea: string } | null;
 }
 
 export interface Controllo {
@@ -821,10 +823,10 @@ async function doppioDocumento(db: Db, l: Letto, tipo: string): Promise<Document
   return (await candidatiDoppio(db, l, tipo))[0] ?? null;
 }
 
-export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {}, filtro: FiltroPratiche = 'tutte'): Promise<Proposta> {
+export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {}, filtro: FiltroPratiche = 'tutte', linea: Linea = LINEA_RAPPRESENTANZA): Promise<Proposta> {
   const imp = importoDocumento(l);
   // base della risposta: i campi nuovi (D-111/D-112) sono null finché un esito non li riempie
-  const base: Proposta = { esito: 'nessuno', candidati: [], importo: imp, abbinamento: null, cliente_riconosciuto: null, agenzia_mancante: null, fornitore_da_integra: null, cliente_da_integra: null, manca_rappresentanza: null, candidati_fornitore: [], candidati_cliente: [], integra_non_raggiungibile: !!contesto.integra_non_raggiungibile, pratica_ordine: null, doppio: null };
+  const base: Proposta = { esito: 'nessuno', candidati: [], importo: imp, abbinamento: null, cliente_riconosciuto: null, agenzia_mancante: null, fornitore_da_integra: null, cliente_da_integra: null, manca_rappresentanza: null, candidati_fornitore: [], candidati_cliente: [], integra_non_raggiungibile: !!contesto.integra_non_raggiungibile, pratica_ordine: null, doppio: null, fornitore_non_abilitato: null };
   if (l.tipo === 'bollettino') {
     const gia = l.fornitore_id != null && l.mese != null && l.anno != null
       ? await db.bollettini_testata.findFirst({ where: { fornitore_id: l.fornitore_id, mese: l.mese, anno: l.anno }, select: { id: true } })
@@ -933,6 +935,12 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
     // non sul numero della pratica (che il CRM genera OF/AAAA/NNN, D-60)
     const doppio = await doppioDocumento(db, l, 'ordine');
     if (doppio) return { ...base, esito: 'doppio', abbinamento: ab, cliente_riconosciuto, doppio };
+    // D-236 §19: fornitore non abilitato alla linea → il documento non apre la pratica (il doppione
+    // di un ordine già registrato resta visibile, non crea niente)
+    if (l.fornitore_id != null && !(await fornitoreAbilitato(db, l.fornitore_id, linea))) {
+      const f = await db.fornitori.findUnique({ where: { id: l.fornitore_id }, include: { soggetto: true } });
+      return { ...base, esito: 'fornitore_non_abilitato', fornitore_non_abilitato: { fornitore_id: l.fornitore_id, fornitore: f?.soggetto?.ragione_sociale ?? null, linea } };
+    }
     const cd = await clienteDaIntegra();
     if (cd) return cd;
     const manca = await agenziaMancante(db, l, ab, cliente_riconosciuto);

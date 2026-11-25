@@ -23,7 +23,7 @@ describe('linea (D-226)', () => {
   it('scaglioni distribuzione dello stesso fornitore non cambiano il calcolo di una pratica di Rappresentanza', async () => {
     const soggettoF = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Fornitore Linea' } });
     const soggettoC = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Cliente Linea' } });
-    const f = await db.fornitori.create({ data: { soggetto_id: soggettoF.id } });
+    const f = await db.fornitori.create({ data: { soggetto_id: soggettoF.id, abilitato_rappresentanza: true } });
     const c = await db.clienti.create({ data: { soggetto_id: soggettoC.id } });
     await db.provvigioni_scaglioni.createMany({ data: [
       { fornitore_id: f.id, linea: 'rappresentanza', sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2026-01-01') },

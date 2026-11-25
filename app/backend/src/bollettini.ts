@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { importaRigheDalPdf } from './bollettino';
-import { type Linea, LINEE, LINEA_RAPPRESENTANZA, giornoRoma } from './motore/dati';
+import { type Linea, LINEE, LINEA_RAPPRESENTANZA, colonnaAbilitato, giornoRoma } from './motore/dati';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
 
@@ -71,6 +71,8 @@ export class BollettiniController {
     const da = mese(al, -(MESI - 1));
     const fornitori = q.fornitori ? q.fornitori.split(',').map((x) => BigInt(x)) : [];
     const filtro = fornitori.length ? Prisma.sql`AND f.id IN (${Prisma.join(fornitori)})` : Prisma.empty;
+    // D-236 §19: solo i fornitori abilitati alla linea
+    const abilitato = Prisma.raw(colonnaAbilitato(linea));
 
     const righe = await this.db.$queryRaw<CellaDb[]>`
       WITH periodi AS (
@@ -93,7 +95,7 @@ export class BollettiniController {
       JOIN soggetti s ON s.id = f.soggetto_id
       CROSS JOIN periodi p
       LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
-      WHERE f.attivo ${filtro}
+      WHERE f.attivo AND f.${abilitato} ${filtro}
       ORDER BY s.ragione_sociale, p.chiave`;
 
     // stato della cella (§5.6, D-03): bollettino arrivato, mese in corso, nessun documento, atteso o in ritardo

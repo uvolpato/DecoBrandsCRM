@@ -37,6 +37,8 @@ interface Fornitore {
   raggruppamento: string;
   scaglioni_esatti: boolean;
   primo_documento_conferma: boolean;
+  abilitato_rappresentanza: boolean;
+  abilitato_distribuzione: boolean;
   note: string | null;
   attivo: boolean;
   scaglioni: number;
@@ -74,7 +76,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   const [fornitori, setFornitori] = useState<Fornitore[] | null>(null);
   const [dettaglio, setDettaglio] = useState<Dettaglio | null>(null);
   const [percentuali, setPercentuali] = useState<Percentuali | null>(null);
-  const [valori, setValori] = useMemoria<Valori>('filtri', { q: '' });
+  const [valori, setValori] = useMemoria<Valori>('filtri', { q: '', vista: 'abilitati' });
   const [valoriCl, setValoriCl] = useMemoria<Valori>('filtri-clienti', { subagenti: [] });
   const [finestra, setFinestra] = useState<ReactNode>(null);
   // D-162: la finestra delle percentuali è FormPercentuali (condivisa con «Apri la pratica»)
@@ -124,6 +126,12 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
     return (fornitori ?? []).filter((x) => !q || [x.ragione_sociale, x.piva, x.codice_integra, x.paese].some((t) => (t ?? '').toLowerCase().includes(q)));
   }, [fornitori, valori.q]);
 
+  // D-236 §19: segmento Abilitati/Non abilitati sul flag della linea scelta; i conteggi contano con gli altri filtri (D-23)
+  const abilitatoF = (x: Fornitore) => (linea === 'rappresentanza' ? x.abilitato_rappresentanza : x.abilitato_distribuzione);
+  const vista = String(valori.vista ?? 'abilitati');
+  const nAbilitati = cercati.filter(abilitatoF).length;
+  const righe = vista === 'abilitati' ? cercati.filter(abilitatoF) : cercati.filter((x) => !abilitatoF(x));
+
   const u = dettaglio;
   const chiudi = () => setFinestra(null);
   const puoModificare = puo('dati.condizioni');
@@ -170,6 +178,16 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
         }}
       />,
     );
+  }
+
+  // D-236 §19: abilita/disabilita il fornitore alla linea scelta (stesso permesso della modifica delle regole)
+  async function abilita(x: Dettaglio, si: boolean) {
+    const campo = linea === 'rappresentanza' ? 'abilitato_rappresentanza' : 'abilitato_distribuzione';
+    const r = await api<Dettaglio>('fornitori/' + x.id, { [campo]: si }, 'PUT');
+    if (!r.ok) { avviso(r.messaggio, true); return; }
+    avviso(si ? 'Fornitore abilitato alla ' + (linea === 'rappresentanza' ? 'Rappresentanza' : 'Distribuzione') : 'Fornitore disabilitato per la ' + (linea === 'rappresentanza' ? 'Rappresentanza' : 'Distribuzione'));
+    await carica();
+    await caricaDettaglio(x.id);
   }
 
   // D-168: un solo scaglione alla volta; la data (editable) decide se entra nella versione esistente
@@ -284,6 +302,10 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   const filtri = (
     <FilterBar valori={valori} onChange={setValori} campi={[
       { nome: 'q', tipo: 'cerca', placeholder: 'Ragione sociale, P.IVA o codice' },
+      { nome: 'vista', tipo: 'segmenti', etichetta: 'Abilitazione', opzioni: [
+        { value: 'abilitati', label: 'Abilitati', n: nAbilitati },
+        { value: 'non_abilitati', label: 'Non abilitati', n: cercati.length - nAbilitati },
+      ] },
     ]} />
   );
 
@@ -299,7 +321,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
         {filtri}
         <CercaInIntegra tipo="fornitore" onImportato={async (id) => { await carica(); router.push('/fornitori/' + id); }} />
         <div className="riempi">
-          <DataTable righe={cercati} filtro={String(valori.q)} colonne={colonneFornitori} chiave={(x) => x.id} ordinamentoIniziale={{ key: 'ragione_sociale', dir: 'asc' }}
+          <DataTable righe={righe} filtro={String(valori.q)} colonne={colonneFornitori} chiave={(x) => x.id} ordinamentoIniziale={{ key: 'ragione_sociale', dir: 'asc' }}
             rowClass={(x) => (x.id === u?.id ? 'selezionata' : '')} onRowClick={(x) => router.push('/fornitori/' + x.id)}
             emptyText="Nessun fornitore" emptyHint="Cambia la ricerca." memoria="fornitori" />
         </div>
@@ -323,6 +345,10 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
               { etichetta: 'Primo documento', valore: u.primo_documento_conferma ? 'È già la conferma' : 'Attende la conferma' },
               { etichetta: 'Note', valore: u.note ?? '—' },
             ]} />
+            <div className="campo campo-casella abilitazione">
+              <input id={'abilita-' + u.id} type="checkbox" disabled={!puoModificare} checked={linea === 'rappresentanza' ? u.abilitato_rappresentanza : u.abilitato_distribuzione} onChange={(e) => void abilita(u, e.target.checked)} />
+              <label htmlFor={'abilita-' + u.id}>{'Abilitato alla ' + (linea === 'rappresentanza' ? 'Rappresentanza' : 'Distribuzione')}</label>
+            </div>
             <Schede riempi memoria={schedaParam ? undefined : 'fornitori'} attiva={schedaParam ?? undefined} schede={[
               {
                 id: 'percentuali', etichetta: 'Percentuali', info: <Informazioni titolo="Informazioni sulle percentuali">

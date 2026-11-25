@@ -378,7 +378,7 @@ describe('documenti da decidere: titolo e dettaglio', () => {
 describe('A4-02: bollettini dell\'anno prima', () => {
   it('a gennaio il bollettino di dicembre dell\'anno prima non arrivato si sollecita', async () => {
     const cliente = await db.clienti.findFirstOrThrow({ where: { attivo: true }, include: { soggetto: true } });
-    const f = await db.fornitori.create({ data: { giorno_bollettino: 15, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Dicembre' } } } });
+    const f = await db.fornitori.create({ data: { giorno_bollettino: 15, abilitato_rappresentanza: true, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Dicembre' } } } });
     const t = await db.ordini_fornitore_testata.create({
       data: {
         fornitore_id: f.id, numero_ordine: 'OF/2026/990',

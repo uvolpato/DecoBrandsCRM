@@ -15,7 +15,7 @@ import type { Request, Response } from 'express';
 import { permessiDi, Richiede, TentativiGuard, contesto } from './accesso';
 import { Data, Facoltativo } from './fornitori';
 import { letturaConfig, righePagina } from './impostazioni';
-import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, giornoRoma, iso, nomeAgente, praticaDaDb, type Testata } from './motore/dati';
+import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, fornitoreAbilitato, giornoRoma, iso, nomeAgente, nomeLinea, praticaDaDb, type Testata } from './motore/dati';
 import { chiaveRiga, netto, perCodice, r2 } from './motore/motore';
 import { aggiornaPratica } from './pratiche';
 import { cerca, importa, TEMPO_AUTO_MS } from './anagrafica-integra';
@@ -1963,6 +1963,10 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
   ]);
   if (!f) throw new BadRequestException('Fornitore non trovato');
   if (!c) throw new BadRequestException('Cliente non trovato');
+  // D-236 §19: fornitore non abilitato alla linea → non si apre la pratica (V12: ricontrollato qui, mai dal browser)
+  if (!(await fornitoreAbilitato(tx, fid))) {
+    throw new ConflictException(`Fornitore non abilitato alla ${nomeLinea('rappresentanza')}: abilitalo in Fornitori prima di creare la pratica`);
+  }
   // l'agenzia cliente × fornitore alla data dell'ordine dà il subagente e l'agente (D-60): senza, la pratica non si apre
   const ag = await tx.interscambio.findFirst({
     where: { cliente_id: cid, fornitore_id: fid, valido_dal: { lte: new Date(b.data) }, OR: [{ valido_al: null }, { valido_al: { gt: new Date(b.data) } }] },

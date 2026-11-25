@@ -43,7 +43,7 @@ let scenarioN = 0;
 async function scenario() {
   scenarioN++;
   const s = String(scenarioN);
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Arte Test' } } } });
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Arte Test' } }, abilitato_rappresentanza: true } });
   const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Test' } } } });
   const sub = await creaSubagente(db, { codice: 'SUBQ' + s, nome: 'Sub', cognome: 'Test' });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });

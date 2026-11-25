@@ -149,7 +149,7 @@ export function VistaBollettini() {
             </ul>
           </Informazioni>
           <FilterBar valori={valori} onChange={setValori} caricando={sagome && !dati} riepilogo={{ prima: [{ etichetta: 'Periodo', testo: da && a ? etichetta(da) + ' – ' + etichetta(a) : '' }] }} campi={[
-            { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori' },
+            { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { linea } },
             {
               nome: 'vista', tipo: 'segmenti', etichetta: 'Vista', opzioni: [
                 { value: 'tutti', label: 'Tutti', n: dati?.conteggi.tutti },

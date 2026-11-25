@@ -49,7 +49,7 @@ CREATE SCHEMA IF NOT EXISTS integra;
 --    `agenti` serve per i subagenti: gli agenti di Integra NON hanno righe in `cliazi` (D-109).
 IMPORT FOREIGN SCHEMA public
   LIMIT TO (clienti, cliazi, agenti, destinazioni, prodotti, classivoci, entleg,
-            listest, listini, movtest, movrig, maginv, maginvt,
+            listest, listini, movtest, movrig, maginv, maginvt, wmagart,
             tabpag, tabpor, tabspe, vettori)
   FROM SERVER integra_server
   INTO integra;

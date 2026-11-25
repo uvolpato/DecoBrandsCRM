@@ -211,35 +211,36 @@ WHERE p.azi_cdazi = '001'
   AND p.pro_cod <> '--';  -- riga segnaposto di Integra (codice vuoto)
 
 -- ----------------------------------------------------------------------------
--- Giacenze (Distribuzione, PD1, D-219, D-233): da `maginv`/`maginvt` di Integra, in sola lettura.
---   articolo  = prodotti.pro_cod (via maginv.mai_proid)
---   magazzino = maginvt.mah_cod  (via maginv.mai_mahid)
---   quantita  = maginv.mai_esistenza (esistenza, NON il disponibile netto)
---   data      = maginv.mai_dtvar (null sulle righe base → fallback mai_dtins)
---   DA VERIFICARE con Ugo: maginv/maginvt sono il magazzino INVENTARIO (snapshot di
---   conteggio: 2 «magazzini», mai_stato N/C/R, esistenza 0 per la maggior parte). Il
---   «disponibile» che la Gestione Ordini legge dall'XLSX «Esportazione valorizzata
---   magazzino» (wmat_disponibile/wmat_esistenza) sta in un'altra tabella non importata.
+-- Giacenze (Distribuzione, PD1, D-219, D-233): dalla GIACENZA VIVA di Integra, in sola lettura.
+--   articolo   = prodotti.pro_cod (via wmagart.wmar_proid)
+--   magazzino  = wmagart.wmar_magcod (codice magazzino; null = giacenza senza magazzino)
+--   quantita   = wmagart.wmar_esistenza (esistenza viva)
+--   disponibile= wmar_esistenza − wmar_cimpe (impegnato); Integra non lo precalcola
+--   data       = wmar_dtins (+ ora/minuti): quando è stata elaborata la situazione
+--   Filtro giacenza viva: wmar_tipodata = 'S' (situazione) e wmar_data = '9999-12-31'
+--   (sentinella «senza data fine» = situazione corrente). Le righe si aggregano per
+--   articolo+magazzino (somma su variante/lotto/conto/ubicazione).
+--   DA VERIFICARE con Ugo: maginv/maginvt sono l'INVENTARIO (snapshot di conteggio), qui
+--   si legge `wmagart`, la tabella «valorizzata» da cui la Gestione Ordini esporta l'XLSX
+--   (wmat_esistenza/wmat_disponibile). Scelte da confermare: wmar_cimpe = impegnato,
+--   wmar_data='9999-12-31' = corrente, e le righe con wmar_magcod NULL (441 articoli).
 -- ----------------------------------------------------------------------------
 DROP VIEW IF EXISTS public.integra_v_giacenze;
 
 CREATE VIEW public.integra_v_giacenze AS
-SELECT pr.pro_cod                                                        AS articolo,
-       NULLIF(trim(mt.mah_cod), '')                                      AS magazzino,
-       mi.mai_esistenza                                                  AS quantita,
-       COALESCE(
-         to_timestamp(EXTRACT(epoch FROM mi.mai_dtvar) + mi.mai_oravar * 3600 + mi.mai_minvar * 60),
-         to_timestamp(EXTRACT(epoch FROM mi.mai_dtins) + mi.mai_orains * 3600 + mi.mai_minins * 60)
-       )                                                                 AS data
-FROM integra.maginv mi
-JOIN integra.prodotti pr
-  ON pr.pro_id = mi.mai_proid
- AND pr.azi_cdazi = mi.azi_cdazi
-JOIN integra.maginvt mt
-  ON mt.mah_id = mi.mai_mahid
- AND mt.azi_cdazi = mi.azi_cdazi
-WHERE mi.azi_cdazi = '001'
-  AND mi.mai_obsoleto = 0;
+SELECT p.pro_cod                                      AS articolo,
+       NULLIF(trim(w.wmar_magcod), '')                AS magazzino,
+       sum(w.wmar_esistenza)                          AS quantita,
+       sum(w.wmar_esistenza) - sum(w.wmar_cimpe)      AS disponibile,
+       max(to_timestamp(EXTRACT(epoch FROM w.wmar_dtins) + w.wmar_orains * 3600 + w.wmar_minins * 60)) AS data
+FROM integra.wmagart w
+JOIN integra.prodotti p
+  ON p.pro_id = w.wmar_proid
+ AND p.azi_cdazi = w.wmar_azicdazi
+WHERE w.wmar_azicdazi = '001'
+  AND w.wmar_tipodata = 'S'
+  AND w.wmar_data = '9999-12-31'
+GROUP BY p.pro_cod, w.wmar_magcod;
 
 -- ----------------------------------------------------------------------------
 -- Permessi: l'app legge SOLO le viste, in sola lettura (D-100).

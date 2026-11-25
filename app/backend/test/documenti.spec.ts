@@ -600,7 +600,7 @@ describe('scaglione mancante (D-162)', () => {
   let cliente: { id: bigint };
 
   beforeAll(async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'ARTE WOHNACCESSORIES' } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'ARTE WOHNACCESSORIES' } }, abilitato_rappresentanza: true } });
     fornitore = { id: f.id };
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Scaglione' } } } });
     cliente = { id: c.id };
@@ -765,7 +765,7 @@ describe('proposta con import da Integra e storico (D-111/D-112)', () => {
   });
 
   it('scaglioni_mancanti guarda la data del documento, non un valido_dal qualsiasi (R1-12)', async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Dal 2027' } } } });
+    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Dal 2027' } }, abilitato_rappresentanza: true } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2027-01-01') } });
     const d = await db.documenti_in_arrivo.create({ data: {
       origine: 'email', file_nome: 'scaglione-futuro.pdf', stato: 'da_controllare',

@@ -35,6 +35,9 @@ class ModificaFornitore {
   @Facoltativo() @IsBoolean() scaglioni_esatti?: boolean;
   // D-223 §19: il primo documento che arriva è già la conferma d'ordine
   @Facoltativo() @IsBoolean() primo_documento_conferma?: boolean;
+  // D-236 §19: abilitazione alla linea (dato nostro, non di Integra)
+  @Facoltativo() @IsBoolean() abilitato_rappresentanza?: boolean;
+  @Facoltativo() @IsBoolean() abilitato_distribuzione?: boolean;
   @IsOptional() @IsString() @MaxLength(2000) note?: string;
 }
 
@@ -226,7 +229,7 @@ const righeScaglioni = (fid: bigint, dal: Date, scaglioni: ScaglioneNuovo[], lin
 const perEvento = (scaglioni: { sconto_min: number | Prisma.Decimal; pct_agente: number | Prisma.Decimal; pct_subagente: number | Prisma.Decimal }[]) =>
   scaglioni.map((s) => ({ sconto_min: Number(s.sconto_min), pct_agente: Number(s.pct_agente), pct_subagente: Number(s.pct_subagente) }));
 
-const CAMPI_REGOLE =['giorni_attesa_conferma', 'giorno_bollettino', 'tipo_provvigione', 'giorni_incasso', 'spese_base_provvigione', 'raggruppamento', 'scaglioni_esatti', 'primo_documento_conferma', 'note'] as const;
+const CAMPI_REGOLE =['giorni_attesa_conferma', 'giorno_bollettino', 'tipo_provvigione', 'giorni_incasso', 'spese_base_provvigione', 'raggruppamento', 'scaglioni_esatti', 'primo_documento_conferma', 'abilitato_rappresentanza', 'abilitato_distribuzione', 'note'] as const;
 
 function mappaFornitore(f: fornitori & { soggetto?: { id: bigint; codice: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null; paese: string } | null }, codice: string | null) {
   return {
@@ -247,6 +250,8 @@ function mappaFornitore(f: fornitori & { soggetto?: { id: bigint; codice: string
     raggruppamento: f.raggruppamento, // D-199
     scaglioni_esatti: f.scaglioni_esatti, // D-200
     primo_documento_conferma: f.primo_documento_conferma, // D-223
+    abilitato_rappresentanza: f.abilitato_rappresentanza, // D-236 §19
+    abilitato_distribuzione: f.abilitato_distribuzione, // D-236 §19
     note: f.note,
     attivo: f.attivo,
   };
@@ -265,6 +270,7 @@ function mappaScaglione(s: provvigioni_scaglioni) {
 
 class LineaQuery {
   @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
+  @IsOptional() @Type(() => Boolean) solo_abilitati?: boolean; // D-236 §19: solo i fornitori abilitati alla linea (ricerca)
 }
 
 @Controller('fornitori')
@@ -275,8 +281,10 @@ export class FornitoriController {
   @Richiede('dati.consulta')
   async elenco(@Query() q: LineaQuery) {
     const linea = q.linea ?? LINEA_RAPPRESENTANZA;
+    const abilitato = linea === LINEA_RAPPRESENTANZA ? { abilitato_rappresentanza: true } : { abilitato_distribuzione: true }; // D-236 §19
     const [fornitori, conti] = await Promise.all([
       this.db.fornitori.findMany({
+        where: q.solo_abilitati ? abilitato : undefined, // D-236 §19: la ricerca vede solo gli abilitati
         include: {
           soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } },
         },

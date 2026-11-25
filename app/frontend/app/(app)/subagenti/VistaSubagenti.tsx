@@ -147,7 +147,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
       ];
     }
     return [
-      { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'ricerca', entita: fornitore, valore: b.fornitore_id, largo: true, onCambia: (v) => void cambiaFornitore(v) },
+      { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'ricerca', entita: fornitore, valore: b.fornitore_id, largo: true, contesto: { linea }, onCambia: (v) => void cambiaFornitore(v) },
       {
         nome: 'sconto', etichetta: 'Sconto al cliente %', tipo: 'select',
         valore: b.scaglioni.length === 1 ? String(b.scaglioni[0]) : '',

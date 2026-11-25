@@ -89,14 +89,12 @@ export async function base(tx: Tx) {
     const id = (await tx.fornitori.create({ data: {
       soggetto_id, codice: f.codice_integra,
       giorni_attesa_conferma: f.giorni_conferma, giorno_bollettino: f.giorno_bollettino, giorni_incasso: f.giorni_incasso,
-      tipo_provvigione: f.maturazione === 'maturato' ? 'maturato' : 'fatturato', attivo: f.attivo, sincronizzato_il: sincronizzato } })).id; // D-34
-    await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'fornitore', codice: f.codice_integra, entita_id: id } });
+      tipo_provvigione: f.maturazione === 'maturato' ? 'maturato' : 'fatturato', attivo: f.attivo, abilitato_rappresentanza: true, sincronizzato_il: sincronizzato } })).id; // D-34, D-236 §19: i fornitori del seed sono rappresentati
     ids.fornitori[f.id] = id;
   }
   for (const c of D.clienti) {
     const soggetto_id = await nuovoSoggetto('azienda', c.piva, '', { ragione_sociale: c.nome, indirizzo: c.indirizzo, citta: c.citta });
     const id = (await tx.clienti.create({ data: { soggetto_id, codice: c.codice_integra, attivo: true, sincronizzato_il: sincronizzato } })).id;
-    await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: c.codice_integra, entita_id: id } });
     ids.clienti[c.piva] = id;
   }
 
@@ -128,16 +126,13 @@ export async function base(tx: Tx) {
   // MCL: cliente e fornitore sullo stesso soggetto, due codici di ruolo (D-101). D-224 §19: i
   // descrittivi stanno sul soggetto; la stessa P.IVA non fa due soggetti.
   const mcl = await nuovoSoggetto('azienda', 'IT08943010155', '02238370638', { ragione_sociale: 'MCL SRL', indirizzo: 'Via Emilia 200', citta: 'Piacenza' }, 'integra', 'Cliente e fornitore: due codici di ruolo diversi (D-101).');
-  const mclFornitore = await tx.fornitori.create({ data: {
+  await tx.fornitori.create({ data: {
     soggetto_id: mcl, codice: 'F90012',
-    giorni_attesa_conferma: 21, giorno_bollettino: 10, giorni_incasso: 60, tipo_provvigione: 'fatturato', attivo: true, sincronizzato_il: sincronizzato } });
-  await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'fornitore', codice: 'F90012', entita_id: mclFornitore.id } });
-  const mclCliente = await tx.clienti.create({ data: { soggetto_id: mcl, codice: 'C02477', attivo: true, sincronizzato_il: sincronizzato } });
-  await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: 'C02477', entita_id: mclCliente.id } });
+    giorni_attesa_conferma: 21, giorno_bollettino: 10, giorni_incasso: 60, tipo_provvigione: 'fatturato', attivo: true, abilitato_rappresentanza: true, sincronizzato_il: sincronizzato } }); // D-236 §19
+  await tx.clienti.create({ data: { soggetto_id: mcl, codice: 'C02477', attivo: true, sincronizzato_il: sincronizzato } });
   // Consorzio Agrario: catena del vecchio CRM, un soggetto con N punti vendita
   const consorzioSoggetto = await nuovoSoggetto('azienda', 'IT03567890123', '', { ragione_sociale: 'Consorzio Agrario Lombardo', indirizzo: 'Via Garibaldi 12', citta: 'Cremona' }, 'vecchio_crm', 'Catena: 34 schede del vecchio CRM fondono in un soggetto con N sedi.');
-  const consorzio = await tx.clienti.create({ data: { soggetto_id: consorzioSoggetto, codice: 'C01104', attivo: true, sincronizzato_il: sincronizzato } });
-  await tx.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: 'C01104', entita_id: consorzio.id } });
+  await tx.clienti.create({ data: { soggetto_id: consorzioSoggetto, codice: 'C01104', attivo: true, sincronizzato_il: sincronizzato } });
 
   // D-224 §19: la sede è un soggetto a sé; l'indirizzo sta sul suo master, la riga `sedi` è il collegamento
   for (const sede of [

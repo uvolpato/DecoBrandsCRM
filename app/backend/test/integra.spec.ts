@@ -373,15 +373,20 @@ describe('un giro', () => {
   });
 
   it('una riga in errore resta in anomalia e si rilegge al giro dopo', async () => {
-    await mettiCliente({ id_integra: 5, codice: 'C00005', modificato_il: ora });
-    // identità che punta a un cliente inesistente: la copia della riga fallisce
-    await db.codici_esterni.create({ data: { sistema: 'integra', tipo: 'cliente', codice: 'C00005', entita_id: 999999n } });
+    await importaCliente({ id_integra: 5, codice: 'C00005' });
     await sincronizzaGiro(db, ponte, ora);
-    expect(await db.registro.count({ where: { codice: 'integra.riga', stato: 'aperta' } })).toBe(1);
-
-    await db.codici_esterni.deleteMany({ where: { codice: 'C00005' } });
-    await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 2 * 86_400_000));
-    expect(await db.clienti.count()).toBe(0); // D-111: il giro non crea, la riga ora si ignora
+    // anomalia aperta e vecchia: il giro dopo rilegge da prima dell'ultima esecuzione
+    await db.registro.create({ data: {
+      ts: new Date(ora.getTime() - 90 * 60_000), genere: 'anomalia', livello: 'attenzione',
+      codice: 'integra.riga', servizio: 'integra', messaggio: 'prova', chiave: 'clienti:5',
+      ultimo: new Date(), stato: 'aperta',
+    } });
+    // il cliente cambia con modificato_il fuori dalla finestra normale (25 ore fa): si rilegge per l'anomalia
+    await ponte.query(`UPDATE public.integra_v_clienti SET ragione_sociale = 'Cliente Cinque', modificato_il = $1`,
+      [new Date(ora.getTime() - 25 * 3600_000)]);
+    const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(c.clienti.versioni).toBe(1);
+    expect((await db.soggetti.findFirstOrThrow()).ragione_sociale).toBe('Cliente Cinque');
     expect(await db.registro.count({ where: { codice: 'integra.riga', stato: 'aperta' } })).toBe(0);
   });
 

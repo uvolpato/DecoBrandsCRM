@@ -295,8 +295,8 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
         { value: 'senza', label: 'Senza agenzie', n: clienti ? nSenza : undefined },
       ] },
       { nome: 'q', tipo: 'cerca', placeholder: 'Ragione sociale, P.IVA, codice' },
-      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, placeholder: 'Tutti i fornitori' },
-      { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, placeholder: 'Tutti i subagenti' },
+                      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, placeholder: 'Tutti i fornitori', contesto: { linea } },
+                      { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, placeholder: 'Tutti i subagenti' },
     ]} riepilogo />
   );
 
@@ -347,7 +347,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                         { value: 'tutte', label: 'Tutte' },
                         { value: 'da_confermare', label: 'Da confermare', n: nDaConfermare },
                       ] }] : []),
-                      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, placeholder: 'Tutti i fornitori' },
+      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, placeholder: 'Tutti i fornitori', contesto: { linea } },
                       { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, placeholder: 'Tutti i subagenti' },
                     ]} />
                     <div className="riempi">
@@ -401,7 +401,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                           { value: 'tutte', label: 'Tutte', n: praticheFiltrate.conteggi.tutte },
                         ],
                       },
-                      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { limita: praticheFiltrate.fornitori } },
+                      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { limita: praticheFiltrate.fornitori, linea } },
                       { nome: 'q', tipo: 'cerca', etichetta: 'Numero', placeholder: 'Numero' },
                     ]} />
                     <div className="riempi">

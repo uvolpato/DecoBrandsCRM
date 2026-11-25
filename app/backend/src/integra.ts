@@ -90,11 +90,12 @@ export interface RigaArticolo {
   attivo: boolean | null;
 }
 
-/** Riga della vista `integra_v_giacenze` (Distribuzione, PD1, D-219): sola lettura, nessuna tabella nel CRM. */
+/** Riga della vista `integra_v_giacenze` (Distribuzione, PD1, D-219, D-233): sola lettura, nessuna tabella nel CRM. */
 export interface RigaGiacenza {
   articolo: string | null;
   magazzino: string | null;
-  quantita: string | null; // numeric dal ponte, arriva come stringa
+  quantita: string | null;    // numeric dal ponte, arriva come stringa (esistenza viva)
+  disponibile: string | null; // numeric dal ponte, arriva come stringa (esistenza − impegnato)
   data: Date | null;
 }
 
@@ -250,9 +251,14 @@ async function leggi<T = Riga>(ponte: Pool, vista: Vista, dal: Date, schema = SC
 
 const erroreVista = (e: unknown) => ['42P01', '42703'].includes(String((e as { code?: string }).code));
 
-/** Identità in codici_esterni: solo il codice di Integra salvato alla creazione (§4.5). */
+/** Identità nel ruolo (D-228 §19): il codice di Integra sta su clienti.codice / fornitori.codice,
+ *  non più in codici_esterni (svuotato dall'import massivo). */
 async function identita(db: Db, tipo: Tipo, r: Riga) {
-  return db.codici_esterni.findFirst({ where: { sistema: 'integra', tipo, codice: codiceDi(r) } });
+  const codice = codiceDi(r);
+  const ruolo = tipo === 'cliente'
+    ? await db.clienti.findFirst({ where: { codice }, select: { id: true } })
+    : await db.fornitori.findFirst({ where: { codice }, select: { id: true } });
+  return ruolo ? { entita_id: ruolo.id } : null;
 }
 
 /** Una riga della vista aggiorna il cliente se già in anagrafica; altrimenti si ignora (D-111, §4.7.1).

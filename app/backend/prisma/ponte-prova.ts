@@ -136,15 +136,15 @@ async function main() {
       );
     }
     const giacenze = [
-      { articolo: 'ART-0001', magazzino: '001', quantita: 100 },
-      { articolo: 'ART-0002', magazzino: '001', quantita: 25.5 },
-      { articolo: 'ART-0003', magazzino: '002', quantita: 0 },
+      { articolo: 'ART-0001', magazzino: '001', quantita: 100, disponibile: 80 },
+      { articolo: 'ART-0002', magazzino: '001', quantita: 25.5, disponibile: 25.5 },
+      { articolo: 'ART-0003', magazzino: '002', quantita: 0, disponibile: -5 },
     ];
     for (const g of giacenze) {
       await pool.query(
-        `INSERT INTO public.integra_v_giacenze (articolo, magazzino, quantita, data)
-         VALUES ($1,$2,$3,$4)`,
-        [g.articolo, g.magazzino, g.quantita, '2026-09-04T09:00:00Z'],
+        `INSERT INTO public.integra_v_giacenze (articolo, magazzino, quantita, disponibile, data)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [g.articolo, g.magazzino, g.quantita, g.disponibile, '2026-09-04T09:00:00Z'],
       );
     }
 

@@ -26,7 +26,7 @@ describe('seed §12', () => {
   it('conteggi principali', async () => {
     expect(await db.fornitori.count()).toBe(12); // 11 del prototipo + MCL (D-101)
     expect(await db.clienti.count()).toBe(13); // 11 del prototipo + MCL e Consorzio Agrario
-    expect(await db.codici_esterni.count()).toBe(25); // 22 + i due codici di MCL e quello del Consorzio
+    expect(await db.codici_esterni.count()).toBe(0); // D-228 §19: i codici di ruolo stanno sulle tabelle, codici_esterni vuoto
     expect(await db.agenti.count()).toBe(4);
     expect(await db.interscambio.count()).toBe(18);
     expect(await db.provvigioni_scaglioni.count()).toBe(33);
@@ -61,8 +61,8 @@ describe('seed §12', () => {
     expect(mcl.codice).toMatch(/^C\d{6}$/);
     expect(mcl.clienti).toHaveLength(1);
     expect(mcl.fornitori).toHaveLength(1);
-    const codici = await db.codici_esterni.findMany({ where: { OR: [{ tipo: 'cliente', entita_id: mcl.clienti[0].id }, { tipo: 'fornitore', entita_id: mcl.fornitori[0].id }] } });
-    expect(codici.map((c) => c.codice).sort()).toEqual(['C02477', 'F90012']);
+    expect(mcl.clienti[0].codice).toBe('C02477'); // D-228 §19: il codice di ruolo sta sul ruolo
+    expect(mcl.fornitori[0].codice).toBe('F90012');
     expect(await db.agenti.count()).toBe(4); // D-225: ogni agente ha il suo soggetto (NOT NULL)
   });
 

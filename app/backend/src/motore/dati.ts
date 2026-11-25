@@ -20,6 +20,16 @@ export type Linea = 'rappresentanza' | 'distribuzione';
 export const LINEA_RAPPRESENTANZA: Linea = 'rappresentanza';
 /** D-226 §19: i valori ammessi, per la validazione class-validator (`IsIn`) e per il CHECK del database. */
 export const LINEE = ['rappresentanza', 'distribuzione'] as const;
+/** D-236 §19: nome della colonna del flag di abilitazione della linea sul ruolo `fornitori`. */
+export const colonnaAbilitato = (linea: Linea) => linea === LINEA_RAPPRESENTANZA ? 'abilitato_rappresentanza' : 'abilitato_distribuzione';
+/** D-236 §19: nome della linea per i messaggi rivolti a chi usa l'app. */
+export const nomeLinea = (linea: Linea) => linea === LINEA_RAPPRESENTANZA ? 'Rappresentanza' : 'Distribuzione';
+/** D-236 §19: un solo punto che dice «fornitore abilitato alla linea X» (dato nostro, non di Integra). */
+export async function fornitoreAbilitato(db: Db, fornitore_id: bigint, linea: Linea = LINEA_RAPPRESENTANZA): Promise<boolean> {
+  const f = await db.fornitori.findUnique({ where: { id: fornitore_id }, select: { abilitato_rappresentanza: true, abilitato_distribuzione: true } });
+  if (!f) return false;
+  return linea === LINEA_RAPPRESENTANZA ? f.abilitato_rappresentanza : f.abilitato_distribuzione;
+}
 /** Nome di un agente/subagente dal suo soggetto (D-225): persona = nome cognome, altrimenti ragione sociale. */
 export const nomeAgente = (s: { ragione_sociale: string; cognome: string | null; nome: string | null }) =>
   (s.cognome || s.nome) ? [s.nome, s.cognome].filter(Boolean).join(' ') : s.ragione_sociale;
@@ -138,15 +148,18 @@ type Righe = {
  *  solo i fatti (pratiche, bollettini, liquidazioni, percentuali, agenzie) di quella linea; default
  *  Rappresentanza, così nulla cambia per chi non la passa. */
 export async function caricaDati(db: Db, oggi = giornoRoma(new Date()), linea: Linea = LINEA_RAPPRESENTANZA) {
+  // D-236 §19: solo i fornitori abilitati alla linea (e i loro fatti) entrano nelle viste di periodo;
+  // il dettaglio di una pratica o di un bollettino usa caricaDatiPratica/caricaDatiBollettino, che non filtrano.
+  const abilitato = linea === LINEA_RAPPRESENTANZA ? { abilitato_rappresentanza: true } : { abilitato_distribuzione: true };
   const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
-    db.fornitori.findMany({ include: { soggetto: true } }),
+    db.fornitori.findMany({ where: abilitato, include: { soggetto: true } }),
     db.clienti.findMany({ include: { soggetto: true } }),
-    db.agenti.findMany({ where: { agenzie: { some: { linea } } }, include: { soggetto: true } }),
-    db.provvigioni_scaglioni.findMany({ where: { linea }, orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany({ where: { linea } }),
-    db.interscambio.findMany({ where: { linea }, orderBy: { id: 'asc' } }),
-    db.ordini_fornitore_testata.findMany({ where: { linea }, orderBy: { id: 'asc' }, include: CON_PRATICA }),
-    db.bollettini_testata.findMany({ where: { linea }, orderBy: { id: 'asc' }, include: CON_RIGHE }),
+    db.agenti.findMany({ where: { agenzie: { some: { linea, fornitore: abilitato } } }, include: { soggetto: true } }),
+    db.provvigioni_scaglioni.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { linea, fornitore: abilitato } }),
+    db.interscambio.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' } }),
+    db.ordini_fornitore_testata.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' }, include: CON_PRATICA }),
+    db.bollettini_testata.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' }, include: CON_RIGHE }),
     db.liquidazioni.findMany({ where: { linea }, orderBy: [{ anno: 'asc' }, { trimestre: 'asc' }] }),
   ]);
   return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni });

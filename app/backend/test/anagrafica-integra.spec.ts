@@ -111,8 +111,8 @@ describe('importa', () => {
     expect(r).toMatchObject({ creato: true, codice: 'C00010' });
     expect(await db.soggetti.count()).toBe(1);
     expect(await db.clienti.count()).toBe(1);
-    const ce = await db.codici_esterni.findFirstOrThrow({ where: { sistema: 'integra', tipo: 'cliente', codice: 'C00010' } });
-    expect(ce.etichetta).toBe('C00010');
+    const ce = await db.clienti.findFirstOrThrow({ where: { codice: 'C00010' } });
+    expect(ce.codice).toBe('C00010');
     const s = await db.soggetti.findFirstOrThrow();
     expect(s.piva_numero).toBe('12345678901');
     expect(s.sorgente).toBe('integra');
@@ -147,7 +147,7 @@ describe('importa', () => {
     expect(r).toMatchObject({ gia_presente: true });
     expect(await db.soggetti.count()).toBe(1);
     expect(await db.clienti.count()).toBe(1);
-    expect(await db.codici_esterni.count({ where: { tipo: 'cliente' } })).toBe(1);
+    expect((await db.clienti.findFirstOrThrow()).codice).toBe('C00040');
   });
 
   it('stessa P.IVA su due id_integra diversi: due soggetti, niente 409 (D-224)', async () => {
@@ -158,7 +158,7 @@ describe('importa', () => {
     expect(r).toMatchObject({ creato: true, codice: 'F00051' });
     expect(await db.soggetti.count()).toBe(2);
     expect(await db.fornitori.count()).toBe(2);
-    expect(await db.codici_esterni.count({ where: { sistema: 'integra' } })).toBe(2);
+    expect((await db.fornitori.findMany()).map((f) => f.codice).sort()).toEqual(['F00050', 'F00051']);
     expect(await db.registro.count({ where: { codice: 'crud.update' } })).toBe(0);
   });
 
@@ -183,12 +183,12 @@ describe('importa', () => {
   it('ruolo già presente senza codice Integra: registra il codice, la ricerca non lo ripropone (R1-04)', async () => {
     await mettiCliente({ id_integra: 130, codice: 'C00130', ragione_sociale: 'Rossi Giardini', piva: '33333333333' });
     const primo = await importa(db, ponte, SCHEMA, 'cliente', 130, {});
-    await db.codici_esterni.deleteMany({}); // nato dal vecchio CRM: nessun codice di Integra
+    await db.clienti.updateMany({ data: { codice: null } }); // nato dal vecchio CRM: nessun codice di Integra
     expect(await importa(db, ponte, SCHEMA, 'cliente', 130, {})).toMatchObject({
       gia_presente: true, codice_registrato: true, id: primo.id,
     });
-    const ce = await db.codici_esterni.findFirstOrThrow({ where: { sistema: 'integra', tipo: 'cliente' } });
-    expect(ce).toMatchObject({ codice: 'C00130', entita_id: BigInt(primo.id!) });
+    const cl = await db.clienti.findFirstOrThrow();
+    expect(cl.codice).toBe('C00130');
     expect(await db.registro.count({ where: { entita: 'cliente', codice: 'crud.update' } })).toBe(1);
     const c = await cerca(db, ponte, SCHEMA, 'cliente', 'Rossi Giardini');
     expect(c.righe!.map((x) => x.codice)).not.toContain('C00130');

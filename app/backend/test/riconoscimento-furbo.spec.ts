@@ -31,7 +31,7 @@ const L = (over: Partial<Letto>): Letto => ({
 });
 
 async function creaFornitore(nome: string, piva: string | null = null) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: piva ? 'IT' : null, piva_numero: piva ? piva.replace(/^IT/, '') : null } } } });
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: piva ? 'IT' : null, piva_numero: piva ? piva.replace(/^IT/, '') : null } }, abilitato_rappresentanza: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string | null = null) {

@@ -13,7 +13,7 @@ let direzId: bigint;
 
 async function scenario() {
   n++;
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: `Fornitore ${n}` } }, tipo_provvigione: 'fatturato' } });
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: `Fornitore ${n}` } }, tipo_provvigione: 'fatturato', abilitato_rappresentanza: true } });
   const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: `Cliente ${n}` } } } });
   await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 10, pct_subagente: 5, valido_dal: new Date('2025-01-01') } });
   await db.interscambio.create({ data: { subagente_id: direzId, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });

@@ -33,7 +33,7 @@ beforeAll(async () => {
     },
   });
   const sf = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Fornitore P5' } });
-  fornitore = (await db.fornitori.create({ data: { soggetto_id: sf.id } })).id;
+  fornitore = (await db.fornitori.create({ data: { soggetto_id: sf.id, abilitato_rappresentanza: true, abilitato_distribuzione: true } })).id;
   // un padrone con una sede: il soggetto-sede deve esporre l'id del padrone (D-226)
   const sp = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Padrone P5' } });
   const ss = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Sede P5' } });

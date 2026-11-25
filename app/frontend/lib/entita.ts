@@ -54,8 +54,10 @@ import { data } from '@/lib/formati';
 
 export const fornitore: Entita<any> = {
   titolo: 'Fornitore',
-  voci: async () => {
-    const r = await api<any[]>('fornitori');
+  voci: async (ctx) => {
+    // D-236 §19: la ricerca vede solo i fornitori abilitati alla linea (predefinito Rappresentanza)
+    const linea = ctx.linea ?? 'rappresentanza';
+    const r = await api<any[]>('fornitori?solo_abilitati=1&linea=' + linea);
     if (!r.ok) return [];
     return r.dati.map((f: any) => ({ id: f.id, nome: f.ragione_sociale ?? f.id, piva: f.piva }));
   },

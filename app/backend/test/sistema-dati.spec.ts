@@ -18,7 +18,7 @@ const nuovoReport = (): ResocontoSistemaDati => ({
 });
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } }, abilitato_rappresentanza: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string) {

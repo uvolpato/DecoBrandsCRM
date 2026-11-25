@@ -37,7 +37,7 @@ beforeAll(async () => {
   // un fornitore e un cliente con percentuali e pratiche in entrambe le linee (stesso fornitore/cliente)
   const sf = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Fornitore P3' } });
   const sc = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Cliente P3' } });
-  const fornitore = await db.fornitori.create({ data: { soggetto_id: sf.id } });
+  const fornitore = await db.fornitori.create({ data: { soggetto_id: sf.id, abilitato_rappresentanza: true, abilitato_distribuzione: true } });
   const cliente = await db.clienti.create({ data: { soggetto_id: sc.id } });
   f = fornitore.id;
   await db.provvigioni_scaglioni.createMany({ data: [

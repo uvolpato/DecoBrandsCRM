@@ -217,7 +217,7 @@ export function VistaAnalisi() {
           </div>
           <FilterBar classe="filtri-entita" valori={{ ...valori, mesi: String(mesi) }} onChange={cambia} caricando={!dati} riepilogo={{ prima: [{ etichetta: 'Periodo', testo: periodoTesto }] }} campi={[
             { nome: 'mesi', tipo: 'segmenti', etichetta: 'Durata', nelRiepilogo: false, opzioni: [{ value: '3', label: '3 mesi' }, { value: '6', label: '6 mesi' }, { value: '12', label: '12 mesi' }] },
-            { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { limita: dati?.voci.fornitori ?? null } },
+            { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { limita: dati?.voci.fornitori ?? null, linea } },
             { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, etichetta: 'Subagente', placeholder: 'Tutti i subagenti', contesto: { limita: dati?.voci.subagenti ?? null, tutti: true } },
             { nome: 'clienti', tipo: 'ricerca', entita: cliente, multipla: true, etichetta: 'Cliente', placeholder: 'Tutti i clienti', contesto: { limita: dati?.voci.clienti ?? null } },
           ]} />
