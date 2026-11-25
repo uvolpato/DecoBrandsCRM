@@ -10,6 +10,7 @@ import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
 import { Copiabile } from '@/componenti/Copiabile';
 import { Icona } from '@/componenti/Icona';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
+import { FormModal } from '@/componenti/FormModal';
 import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, quando, Stato } from '@/componenti/Piccoli';
@@ -64,6 +65,7 @@ interface Dettaglio {
 
 interface Sede {
   id: string;
+  sede_soggetto_id: string;
   tipo: string;
   ragione_sociale: string | null;
   indirizzo: string | null;
@@ -72,6 +74,7 @@ interface Sede {
   provincia: string | null;
   abituale: boolean;
   spedizione: boolean;
+  codici: { fornitore_id: string; fornitore: string | null; codice: string | null; proprio: boolean }[];
 }
 
 const TITOLO_SEDE: Record<string, string> = {
@@ -115,10 +118,10 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
     const r = await api<Dettaglio>('clienti/' + id);
     if (r.ok) setDettaglio(r.dati);
     else avviso(r.messaggio, true);
-    // D-224: l'indirizzo di una sede sta sul suo soggetto; le pratiche e le sedi non dipendono fra loro
+    // D-234: le sedi con il codice del fornitore arrivano da clienti/:id/sedi; le pratiche non dipendono
     const [p, s] = await Promise.all([
       api<Pratica[]>('clienti/' + id + '/pratiche'),
-      r.ok && r.dati.soggetto_id ? api<{ sedi: Sede[] }>('soggetti/' + r.dati.soggetto_id) : Promise.resolve(null),
+      r.ok ? api<{ sedi: Sede[] }>('clienti/' + id + '/sedi') : Promise.resolve(null),
     ]);
     setPratiche(p.ok ? p.dati : []);
     setSedi(s?.ok ? s.dati.sedi : []);
@@ -180,6 +183,32 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
     await caricaDettaglio(x.id);
   }
 
+  // D-234: codice del fornitore per una sede (proprio, o vuoto = torna a ereditare quello del cliente)
+  function formCodiceSede(x: Dettaglio, sede: Sede) {
+    const fornitori = new Map<string, string>();
+    for (const a of x.agenzie) fornitori.set(a.fornitore_id, a.fornitore ?? a.fornitore_id);
+    for (const k of sede.codici) fornitori.set(k.fornitore_id, k.fornitore ?? k.fornitore_id);
+    const opzioni = [...fornitori.entries()].map(([value, label]) => ({ value, label: label || value }));
+    const primo = sede.codici[0];
+    setFinestra(
+      <FormModal titolo={'Codice fornitore · ' + (sede.ragione_sociale || TITOLO_SEDE[sede.tipo] || sede.tipo)}
+        conferma="Salva" colonne={1}
+        testo="Vuoto = la sede torna a usare il codice del cliente."
+        campi={[
+          { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'select', valore: primo?.fornitore_id ?? opzioni[0]?.value ?? '', opzioni },
+          { nome: 'codice', etichetta: 'Codice', valore: primo?.proprio ? (primo.codice ?? '') : '' },
+        ]}
+        onChiudi={chiudi}
+        onConferma={async (v) => {
+          const r = await api('clienti/' + x.id + '/sedi/' + sede.id + '/codice-fornitore', { fornitore_id: Number(v.fornitore_id), codice: (v.codice || '').trim() || null }, 'PUT');
+          if (!r.ok) return r.messaggio;
+          avviso('Codice salvato');
+          await caricaDettaglio(x.id);
+        }}
+      />,
+    );
+  }
+
   const colonneClienti: Colonna<Cliente>[] = [
     { key: 'ragione_sociale', header: 'Cliente', grow: true, cell: (x) => <><b>{x.ragione_sociale ?? '—'}</b><span className="sec-riga">{[x.soggetto_codice, x.piva, x.codice_integra, x.citta].filter(Boolean).join(' · ')}</span></> },
     { key: 'agenzie', header: 'Agenzie', align: 'center', cell: (x) => String(x.agenzie) },
@@ -194,6 +223,18 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
     {
       key: 'indirizzo', header: 'Sede', grow: true,
       cell: (x) => <><b>{x.ragione_sociale || '—'}</b><span className="sec-riga">{[x.indirizzo, x.cap, x.citta, x.provincia].filter(Boolean).join(', ')}</span></>,
+    },
+    {
+      key: 'codice', header: 'Codice fornitore', grow: true, sortable: false,
+      cell: (x) => x.codici.length === 0 ? <span className="testo-tenue">—</span> : (
+        <span className="pila">
+          {x.codici.map((k) => (
+            <span key={k.fornitore_id} className={k.proprio ? undefined : 'testo-tenue'}>
+              {k.fornitore ?? 'Fornitore'}: <b>{k.codice ?? '—'}</b>{k.proprio ? null : ' · ereditato'}
+            </span>
+          ))}
+        </span>
+      ),
     },
     { key: 'spedizione', header: 'Spedizione', align: 'center', cell: (x) => (x.spedizione ? <Stato v="ok">Sì</Stato> : null) },
     { key: 'abituale', header: '', sortable: false, cell: (x) => (x.abituale ? <Stato v="ok">Abituale</Stato> : null) },
@@ -335,7 +376,14 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                 contenuto: () => (
                   <div className="pila riempi">
                     <div className="riempi">
-                      <DataTable compatta righe={sedi ?? []} colonne={colonneSedi} chiave={(x) => x.id} caricando={!sedi}
+                      <DataTable compatta righe={sedi ?? []} colonne={[...colonneSedi, ...(puoModificare ? [{
+                        key: 'azioni', header: '', align: 'center' as const, sortable: false,
+                        cell: (x: Sede) => (
+                          <AzioniRiga azioni={[{ nome: 'modifica', icona: 'matita', etichetta: 'Codice fornitore', variante: 'primario' }]}
+                            oggetto={'il codice della sede ' + (x.ragione_sociale ?? '')}
+                            riga={[{ nome: 'modifica', onClick: () => formCodiceSede(u!, x) }]} />
+                        ),
+                      }] : [])]} chiave={(x) => x.id} caricando={!sedi}
                         ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }} emptyText="Nessuna sede" emptyHint="Il cliente non ha indirizzi di consegna o di fatturazione diversi dalla sede principale." />
                     </div>
                   </div>

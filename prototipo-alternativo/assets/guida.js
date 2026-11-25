@@ -332,7 +332,7 @@
         ['Segmenti e filtri', 'Tutti · Con agenzie · Senza agenzie · Diretta; filtri a scelta multipla per fornitore e subagente (i clienti con un’agenzia così), con riepilogo; i numeri dei segmenti contano con gli altri filtri.'],
         ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
         ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
-        ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione. L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone.'],
+        ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo, spedizione e il <b>codice per fornitore</b> (proprio o «ereditato dal cliente»). L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone. Il codice si cambia sulla riga: vuoto = torna a ereditare (D-234).'],
         ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.']
       ],
       finestre: [{ nome: 'Agenzia', da: 'Aggiungi agenzia · clic su una riga', cosa: 'Il cliente è fisso.',
@@ -348,7 +348,7 @@
     { id: 'soggetti', titolo: 'Soggetti', gruppo: 'Anagrafiche', vai: '#/soggetti',
       sintesi: 'Anagrafica unica a soggetti (proposta in specifica-anagrafica-soggetti.md, D-102): un soggetto = un’identità fiscale con i suoi ruoli (cliente, fornitore, subagente), le sedi e i recapiti.',
       pulsanti: [
-        ['Segmenti', 'Tutti · Clienti · Fornitori · Subagenti · Non attivi; i numeri si aggiornano con la ricerca.'],
+        ['Segmenti', 'Tutti · Clienti · Fornitori · Subagenti · Sedi · Non attivi; i numeri si aggiornano con la ricerca. Le sedi pure (senza ruolo) stanno nel segmento Sedi, non in Tutti (D-235).'],
         ['Nuovo soggetto', 'Solo identità: natura, paese, P.IVA e codice fiscale; la P.IVA doppia viene rifiutata (la fusione decide la deduplica, non si inventa).'],
         ['Scheda Ruoli', 'I ruoli del soggetto con i loro codici; Aggiungi ruolo crea il ruolo; il clic porta alla pagina del ruolo (Condizioni, Agenzie o clienti seguiti).'],
         ['Scheda Sedi', 'Le sedi del soggetto: una sola predefinita per tipo; una catena è un soggetto con N punti vendita.'],

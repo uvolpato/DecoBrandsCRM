@@ -43,6 +43,7 @@ model fornitori {
   pratiche   ordini_fornitore_testata[]
   bollettini bollettini_testata[]
   documenti  documenti_in_arrivo[]
+  codici     codici_fornitore[]
 }
 
 /// Ruolo cliente (D-224, §4.2): solo il ruolo. I dati descrittivi stanno sul soggetto. P.IVA doppie ammesse (D-35).
@@ -89,6 +90,24 @@ model codici_esterni {
 
   @@unique([sistema, tipo, codice])
   @@index([tipo, entita_id])
+}
+
+/// Codice del fornitore per soggetto (D-234 §19, spec anagrafica §4.5): il codice che il fornitore dà
+/// a un soggetto. La sede è un soggetto (D-224), quindi il codice proprio della sede sta qui per coppia
+/// fornitore × soggetto; senza riga, la sede eredita il codice del cliente padrone (D-227).
+model codici_fornitore {
+  id           BigInt    @id @default(autoincrement())
+  fornitore_id BigInt
+  soggetto_id  BigInt // il soggetto della sede (sedi.sede_soggetto_id)
+  codice       String    @db.VarChar(50)
+  creato_da    BigInt?
+  creato_il    DateTime  @default(now()) @db.Timestamptz(6)
+
+  fornitore fornitori @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
+  soggetto  soggetti  @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
+
+  @@unique([fornitore_id, soggetto_id])
+  @@index([soggetto_id])
 }
 
 /// Percentuali per scaglione di sconto, in versioni datate (§5.11, D-25).
@@ -668,6 +687,7 @@ model soggetti {
   agenti       agenti[]
   sedi         sedi[]               @relation("sede_padrone")
   sedi_di      sedi[]               @relation("sede_soggetto")
+  codici_fornitore codici_fornitore[]
   recapiti     recapiti[]
   contatti     persone_contatti[]
   fatturazione fatturazione?

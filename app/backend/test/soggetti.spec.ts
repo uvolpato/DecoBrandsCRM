@@ -136,8 +136,9 @@ describe('api soggetti', () => {
 
   it('elenco: totale e conteggi dei segmenti (D-23)', async () => {
     const r = await (await entra('oper')).get('/soggetti').expect(200);
-    expect(r.body.totale).toBe(36);
-    expect(r.body.conteggi).toEqual({ tutti: 36, cliente: 13, fornitore: 12, subagente: 4, nonattivi: 0 });
+    // D-235 §19: le 8 sedi pure del seed restano fuori da Tutti, si contano nel segmento Sedi
+    expect(r.body.totale).toBe(28);
+    expect(r.body.conteggi).toEqual({ tutti: 28, cliente: 13, fornitore: 12, subagente: 4, sedi: 8, nonattivi: 0 });
   });
 
   it('ricerca per P.IVA: MCL con due ruoli e due codici (D-101)', async () => {
@@ -153,7 +154,7 @@ describe('api soggetti', () => {
     const a = await (await entra('oper')).get('/soggetti?righe=5&pagina=1&ordina=codice&dir=asc').expect(200);
     const b = await (await entra('oper')).get('/soggetti?righe=5&pagina=2&ordina=codice&dir=asc').expect(200);
     expect(a.body.righe).toHaveLength(5);
-    expect(a.body.totale).toBe(36);
+    expect(a.body.totale).toBe(28);
     expect(a.body.righe[0].codice).toBe('C000001');
     expect(b.body.righe[0].codice).toBe('C000006');
     await (await entra('oper')).get('/soggetti?ordina=nome&dir=desc').expect(200);

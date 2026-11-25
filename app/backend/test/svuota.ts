@@ -14,7 +14,7 @@ export async function svuota(db: PrismaService) {
       TRUNCATE bollettini_righe, bollettini_testata, ordini_fornitore_righe, provvigioni_correzioni, ordini_fornitore_documenti, ordini_fornitore_testata,
         documenti_campi, documenti_in_arrivo, liquidazioni, interscambio, provvigioni_eccezioni, provvigioni_scaglioni, agenti,
         codici_esterni, alias_letti, servizi_esecuzioni, impostazioni, registro, clienti, fornitori,
-        modifiche, sconti, recapiti, persone_contatti, fatturazione, sedi, persone, soggetti, gruppi, settori,
+        modifiche, sconti, recapiti, persone_contatti, fatturazione, sedi, codici_fornitore, persone, soggetti, gruppi, settori,
         interscambio_storico, soggetti_storico RESTART IDENTITY CASCADE`);
   } finally {
     await db.$executeRawUnsafe(`ALTER TABLE registro ENABLE TRIGGER USER`);

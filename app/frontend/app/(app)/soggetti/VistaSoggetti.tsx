@@ -42,7 +42,7 @@ interface Soggetto {
   sede_di_id?: string | null;
   ruoli: Ruolo[];
 }
-interface Conteggi { tutti: number; cliente: number; fornitore: number; subagente: number; nonattivi: number }
+interface Conteggi { tutti: number; cliente: number; fornitore: number; subagente: number; sedi: number; nonattivi: number }
 interface Elenco { righe: Soggetto[]; totale: number; conteggi: Conteggi }
 interface Sede {
   id: string;
@@ -365,6 +365,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
         { value: 'cliente', label: 'Clienti', n: dati?.conteggi.cliente },
         { value: 'fornitore', label: 'Fornitori', n: dati?.conteggi.fornitore },
         { value: 'subagente', label: 'Subagenti', n: dati?.conteggi.subagente },
+        { value: 'sedi', label: 'Sedi', n: dati?.conteggi.sedi },
         { value: 'nonattivi', label: 'Non attivi', n: dati?.conteggi.nonattivi },
       ] },
     ]} />

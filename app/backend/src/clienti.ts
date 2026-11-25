@@ -2,6 +2,7 @@ import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req,
 } from '@nestjs/common';
 import { Prisma, type clienti, type interscambio, type interscambio_storico } from '@prisma/client';
+import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto, permessiDi } from './accesso';
@@ -32,6 +33,12 @@ class DatiAgenzia {
   @IsOptional() @IsISO8601({ strict: true }) valido_al?: string | null;
   @Facoltativo() @IsInt() @Min(1) storico_id?: number; // D-112: riga dello storico da cui nasce l'agenzia
   @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
+}
+
+/** D-234 §19: codice del fornitore per una sede; `codice` vuoto/null annulla (torna a ereditare). */
+class CodiceSede {
+  @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
+  @IsOptional() @IsString() @MaxLength(50) codice?: string | null;
 }
 
 /** D-112: la riga dello storico deve essere della stessa coppia cliente-fornitore. Ogni lato deve
@@ -215,6 +222,106 @@ export class ClientiController {
       ...mappaCliente(c as never, c.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella clienti
       agenzie: c.agenzie.map((a) => mappaAgenzia(a as never)),
     };
+  }
+
+  /** D-234 §19: le sedi del cliente con il codice del fornitore per sede (proprio in `codici_fornitore`
+   *  o «ereditato dal cliente», dal codice dell'agenzia). */
+  @Get(':id/sedi')
+  @Richiede('dati.consulta')
+  async sedi(@Param('id', ParseIntPipe) id: number) {
+    const c = await this.db.clienti.findUnique({ where: { id: BigInt(id) } });
+    if (!c) throw new NotFoundException('Cliente non trovato');
+    const sedi = await this.db.sedi.findMany({
+      where: { soggetto_id: c.soggetto_id },
+      include: { sede_soggetto: { select: { ragione_sociale: true, indirizzo: true, cap: true, citta: true, provincia: true } } },
+      orderBy: [{ tipo: 'asc' }, { id: 'asc' }],
+    });
+    const [agenzie, propri] = await Promise.all([
+      this.db.interscambio.findMany({
+        where: { cliente_id: BigInt(id) },
+        include: { fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } } },
+      }),
+      this.db.codici_fornitore.findMany({
+        where: { soggetto_id: { in: sedi.map((s) => s.sede_soggetto_id) } },
+        include: { fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } } },
+      }),
+    ]);
+    const propriPer = new Map<string, Map<string, string>>(); // sede_soggetto_id → fornitore_id → codice
+    const nomiForn = new Map<string, string>(); // fornitore_id → ragione sociale
+    for (const p of propri) {
+      const f = String(p.fornitore_id);
+      const m = propriPer.get(String(p.soggetto_id)) ?? propriPer.set(String(p.soggetto_id), new Map()).get(String(p.soggetto_id))!;
+      m.set(f, p.codice);
+      nomiForn.set(f, p.fornitore.soggetto?.ragione_sociale ?? '');
+    }
+    const ereditati = new Map<string, { codice: string | null; nome: string }>(); // fornitore_id → codice del cliente
+    for (const a of agenzie) {
+      ereditati.set(String(a.fornitore_id), { codice: a.codice_cliente_fornitore, nome: a.fornitore.soggetto?.ragione_sociale ?? '' });
+      nomiForn.set(String(a.fornitore_id), a.fornitore.soggetto?.ragione_sociale ?? '');
+    }
+    const codiciDi = (sedeSoggettoId: bigint) => {
+      const propri = propriPer.get(String(sedeSoggettoId)) ?? new Map<string, string>();
+      const fornitori = [...new Set([...ereditati.keys(), ...propri.keys()])];
+      return fornitori.map((fid) => {
+        const proprio = propri.has(fid);
+        return {
+          fornitore_id: fid,
+          fornitore: nomiForn.get(fid) ?? null,
+          codice: proprio ? propri.get(fid)! : (ereditati.get(fid)?.codice ?? null),
+          proprio,
+        };
+      });
+    };
+    return {
+      sedi: sedi.map((x) => ({
+        id: String(x.id),
+        sede_soggetto_id: String(x.sede_soggetto_id),
+        tipo: x.tipo,
+        ragione_sociale: x.sede_soggetto.ragione_sociale || null,
+        indirizzo: x.sede_soggetto.indirizzo, cap: x.sede_soggetto.cap, citta: x.sede_soggetto.citta, provincia: x.sede_soggetto.provincia,
+        abituale: x.abituale, spedizione: x.spedizione,
+        codici: codiciDi(x.sede_soggetto_id),
+      })),
+    };
+  }
+
+  /** D-234 §19, V13: scrive o annulla il codice del fornitore per una sede (`codice` vuoto = annulla,
+   *  la sede torna a ereditare il codice del cliente). Permessi come il codice del cliente. */
+  @Put(':id/sedi/:sid/codice-fornitore')
+  @Richiede('dati.modifica')
+  async codiceFornitoreSede(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('sid', ParseIntPipe) sid: number, @Body() b: CodiceSede) {
+    return unico(() => this.db.$transaction(async (tx) => {
+      const c = await tx.clienti.findUnique({ where: { id: BigInt(id) } });
+      if (!c) throw new NotFoundException('Cliente non trovato');
+      await tx.$queryRaw`SELECT id FROM sedi WHERE id = ${BigInt(sid)} FOR UPDATE`;
+      const sede = await tx.sedi.findUnique({ where: { id: BigInt(sid) }, include: { sede_soggetto: { select: { ragione_sociale: true } } } });
+      if (!sede || sede.soggetto_id !== c.soggetto_id) throw new NotFoundException('Sede non trovata');
+      const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(b.fornitore_id) }, include: { soggetto: { select: { ragione_sociale: true } } } });
+      if (!fornitore) throw new NotFoundException('Fornitore non trovato');
+      const codice = b.codice ? b.codice.trim() : null;
+      const esistente = await tx.codici_fornitore.findUnique({ where: { fornitore_id_soggetto_id: { fornitore_id: fornitore.id, soggetto_id: sede.sede_soggetto_id } } });
+      let stato: 'scritto' | 'annullato' = 'scritto';
+      if (codice) {
+        await tx.codici_fornitore.upsert({
+          where: { fornitore_id_soggetto_id: { fornitore_id: fornitore.id, soggetto_id: sede.sede_soggetto_id } },
+          create: { fornitore_id: fornitore.id, soggetto_id: sede.sede_soggetto_id, codice, creato_da: req.utente?.id ?? null },
+          update: { codice },
+        });
+      } else if (esistente) {
+        await tx.codici_fornitore.delete({ where: { id: esistente.id } });
+        stato = 'annullato';
+      }
+      await tx.modifiche.create({ data: { entita: 'sede', entita_id: sede.id, campo: 'codice_fornitore', valore_prima: esistente?.codice ?? null, valore_dopo: codice, utente_id: req.utente?.id ?? null } });
+      await logEvent(tx, {
+        tipo: 'crud', azione: stato === 'scritto' ? 'update' : 'delete', entita: 'sede_codice_fornitore', entita_id: sede.id, esito: 'successo',
+        dettaglio: {
+          etichetta: `${sede.sede_soggetto.ragione_sociale ?? 'sede'} · ${fornitore.soggetto?.ragione_sociale ?? ''}`,
+          sede_id: String(sede.id), fornitore_id: String(fornitore.id),
+          prima: { codice: esistente?.codice ?? null }, dopo: { codice },
+        },
+      }, contesto(req));
+      return { id: String(sede.id), codice, stato };
+    }));
   }
 
   @Get(':id/pratiche')

@@ -20,7 +20,7 @@ type TipoRuolo = 'cliente' | 'fornitore' | 'subagente';
 const TIPI_SEDE = ['legale', 'operativa', 'punto_vendita', 'magazzino', 'fatturazione'];
 const TIPI_RECAPITO = ['email', 'pec', 'telefono', 'cellulare', 'fax', 'sito'];
 const RUOLI_PERSONA = ['titolare', 'acquisti', 'amministrazione', 'magazzino', 'referente'];
-const VISTE = ['tutti', 'cliente', 'fornitore', 'subagente', 'nonattivi'];
+const VISTE = ['tutti', 'cliente', 'fornitore', 'subagente', 'sedi', 'nonattivi'];
 
 // ---------- Normalizzazione al confine (§1.6): si salva com'è scritto e normalizzato ----------
 const testo = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ');
@@ -346,6 +346,11 @@ const CTE_ELENCO = Prisma.sql`
       EXISTS (SELECT 1 FROM clienti c WHERE c.soggetto_id = s.id) AS cliente,
       EXISTS (SELECT 1 FROM fornitori f WHERE f.soggetto_id = s.id) AS fornitore,
       EXISTS (SELECT 1 FROM agenti ag WHERE ag.soggetto_id = s.id) AS subagente,
+      -- D-235 §19: «pura sede» = master di una destinazione senza ruolo; esce dagli altri segmenti
+      EXISTS (SELECT 1 FROM sedi sd WHERE sd.sede_soggetto_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM clienti c WHERE c.soggetto_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM fornitori f WHERE f.soggetto_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM agenti ag WHERE ag.soggetto_id = s.id) AS pura,
       (SELECT p.ragione_sociale FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di,
       (SELECT p.id FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di_id
     FROM soggetti s
@@ -361,8 +366,9 @@ function filtroVista(vista: string) {
   if (vista === 'cliente') return Prisma.sql`cliente`;
   if (vista === 'fornitore') return Prisma.sql`fornitore`;
   if (vista === 'subagente') return Prisma.sql`subagente`;
-  if (vista === 'nonattivi') return Prisma.sql`NOT attivo`;
-  return Prisma.sql`TRUE`;
+  if (vista === 'sedi') return Prisma.sql`pura`;
+  if (vista === 'nonattivi') return Prisma.sql`NOT attivo AND NOT pura`;
+  return Prisma.sql`NOT pura`; // D-235: le sedi pure restano fuori dall'elenco di default
 }
 
 // ---------- Soggetti ----------
@@ -381,11 +387,11 @@ export class SoggettiController {
     const salto = ((f.pagina ?? 1) - 1) * righe;
     const [conteggi, pagina] = await Promise.all([
       // D-23: i segmenti contano con gli altri filtri attivi e senza il filtro del segmento
-      this.db.$queryRaw<{ tutti: number; cliente: number; fornitore: number; subagente: number; nonattivi: number }[]>(Prisma.sql`
+      this.db.$queryRaw<{ tutti: number; cliente: number; fornitore: number; subagente: number; sedi: number; nonattivi: number }[]>(Prisma.sql`
         ${CTE_ELENCO}
-        SELECT count(*)::int AS tutti, count(*) FILTER (WHERE cliente)::int AS cliente,
+        SELECT count(*) FILTER (WHERE NOT pura)::int AS tutti, count(*) FILTER (WHERE cliente)::int AS cliente,
           count(*) FILTER (WHERE fornitore)::int AS fornitore, count(*) FILTER (WHERE subagente)::int AS subagente,
-          count(*) FILTER (WHERE NOT attivo)::int AS nonattivi
+          count(*) FILTER (WHERE pura)::int AS sedi, count(*) FILTER (WHERE NOT attivo AND NOT pura)::int AS nonattivi
         FROM base WHERE ${filtroTesto(q)}`),
       this.db.$queryRaw<{ id: unknown; codice: string; natura: string; paese: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null; codice_fiscale: string | null; cf_norm: string; attivo: boolean; sede_di: string | null; sede_di_id: unknown }[]>(Prisma.sql`
         ${CTE_ELENCO}
@@ -406,7 +412,7 @@ export class SoggettiController {
         sede_di_id: r.sede_di_id === null ? null : String(r.sede_di_id), // D-226: il padrone per aprire la scheda esatta
         ruoli: perSoggetto.get(String(r.id)) ?? [],
       })),
-      totale: vista === 'cliente' ? c.cliente : vista === 'fornitore' ? c.fornitore : vista === 'subagente' ? c.subagente : vista === 'nonattivi' ? c.nonattivi : c.tutti,
+      totale: vista === 'cliente' ? c.cliente : vista === 'fornitore' ? c.fornitore : vista === 'subagente' ? c.subagente : vista === 'sedi' ? c.sedi : vista === 'nonattivi' ? c.nonattivi : c.tutti,
       conteggi: c,
     };
   }

@@ -529,7 +529,7 @@ export const GUIDA: Argomento[] = [
   { id: 'soggetti', titolo: 'Soggetti', gruppo: 'Anagrafiche', vai: '/soggetti',
     sintesi: 'Anagrafica unica a soggetti (D-102): un soggetto = un’identità fiscale con i suoi ruoli (cliente, fornitore, subagente), le sedi e i recapiti. Clienti e fornitori arrivano da Integra in sola lettura; i dati nuovi si censano qui.',
     pulsanti: [
-      ['Segmenti', 'Tutti · Clienti · Fornitori · Subagenti · Non attivi; i numeri si aggiornano con la ricerca (li conta il server).'],
+      ['Segmenti', 'Tutti · Clienti · Fornitori · Subagenti · Sedi · Non attivi; i numeri si aggiornano con la ricerca (li conta il server). Le sedi pure (senza ruolo) stanno nel segmento Sedi, non in Tutti (D-235).'],
       ['Nuovo soggetto', 'Solo identità: natura, paese, P.IVA e codice fiscale. La P.IVA doppia viene rifiutata con il codice e il nome dell’esistente; le P.IVA corte (9–10 cifre) vanno in scarto (§7.4); senza P.IVA né codice fiscale non è un soggetto.'],
       ['Scheda Ruoli', 'I ruoli del soggetto con i loro codici; Aggiungi ruolo crea il ruolo cliente o fornitore; il clic porta alla pagina del ruolo.'],
       ['Scheda Sedi', 'Le sedi del soggetto: una sola predefinita per tipo; una catena è un soggetto con N punti vendita.'],
@@ -665,7 +665,7 @@ export const GUIDA: Argomento[] = [
       ['Segmenti e filtri', 'Tutti · Con agenzie · Senza agenzie · Diretta; filtri a scelta multipla per fornitore e subagente (i clienti con un’agenzia così), con riepilogo; i numeri dei segmenti contano con gli altri filtri.'],
       ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
       ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
-      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione. L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone.'],
+      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo, spedizione e il <b>codice per fornitore</b> (proprio o «ereditato dal cliente»). L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone. Il codice si cambia con l’azione sulla riga: vuoto = torna a ereditare (D-234).'],
       ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.'],
     ],
     finestre: [

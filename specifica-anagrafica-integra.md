@@ -270,8 +270,8 @@ destinazione ha la sua riga `clienti` con indirizzo proprio).
 
 **Il codice del fornitore** (decisione 2, es. K-11036) **non sta in Integra** (vedi §2.6): resta nel
 CRM, **sul soggetto per fornitore**, ereditato dai clienti e cambiabile sul singolo cliente (§4.5).
-Non si scrive sulla sede né sulla riga `interscambio`: in Integra la sede è un soggetto a sé, quindi
-eredita il codice dal proprio soggetto.
+La sede è un soggetto a sé (D-224): **può avere il suo codice per fornitore** (fornitore × soggetto,
+D-234); senza codice, eredita quello del cliente padrone. Non si scrive sulla riga `interscambio`.
 
 ### 4.4 Cosa resta, cosa cambia, cosa si cancella
 
@@ -313,11 +313,13 @@ soggetto); i clienti di quel soggetto lo **ereditano** e si può **cambiare sul 
 (fornitore × cliente).
 
 - **Codice valido** = quello del **cliente** se c'è, altrimenti quello del **soggetto**. Un livello
-  solo di eredità (cliente → soggetto): un cliente non eredita da un altro cliente.
+  solo di eredità (cliente → soggetto): un cliente non eredita da un altro cliente. Per una **sede**,
+  il codice valido è il **suo** (fornitore × sede-soggetto) se c'è, altrimenti quello del **cliente
+  padrone** (D-234, cambia la regola «sulla sede non si scrive»).
 - **Dove si salva:** una riga per coppia **fornitore × soggetto** e una per coppia **fornitore ×
   cliente** (accanto al vecchio `codice_cliente_fornitore`, che resta come archivio da cui partire). La scelta sul cliente
-  **prevale** su quella del soggetto e si annulla tornando a quella del soggetto. Sulla **sede** non
-  si scrive: in Integra la sede è un soggetto a sé, quindi eredita dal proprio soggetto.
+  **prevale** su quella del soggetto e si annulla tornando a quella del soggetto. La **sede** è un
+  soggetto: il suo codice sta nella coppia **fornitore × sede-soggetto** (D-234).
 - **Storico:** ogni modifica (chi, quando, prima, dopo) va nell'archivio delle modifiche, come per
   gli altri campi anagrafici.
 - **Lettura di un documento (OCR):** si cercano i clienti con quel **codice valido** per quel
@@ -333,6 +335,13 @@ soggetto); i clienti di quel soggetto lo **ereditano** e si può **cambiare sul 
 > fornitore spesso dà un codice per punto vendita. Il predefinito sul soggetto copre il caso comune
 > (un codice per l'intera azienda); la modifica sul cliente copre i punti vendita che il fornitore
 > distingue.
+>
+> *Perché (D-234, D-235):* lo stesso cliente può avere più sedi con codici diversi presso lo stesso
+> fornitore: il codice del solo cliente padrone non basta a capire a quale punto di consegna si
+> riferisce il documento. La sede è già un soggetto (D-224), quindi il suo codice riusa la coppia
+> fornitore × soggetto. Le sedi pure (senza ruolo) non sono né clienti né fornitori: un segmento
+> «Sedi» le rende raggiungibili senza confonderle con i soggetti veri, e il codice per sede si gestisce
+> dalla scheda Sedi del cliente, dove ha senso.
 
 ### 4.6 Primo documento = conferma (D-223)
 

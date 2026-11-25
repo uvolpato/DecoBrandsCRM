@@ -83,7 +83,8 @@ describe('linea nel dettaglio del bollettino (P5, D-226)', () => {
 describe('sede del cliente con id (P5, D-226)', () => {
   it('la lista dà sede_di e sede_di_id per un soggetto-sede', async () => {
     const a = await entra();
-    await a.get('/soggetti').expect(200).expect((r) => {
+    // D-235 §19: la sede pura sta nel segmento Sedi, non più in Tutti
+    await a.get('/soggetti?vista=sedi').expect(200).expect((r) => {
       const riga = r.body.righe.find((x: { id: string }) => x.id === String(sede));
       expect(riga.sede_di).toBe('Padrone P5');
       expect(riga.sede_di_id).toBe(String(padrone));

@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
+import { sediPerCodice } from './codici-fornitore';
 import { letturaConfig } from './impostazioni';
 import { fiscale, iso } from './motore/dati';
 import { normalizzaPiva as pivaNormalizzata } from './soggetti';
@@ -450,7 +451,18 @@ async function agenziaPerCodice(db: Db, l: Letto): Promise<{
 
 async function abbinamentoPerCodice(db: Db, l: Letto): Promise<Abbinamento | null> {
   const a = await agenziaPerCodice(db, l);
-  return a ? { cliente_id: a.cliente_id, cliente: a.cliente, codice: a.codice } : null;
+  if (a) return { cliente_id: a.cliente_id, cliente: a.cliente, codice: a.codice };
+  // D-234 §19: il codice può essere quello proprio di una sede (codici_fornitore): porta al cliente
+  // padrone. Più sedi di padroni diversi con lo stesso codice restano ambigue (confronto indirizzo D-229).
+  if (l.fornitore_id != null && l.codice_cliente) {
+    const sedi = await sediPerCodice(db, l.fornitore_id, l.codice_cliente);
+    const padroni = [...new Set(sedi.map((s) => s.cliente_id))];
+    if (padroni.length === 1) {
+      const cliente = await db.clienti.findUnique({ where: { id: sedi[0].cliente_id }, include: { soggetto: { select: { ragione_sociale: true } } } });
+      return { cliente_id: sedi[0].cliente_id, cliente: cliente?.soggetto?.ragione_sociale ?? null, codice: l.codice_cliente };
+    }
+  }
+  return null;
 }
 
 /* ---------- Corrispondenza codice cliente ↔ cliente associato (D-175) ---------- */
