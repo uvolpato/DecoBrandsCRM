@@ -179,40 +179,67 @@ WHERE d.azi_cdazi = '001'
 
 -- ----------------------------------------------------------------------------
 -- Articoli (Distribuzione, PD1, D-219): dal catalogo `prodotti` di Integra, in sola lettura.
---   codice      = prodotti.pro_cod      (codice anagrafica, la chiave)
---   codice2     = prodotti.pro_cod2     (EAN / codice esterno; null se vuoto)
---   descrizione = prodotti.prodescr     (DA VERIFICARE: prodescr o pro_descr)
---   um          = prodotti.pro_umicod   (unità di misura)
---   famiglia, fornitore_abituale, attivo = DA VERIFICARE su Integra (v. sotto)
+--   codice            = prodotti.pro_cod      (codice anagrafica, la chiave)
+--   codice2           = prodotti.pro_cod2     (EAN / codice esterno; null se vuoto)
+--   descrizione       = prodotti.pro_descr    (verificato: è pro_descr, NON prodescr)
+--   um                = prodotti.pro_umicod   (unità di misura; char(8) → trim)
+--   famiglia          = classivoci(cld_cod='GRF') via pro_cldcod03/pro_clvcod03 (GRF = gruppo famiglia)
+--   fornitore_abituale= cliazi(cla_tipo='F').cla_codstr via pro_clatipofa='F' → pro_clacodfa
+--   attivo            = pro_obsoleto = 0 AND pro_stato = 'ine' (in esercizio)
 -- ----------------------------------------------------------------------------
 DROP VIEW IF EXISTS public.integra_v_articoli;
 
 CREATE VIEW public.integra_v_articoli AS
-SELECT p.pro_cod                                     AS codice,
-       NULLIF(trim(p.pro_cod2), '')                  AS codice2,
-       NULLIF(trim(p.prodescr), '')                  AS descrizione,
-       NULLIF(trim(p.pro_umicod), '')                AS um,
-       NULL::varchar(100)                            AS famiglia,           -- DA VERIFICARE: tabella classivoci
-       NULL::varchar(20)                             AS fornitore_abituale, -- DA VERIFICARE: campo su prodotti?
-       NULL::boolean                                 AS attivo              -- DA VERIFICARE: probabile pro_obsoleto = 0
-FROM integra.prodotti p;
+SELECT p.pro_cod                                    AS codice,
+       NULLIF(trim(p.pro_cod2), '')                 AS codice2,
+       NULLIF(trim(p.pro_descr), '')                AS descrizione,
+       NULLIF(trim(p.pro_umicod), '')               AS um,
+       NULLIF(trim(fam.clv_descr), '')              AS famiglia,            -- da verificare con Ugo: GRF o GRM/GRU
+       NULLIF(trim(f.cla_codstr), '')               AS fornitore_abituale,  -- da verificare con Ugo: pro_clatipofa='F'
+       (p.pro_obsoleto = 0 AND p.pro_stato = 'ine') AS attivo               -- da verificare con Ugo: stato 'ine'
+FROM integra.prodotti p
+LEFT JOIN integra.classivoci fam
+  ON fam.azi_cdazi = p.azi_cdazi
+ AND fam.cld_cod   = p.pro_cldcod03
+ AND fam.clv_cod   = p.pro_clvcod03
+LEFT JOIN integra.cliazi f
+  ON f.azi_cdazi = p.azi_cdazi
+ AND f.cla_tipo  = 'F'
+ AND f.cla_cod   = p.pro_clacodfa
+ AND p.pro_clatipofa = 'F'
+WHERE p.azi_cdazi = '001'
+  AND p.pro_cod <> '--';  -- riga segnaposto di Integra (codice vuoto)
 
 -- ----------------------------------------------------------------------------
--- Giacenze (Distribuzione, PD1, D-219): dal magazzino `maginv`/`maginvt` di Integra, in sola lettura.
---   NESSUNA colonna è verificata: le sorgenti vanno confermate su Integra (v. sotto).
---   Riferimento per la verifica: la Gestione Ordini legge le giacenze dall'XLSX
---   «Esportazione valorizzata magazzino» (colonne `procod`, `wmat_disponibile`/`wmat_esistenza`);
---   qui NON si inventano i nomi delle colonne delle foreign table maginv/maginvt.
+-- Giacenze (Distribuzione, PD1, D-219, D-233): da `maginv`/`maginvt` di Integra, in sola lettura.
+--   articolo  = prodotti.pro_cod (via maginv.mai_proid)
+--   magazzino = maginvt.mah_cod  (via maginv.mai_mahid)
+--   quantita  = maginv.mai_esistenza (esistenza, NON il disponibile netto)
+--   data      = maginv.mai_dtvar (null sulle righe base → fallback mai_dtins)
+--   DA VERIFICARE con Ugo: maginv/maginvt sono il magazzino INVENTARIO (snapshot di
+--   conteggio: 2 «magazzini», mai_stato N/C/R, esistenza 0 per la maggior parte). Il
+--   «disponibile» che la Gestione Ordini legge dall'XLSX «Esportazione valorizzata
+--   magazzino» (wmat_disponibile/wmat_esistenza) sta in un'altra tabella non importata.
 -- ----------------------------------------------------------------------------
 DROP VIEW IF EXISTS public.integra_v_giacenze;
 
 CREATE VIEW public.integra_v_giacenze AS
-SELECT NULL::varchar(20)                             AS articolo,   -- DA VERIFICARE: codice articolo
-       NULL::varchar(20)                             AS magazzino,  -- DA VERIFICARE: deposito
-       NULL::numeric                                 AS quantita,   -- DA VERIFICARE: disponibile
-       NULL::timestamptz                             AS data        -- DA VERIFICARE: data aggiornamento
-FROM integra.maginv
-WHERE false;
+SELECT pr.pro_cod                                                        AS articolo,
+       NULLIF(trim(mt.mah_cod), '')                                      AS magazzino,
+       mi.mai_esistenza                                                  AS quantita,
+       COALESCE(
+         to_timestamp(EXTRACT(epoch FROM mi.mai_dtvar) + mi.mai_oravar * 3600 + mi.mai_minvar * 60),
+         to_timestamp(EXTRACT(epoch FROM mi.mai_dtins) + mi.mai_orains * 3600 + mi.mai_minins * 60)
+       )                                                                 AS data
+FROM integra.maginv mi
+JOIN integra.prodotti pr
+  ON pr.pro_id = mi.mai_proid
+ AND pr.azi_cdazi = mi.azi_cdazi
+JOIN integra.maginvt mt
+  ON mt.mah_id = mi.mai_mahid
+ AND mt.azi_cdazi = mi.azi_cdazi
+WHERE mi.azi_cdazi = '001'
+  AND mi.mai_obsoleto = 0;
 
 -- ----------------------------------------------------------------------------
 -- Permessi: l'app legge SOLO le viste, in sola lettura (D-100).
