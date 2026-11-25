@@ -78,9 +78,9 @@ export const GUIDA: Argomento[] = [
       ['Agisci sulla voce', 'Il pulsante a destra porta dove si risolve: pratica, documento, bollettino.'],
     ],
     pulsanti: [
-      ['Rappresentanza · Distribuzione', 'In testata: la linea del lavoro. Rappresentanza è l’agenzia di oggi (Decobrands agente dei fornitori); Distribuzione è la vendita diretta. La scelta resta per la pagina (D-226).'],
+      ['Rappresentanza · Distribuzione', 'In testata: la linea del lavoro. Rappresentanza è l’agenzia di oggi (Decobrands agente dei fornitori); Distribuzione è la vendita diretta. La scelta resta per la pagina e vale per i solleciti (D-226).'],
       ['Riquadri in alto', 'Filtrano la lista Da fare su un solo gruppo; secondo clic per tornare a tutti.'],
-      ['Prepara i solleciti', 'Gruppo conferme in ritardo: un testo per ogni fornitore con tutte le sue pratiche in ritardo. Gruppo pagamenti: un testo per ogni cliente con le fatture non pagate.'],
+      ['Prepara i solleciti', 'Gruppo conferme in ritardo: un testo per ogni fornitore con tutte le sue pratiche in ritardo. Gruppo pagamenti: un testo per ogni cliente con le fatture non pagate. Seguono la linea scelta.'],
       ['Apri la coda', 'Gruppo documenti: va in Documenti.'],
       ['Apri bollettini', 'Gruppo bollettini: va alla matrice dei bollettini.'],
       ['Apri · Abbina · Verifica · Chiudi · Vedi', 'Sulla singola voce: apre la pagina dove si completa.'],
@@ -380,6 +380,7 @@ export const GUIDA: Argomento[] = [
         ] }
     ],
     sapere: [
+      'Un bollettino è di una linea sola: la matrice si filtra con il selettore in testata, mentre il dettaglio mostra la linea in testata in sola lettura, senza selettore. Anche il sollecito segue la linea scelta (D-226).',
       'Gruppo <b>Incassi dei clienti</b> in fondo al bollettino. Sul fatturato: <i>storno</i> (il cliente non ha pagato: fattura Non pagata) e <i>riaccredito</i> (ha pagato). Sul maturato: fatture del mese non ancora pagate, con i giorni dalla fattura (gialli oltre i giorni d’incasso), e fatture di mesi precedenti riconosciute ora che il cliente ha pagato.',
       'Contestare una riga vuole il motivo: comparirà nel testo della contestazione. Se il fornitore non ha scritto un documento del mese, <i>Attendi il prossimo</i> vale finché manca: abbinando una riga a quel documento l’attesa si toglie da sola.',
       'Un bollettino contestato non si riapre: le correzioni del fornitore arrivano nel <b>bollettino del mese dopo</b>, riferite ai documenti del mese contestato, e si riconciliano contro quelli. L’azione del contestato lo dice con il mese preciso.',
@@ -563,6 +564,7 @@ export const GUIDA: Argomento[] = [
         ] },
     ],
     sapere: [
+      'Una <b>sede</b> mostra «sede di …»: il collegamento apre la scheda esatta del soggetto padrone (D-224). La P.IVA si mostra come «IT …», paese più numero (D-224).',
       'Il nome visibile arriva dal suo ruolo attivo: un soggetto nuovo, senza ruoli, si mostra con il suo codice C000000.',
       'Il codice CRM è quello che si cita al telefono; i codici di Integra stanno sui ruoli (D-101: cliente e fornitore possono avere due codici diversi).',
       'Niente cancellazioni: ruoli e soggetti chiudono con attivo = false o valido_al; i documenti restano appesi alle loro versioni.',
@@ -663,7 +665,7 @@ export const GUIDA: Argomento[] = [
       ['Segmenti e filtri', 'Tutti · Con agenzie · Senza agenzie · Diretta; filtri a scelta multipla per fornitore e subagente (i clienti con un’agenzia così), con riepilogo; i numeri dei segmenti contano con gli altri filtri.'],
       ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
       ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
-      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione. L’indirizzo sta sul soggetto della sede (D-224).'],
+      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione. L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone.'],
       ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.'],
     ],
     finestre: [

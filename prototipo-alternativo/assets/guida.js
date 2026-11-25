@@ -74,9 +74,9 @@
         ['Agisci sulla voce', 'Il pulsante a destra porta dove si risolve: pratica, documento, bollettino.']
       ],
       pulsanti: [
-        ['Rappresentanza · Distribuzione', 'In testata: la linea del lavoro. Rappresentanza è l’agenzia di oggi; Distribuzione è la vendita diretta. La scelta resta per la pagina (D-226).'],
+        ['Rappresentanza · Distribuzione', 'In testata: la linea del lavoro. Rappresentanza è l’agenzia di oggi (Decobrands agente dei fornitori); Distribuzione è la vendita diretta. La scelta resta per la pagina e vale per i solleciti (D-226).'],
         ['Riquadri in alto', 'Filtrano la lista Da fare su un solo gruppo; secondo clic per tornare a tutti.'],
-        ['Prepara i solleciti', 'Gruppo conferme in ritardo: un testo per ogni fornitore con tutte le sue pratiche in ritardo. Gruppo pagamenti: un testo per ogni cliente con le fatture non pagate.'],
+        ['Prepara i solleciti', 'Gruppo conferme in ritardo: un testo per ogni fornitore con tutte le sue pratiche in ritardo. Gruppo pagamenti: un testo per ogni cliente con le fatture non pagate. Seguono la linea scelta.'],
         ['Apri la coda', 'Gruppo documenti: va in Documenti.'],
         ['Apri bollettini', 'Gruppo bollettini: va alla matrice dei bollettini.'],
         ['Apri · Abbina · Verifica · Chiudi · Vedi', 'Sulla singola voce: apre la pagina dove si completa.'],
@@ -207,6 +207,7 @@
         { nome: 'Solleciti di pagamento', da: 'Prepara i solleciti · Prepara il sollecito al cliente · Sollecita il cliente', cosa: 'Un testo per ogni cliente con le fatture non pagate: numero, data, fornitore, importo, giorni, totale.', campi: [['Schede in alto', 'Una per cliente, con il numero di fatture; ✓ quando il testo è stato copiato.'], ['Testo', 'Modificabile prima di copiarlo.']], azioni: [['Copia il testo', 'Copia, registra il sollecito sulla fattura (quante volte, ultima data) e passa al cliente successivo.'], ['Chiudi', 'Esce.']] }
       ],
       sapere: [
+        'Un bollettino è di una linea sola: la matrice si filtra con il selettore in testata, mentre il dettaglio mostra la linea in testata in sola lettura, senza selettore. Anche il sollecito segue la linea scelta (D-226).',
         'Gruppo <b>Incassi dei clienti</b> in fondo al bollettino. Sul fatturato: <i>storno</i> (il cliente non ha pagato: fattura Non pagata) e <i>riaccredito</i> (ha pagato). Sul maturato: fatture del mese non ancora pagate, con i giorni dalla fattura (gialli oltre i giorni d’incasso), e fatture di mesi precedenti riconosciute ora che il cliente ha pagato.',
         'Contestare una riga vuole il motivo: comparirà nel testo della contestazione. Se il fornitore non ha scritto un documento del mese, <i>Attendi il prossimo</i> vale finché manca: abbinando una riga a quel documento l’attesa si toglie da sola.',
         'La chiusura (<i>Segna come verificato</i> o <i>Segna come contestato</i>) è attiva quando tutte le righe quadrano o sono decise. Chiede conferma e chiude il mese: da lì percentuali e documenti di quel mese non si cambiano più e la pagina resta in sola lettura. Anche una contestazione chiude il mese.'
@@ -331,7 +332,7 @@
         ['Segmenti e filtri', 'Tutti · Con agenzie · Senza agenzie · Diretta; filtri a scelta multipla per fornitore e subagente (i clienti con un’agenzia così), con riepilogo; i numeri dei segmenti contano con gli altri filtri.'],
         ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
         ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
-        ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione; l’indirizzo sta sul soggetto della sede (D-224).'],
+        ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione. L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone.'],
         ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.']
       ],
       finestre: [{ nome: 'Agenzia', da: 'Aggiungi agenzia · clic su una riga', cosa: 'Il cliente è fisso.',
@@ -355,7 +356,8 @@
         ['Scheda Fatturazione', 'Dati della fatturazione elettronica del soggetto: codice SDI, PEC, identificativo estero, regime, esigibilità.'],
         ['Modifica identità · Disattiva', 'Il master non si cancella: attivo = false, e solo senza ruoli attivi.']
       ],
-      sapere: ['Il nome visibile arriva dal suo ruolo attivo: un soggetto nuovo, senza ruoli, si mostra con il suo codice CNNNNNN.',
+      sapere: ['Una <b>sede</b> mostra «sede di …»: il collegamento apre la scheda esatta del soggetto padrone (D-224). La P.IVA si mostra come «IT …», paese più numero (D-224).',
+        'Il nome visibile arriva dal suo ruolo attivo: un soggetto nuovo, senza ruoli, si mostra con il suo codice CNNNNNN.',
         'Il codice CRM è quello che si cita al telefono; i codici di Integra stanno sui ruoli (D-101: cliente e fornitore possono avere due codici diversi).',
         'Niente cancellazioni: ruoli e soggetti chiudono con attivo = false/valido_al; i documenti restano appesi alle loro versioni.'] },
 

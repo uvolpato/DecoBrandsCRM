@@ -18,6 +18,10 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
 4. **Il pallino di stato di una scelta valida è un link** all'entità scelta (D-161, pallini-link).
 5. Le pagine a più sezioni (Impostazioni) aggiornano **solo la parte destra**, non ricaricano tutto.
 6. Le pagine si aprono sulla **scheda giusta** da un parametro (`?scheda=percentuali`).
+6b. **Il selettore della linea sta in testata** (D-226): *Rappresentanza · Distribuzione* è **un solo
+    componente** (`SelettoreLinea`), non un filtro della barra; vale per tutta la pagina e la scelta
+    si ricorda per pagina. Dove la linea è fissata dal dato (bollettino di dettaglio) si mostra in
+    **sola lettura**, senza selettore.
 
 ## Flusso di lavoro
 7. **Configurare nel flusso, non «vai in X»** (D-158, D-162): se manca un dato per proseguire
