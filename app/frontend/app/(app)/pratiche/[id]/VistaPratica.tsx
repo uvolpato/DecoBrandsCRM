@@ -76,6 +76,7 @@ interface Documento {
   arrivo_id: string | null; file_nome: string | null; stato_incasso?: string | null;
   liquidato?: boolean; note: string | null;
   ruolo?: 'parziale' | 'sostituisce' | null; superato?: boolean; superato_da?: string | null;
+  primo_documento_conferma?: boolean | null; // D-223: questo documento vale come conferma (null = come il fornitore)
   righe: { codice: string | null; descrizione: string | null; quantita: number | null; prezzo: number | null; importo: number | null }[];
   riferimento: string | null;
   // D-199 §19: in modalità riga i gruppi per sconto di riga (il frontend li mostra e basta, V12)
@@ -136,7 +137,10 @@ const AZIONI_FISCALE: AzioneRiga[] = [
   { nome: 'annulla', icona: 'cestino', etichetta: 'Annulla', variante: 'pericolo' },
   { nome: 'sposta', icona: 'sposta', etichetta: 'Sposta' },
 ];
-const AZIONI_ALTRO: AzioneRiga[] = [{ nome: 'sposta', icona: 'sposta', etichetta: 'Sposta' }];
+const AZIONI_ALTRO: AzioneRiga[] = [
+  { nome: 'conferma', icona: 'matita', etichetta: 'Vale come conferma' }, // D-223: solo sull'ordine d'apertura
+  { nome: 'sposta', icona: 'sposta', etichetta: 'Sposta' },
+];
 const AZIONI_INCASSO: AzioneRiga[] = [
   { nome: 'sollecita', icona: 'posta', etichetta: 'Sollecita' },
   { nome: 'pagata', icona: 'spunta', etichetta: 'Segna come pagata' },
@@ -316,6 +320,34 @@ export function VistaPratica({ id }: { id: string }) {
     />);
   }
 
+  // D-223 §19: sul documento che apre la pratica, cambio di «vale come conferma» (sì / no / come il fornitore):
+  // il server ricalcola lo stato e scrive l'evento prima/dopo nella stessa transazione (V12, V13).
+  function cambiaValeComeConferma(doc: Documento) {
+    setFinestra(<FormModal
+      titolo="Vale come conferma"
+      testo={'Il documento ' + doc.numero + ' ha aperto la pratica ' + d!.numero + ': vale come conferma?'}
+      conferma="Salva"
+      campi={[{
+        nome: 'primo_documento_conferma', etichetta: 'Vale come conferma', tipo: 'select', largo: true,
+        valore: doc.primo_documento_conferma === null ? '' : String(doc.primo_documento_conferma),
+        opzioni: [
+          { value: '', label: 'Come il fornitore' },
+          { value: 'true', label: 'Sì, è già la conferma' },
+          { value: 'false', label: 'No' },
+        ],
+      }]}
+      onChiudi={chiudi}
+      onConferma={async (v) => {
+        const primoDocumentoConferma = v.primo_documento_conferma === 'true' ? true : v.primo_documento_conferma === 'false' ? false : null;
+        const r = await api('pratiche/' + id + '/documenti/' + doc.id, { primo_documento_conferma: primoDocumentoConferma }, 'PUT');
+        if (!r.ok) return r.messaggio;
+        avviso('Vale come conferma salvato');
+        chiudi();
+        await carica();
+      }}
+    />);
+  }
+
   // D-207 §19: annullamento reversibile della pratica, con motivo obbligatorio e data (oggi)
   function annullaPratica() {
     setFinestra(<FormModal
@@ -419,6 +451,8 @@ export function VistaPratica({ id }: { id: string }) {
   const righe = d.confronto.righe;
   const mostra = vista === 'variate' && variazioni.numero ? righe.filter((r) => r.varia) : righe;
   const fatture = fiscali.documenti.filter((x) => x.tipo === 'fattura');
+  // D-223 §19: l'ordine che apre la pratica (il primo non sostituito): solo su quello il comando «Vale come conferma»
+  const apertura = fiscali.altri.filter((x) => x.tipo === 'ordine').find((x) => !x.superato) ?? fiscali.altri.filter((x) => x.tipo === 'ordine')[0];
   const vediRighe = () => setScheda('righe');
 
   const colonneRighe: Colonna<Riga>[] = [
@@ -506,7 +540,10 @@ export function VistaPratica({ id }: { id: string }) {
       destra: <span className="azioni-cella">
         {euro(x.importo)}
         {puoModifica && <AzioniRiga azioni={AZIONI_ALTRO} oggetto={'il documento ' + (x.numero || TIPO[x.tipo])}
-          riga={[{ nome: 'sposta', onClick: () => sposta(x) }]} />}
+          riga={[
+            ...(x.id === apertura?.id ? [{ nome: 'conferma', onClick: () => cambiaValeComeConferma(x) }] : []),
+            { nome: 'sposta', onClick: () => sposta(x) },
+          ]} />}
       </span>,
     }))} vuoto="Nessun altro documento" />
   );

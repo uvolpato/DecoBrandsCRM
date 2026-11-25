@@ -26,11 +26,12 @@ const S = (primo: boolean, giorni = 30) => ({
   }]]),
 }) as unknown as Dati;
 
-const ordine = (primo: boolean | null, id = 'o0') => ({ id, numero: 'O1', data: '2026-08-01', importo: 100 as any, superato: false, primo_documento_conferma: primo });
-const pratica = (ordini: { primo_documento_conferma: boolean | null }[], conferme: unknown[] = [], proforma: unknown[] = []) => ({
+const ordine = (o: { primo_documento_conferma: boolean | null; superato?: boolean }, id = 'o0') => ({ id, numero: 'O1', data: '2026-08-01', importo: 100 as any, superato: o.superato ?? false, primo_documento_conferma: o.primo_documento_conferma });
+const proformaDoc = (id = 'pf1') => ({ id, numero: 'PF1', data: '2026-08-05', importo: 100 as any, superato: false, primo_documento_conferma: null });
+const pratica = (ordini: { primo_documento_conferma: boolean | null; superato?: boolean }[], conferme: unknown[] = [], proforma: unknown[] = []) => ({
   id: 'p1', numero: 'OF/2026/001', fornitore_id: 'f1', cliente_id: 'c1', data: '2026-08-01',
   raggruppamento: null, annullata: false,
-  ordini: ordini.map((o, i) => ordine(o.primo_documento_conferma, 'o' + i)),
+  ordini: ordini.map((o, i) => ordine(o, 'o' + i)),
   conferme, proforma, pagamenti: [], righe: { ordine: [], conferma: [], fattura: [] }, documenti: [],
 }) as unknown as Pratica;
 
@@ -73,6 +74,38 @@ describe('stato con primo documento = conferma (D-223)', () => {
   });
 });
 
+describe('solo il primo documento conferma; proforma (D-223, p0b)', () => {
+  it('fornitore con predefinito: la proforma arrivata dopo non conferma, stato invariato', () => {
+    const p = pratica([{ primo_documento_conferma: null }], [], [proformaDoc()]);
+    expect(fasePratica(p, true)).toBe('confermata');
+  });
+
+  it('apertura «vale come conferma» = no, poi proforma → resta attesa (la proforma non conferma per questo fornitore)', () => {
+    const p = pratica([{ primo_documento_conferma: false }], [], [proformaDoc()]);
+    expect(fasePratica(p, true)).toBe('attesa');
+  });
+
+  it('la proforma continua a confermare per un fornitore senza predefinito', () => {
+    const p = pratica([{ primo_documento_conferma: null }], [], [proformaDoc()]);
+    expect(fasePratica(p, false)).toBe('confermata');
+  });
+
+  it('secondo ordine parziale non vale come conferma da solo: stato invariato', () => {
+    // apertura «no», ordine in più «come il fornitore» (= sì): conta solo l'apertura, resta attesa
+    const p = pratica([{ primo_documento_conferma: false }, { primo_documento_conferma: null }]);
+    expect(fasePratica(p, true)).toBe('attesa');
+  });
+
+  it('apertura sostituita: il sostituto eredita il valore, stato coerente', () => {
+    // apertura superata «no» → il sostituto (che ne eredita il valore) tiene la pratica in attesa
+    const p = pratica([{ primo_documento_conferma: false, superato: true }, { primo_documento_conferma: false }]);
+    expect(fasePratica(p, true)).toBe('attesa');
+    // apertura superata col predefinito (null) → il sostituto eredita e conferma
+    const q = pratica([{ primo_documento_conferma: null, superato: true }, { primo_documento_conferma: null }]);
+    expect(fasePratica(q, true)).toBe('confermata');
+  });
+});
+
 describe('aggiornaPratica salva lo stato (D-223, V12)', () => {
   let app: NestExpressApplication;
   let db: PrismaService;
@@ -111,7 +144,7 @@ describe('aggiornaPratica salva lo stato (D-223, V12)', () => {
     await db.utenti.create({
       data: {
         username: 'ammi-pdc', email: 'ammi-pdc@prova-pdc.it', nome: 'Amm Pdc', ruolo: 'amministratore',
-        aree: { create: [{ area: 'dati', livello: 'responsabile' }] },
+        aree: { create: [{ area: 'dati', livello: 'responsabile' }, { area: 'provvigioni', livello: 'responsabile' }] },
         password_hash: await cifra(PW), deve_cambiare_password: false,
       },
     });
@@ -171,5 +204,31 @@ describe('aggiornaPratica salva lo stato (D-223, V12)', () => {
     expect(fatturataDopo.stato).toBe('fatturato');
     expect(fatturataDopo.modificato_il.toISOString()).toBe(fatturataPrima.modificato_il.toISOString());
     expect(await db.registro.findFirst({ where: { codice: 'stato.change_state', entita_id: fatturata.id } })).toBeNull();
+  });
+
+  it('predefinito del fornitore: la proforma arrivata dopo non cambia lo stato e resta registrata', async () => {
+    const { t } = await scenario(true, null);
+    await db.$transaction((tx) => aggiornaPratica(tx, t.id));
+    await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'proforma', numero: 'PF' + scenarioN, data: new Date('2026-10-05'), importo: 100 } });
+    await db.$transaction((tx) => aggiornaPratica(tx, t.id));
+    expect((await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: t.id } })).stato).toBe('confermato');
+    expect(await db.ordini_fornitore_documenti.count({ where: { testata_id: t.id, tipo: 'proforma' } })).toBe(1);
+  });
+
+  it('comando sulla pratica: il cambio di «vale come conferma» ricalcola lo stato e scrive l\'evento', async () => {
+    const { t, d } = await scenario(false, null); // fornitore senza predefinito → inviato
+    await db.$transaction((tx) => aggiornaPratica(tx, t.id));
+    expect((await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: t.id } })).stato).toBe('inviato');
+
+    const a = await apriSessione();
+    await a.put(`/pratiche/${t.id}/documenti/${d.id}`, { primo_documento_conferma: true }).expect(200);
+
+    // lo stato si ricalcola (V12) e il registro tiene prima/dopo
+    expect((await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: t.id } })).stato).toBe('confermato');
+    const ev = await db.registro.findFirst({ where: { codice: 'documento.update', entita_id: d.id }, orderBy: { id: 'desc' } });
+    expect(ev).not.toBeNull();
+    expect((ev!.dettaglio as { prima?: { primo_documento_conferma?: boolean | null } }).prima?.primo_documento_conferma).toBeNull();
+    expect((ev!.dettaglio as { dopo?: { primo_documento_conferma?: boolean | null } }).dopo?.primo_documento_conferma).toBe(true);
+    expect(await db.registro.findFirst({ where: { codice: 'stato.change_state', entita_id: t.id } })).not.toBeNull();
   });
 });

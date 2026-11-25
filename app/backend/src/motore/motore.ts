@@ -80,10 +80,19 @@ export const basePratica = (p: Pratica) => r2(somma(p.documenti.map(baseDoc)));
  *  D-223 §19: vale come conferma anche un ordine con `primo_documento_conferma` (suo o del fornitore). */
 export const valeComeConferma = (d: { primo_documento_conferma: boolean | null }, fornitore: boolean) =>
   d.primo_documento_conferma ?? fornitore;
-export const fasePratica = (p: Pratica, primoDocumentoConferma: boolean) =>
-  p.documenti.some((d) => d.tipo === 'fattura') ? ('fatturata' as const)
-    : p.conferme.length || p.proforma.length || p.ordini.some((d) => valeComeConferma(d, primoDocumentoConferma)) ? ('confermata' as const)
-      : ('attesa' as const);
+/** L'ordine che apre la pratica (D-223 §19): solo il primo, non ogni ordine. Se è stato sostituito (superato),
+ *  il sostituto, che ne eredita il valore «vale come conferma», diventa il riferimento. */
+export const aperturaPratica = (p: Pratica) => p.ordini.find((d) => !d.superato) ?? p.ordini[0];
+export const fasePratica = (p: Pratica, primoDocumentoConferma: boolean) => {
+  if (p.documenti.some((d) => d.tipo === 'fattura')) return 'fatturata' as const;
+  // D-223 §19: solo l'ordine d'apertura vale come conferma (i «parziale» in più no); la proforma non conferma
+  // quando il primo documento è già la conferma (predefinito del fornitore o scelta sul documento d'apertura).
+  const apertura = aperturaPratica(p);
+  const confermaApertura = apertura != null && valeComeConferma(apertura, primoDocumentoConferma);
+  return p.conferme.length || (!primoDocumentoConferma && p.proforma.length) || confermaApertura
+    ? ('confermata' as const)
+    : ('attesa' as const);
+};
 /** Il cliente ha pagato (D-60): basta un documento di pagamento. Solo un segno, nessun effetto sui calcoli. */
 export const pagato = (p: Pratica) => p.pagamenti.length > 0;
 
