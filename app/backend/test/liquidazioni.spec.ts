@@ -163,7 +163,7 @@ describe('GET /api/liquidazioni', () => {
   });
 
   it('trimestre chiuso: dalla fotografia salvata', async () => {
-    const liq = await db.liquidazioni.findUniqueOrThrow({ where: { anno_trimestre: { anno: 2026, trimestre: 2 } }, include: { autore: true } });
+    const liq = await db.liquidazioni.findUniqueOrThrow({ where: { linea_anno_trimestre: { linea: 'rappresentanza', anno: 2026, trimestre: 2 } }, include: { autore: true } });
     const b = await pagina(2026, 2);
     const f = liq.totali as any;
     expect(b.stato.chiave).toBe('chiusa');
@@ -473,7 +473,7 @@ describe('chiusura del trimestre', () => {
       const righe = righeLiquidazione(prima, 2026, 3);
       const b = (await chiudi(2026, 3).expect(200)).body;
       expect(b).toMatchObject({ stato: { chiave: 'chiusa' }, chiusura: { possibile: false }, chiusa_da: 'Prova resp-liq' });
-      const liq = await db.liquidazioni.findUniqueOrThrow({ where: { anno_trimestre: { anno: 2026, trimestre: 3 } }, include: { documenti: true, storni: true } });
+      const liq = await db.liquidazioni.findUniqueOrThrow({ where: { linea_anno_trimestre: { linea: 'rappresentanza', anno: 2026, trimestre: 3 } }, include: { documenti: true, storni: true } });
       expect(liq.totali).toEqual(j(fotografiaLiquidazione(prima, righe)));
       expect(liq.documenti.map((d) => String(d.id)).sort()).toEqual(righe.filter((r) => r.liquidabile && !r.voce).map((r) => r.documento_id).sort());
       expect(liq.storni.map((r) => String(r.id)).sort()).toEqual(righe.flatMap((r) => r.riga_bollettino_id ?? []).sort());
@@ -488,7 +488,7 @@ describe('chiusura del trimestre', () => {
 
     it('il trimestre chiuso non si ricalcola: dati cambiati dopo, stessa pagina; le voci liquidate non passano al trimestre dopo', async () => {
       const prima3 = await pagina(2026, 3);
-      const liq = await db.liquidazioni.findUniqueOrThrow({ where: { anno_trimestre: { anno: 2026, trimestre: 3 } }, include: { documenti: true } });
+      const liq = await db.liquidazioni.findUniqueOrThrow({ where: { linea_anno_trimestre: { linea: 'rappresentanza', anno: 2026, trimestre: 3 } }, include: { documenti: true } });
       const d = liq.documenti[0];
       await db.ordini_fornitore_documenti.update({ where: { id: d.id }, data: { importo: d.importo.times(10) } });
       expect(SENZA_PAGINA(await pagina(2026, 3))).toEqual(SENZA_PAGINA(prima3));
@@ -542,7 +542,7 @@ describe('due chiusure insieme (V13, D-36)', () => {
       const esiti = await Promise.allSettled([r.post('/liquidazioni/2027/1/chiudi'), r.post('/liquidazioni/2027/1/chiudi')]);
       const stati = esiti.map((e) => (e.status === 'fulfilled' ? e.value.status : 0)).sort();
       expect(stati).toEqual([200, 409]);
-      const liq = await db.liquidazioni.findUniqueOrThrow({ where: { anno_trimestre: { anno: 2027, trimestre: 1 } } });
+      const liq = await db.liquidazioni.findUniqueOrThrow({ where: { linea_anno_trimestre: { linea: 'rappresentanza', anno: 2027, trimestre: 1 } } });
       expect(await db.liquidazioni.count({ where: { anno: 2027, trimestre: 1 } })).toBe(1);
       expect(await db.ordini_fornitore_documenti.count({ where: { liquidazione_id: liq.id } })).toBe(atteso);
     } finally {

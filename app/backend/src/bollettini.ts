@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { importaRigheDalPdf } from './bollettino';
-import { giornoRoma } from './motore/dati';
+import { LINEA_RAPPRESENTANZA, giornoRoma } from './motore/dati';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
 
@@ -157,12 +157,12 @@ export class BollettiniController {
         }
 
         const gia = await tx.bollettini_testata.findUnique({
-          where: { fornitore_id_mese_anno: { fornitore_id, mese: b.mese, anno: b.anno } }, select: { id: true },
+          where: { fornitore_id_linea_mese_anno: { fornitore_id, linea: LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno } }, select: { id: true },
         });
         if (gia) throw new ConflictException(`Il bollettino di ${b.mese}/${b.anno} di ${f.fornitore} c'è già: aprilo per verificarlo`);
 
         const t = await tx.bollettini_testata.create({
-          data: { fornitore_id, mese: b.mese, anno: b.anno },
+          data: { fornitore_id, linea: LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno }, // D-226 §19: oggi tutto in Rappresentanza
         });
         // D-140: il PDF legato al bollettino del suo fornitore e mese è «abbinato», come quello di una pratica:
         // «da controllare» si conta con lo stato, senza filtri a parte

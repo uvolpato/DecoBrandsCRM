@@ -4,7 +4,7 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
-import { type Dati, caricaDati, giornoRoma } from './motore/dati';
+import { type Dati, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { analisiTrimestre, anomaliaProvvigione, descrizioneAnomalia, documentoPerId, fotografiaLiquidazione, giorni, limiti, r2, righeLiquidazione, trimestre } from './motore/motore';
 import { congelaDocumenti } from './pratiche';
 import { PrismaService } from './prisma.service';
@@ -185,15 +185,15 @@ export class LiquidazioniController {
     // ponytail: 30 s perché carica tutti i dati (caricaDati); caricamento parziale quando i dati crescono
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM fornitori ORDER BY id FOR UPDATE`;
-      // ponytail: la riga della liquidazione nasce qui; due chiusure insieme si fermano sul blocco dei fornitori e su UNIQUE(anno, trimestre)
-      if (await tx.liquidazioni.findUnique({ where: { anno_trimestre: { anno: a, trimestre: t } } })) throw new ConflictException('Trimestre già liquidato');
+      // ponytail: la riga della liquidazione nasce qui; due chiusure insieme si fermano sul blocco dei fornitori e su UNIQUE(linea, anno, trimestre)
+      if (await tx.liquidazioni.findUnique({ where: { linea_anno_trimestre: { linea: LINEA_RAPPRESENTANZA, anno: a, trimestre: t } } })) throw new ConflictException('Trimestre già liquidato');
       const S = await caricaDati(tx);
       const righe = righeLiquidazione(S, a, t);
       const motivo = bloccoChiusura(S, stato(S, a, t, undefined), righe, a, t);
       if (motivo) throw new ConflictException(motivo);
       const foto = fotografiaLiquidazione(S, righe);
-      const liq = await tx.liquidazioni.create({ data: { anno: a, trimestre: t, chiusa_da: ctx.utente_id ?? null, totali: foto } }).catch((e) => {
-        // senza fornitori da bloccare due chiusure insieme arrivano qui: la seconda trova UNIQUE(anno, trimestre)
+      const liq = await tx.liquidazioni.create({ data: { linea: LINEA_RAPPRESENTANZA, anno: a, trimestre: t, chiusa_da: ctx.utente_id ?? null, totali: foto } }).catch((e) => {
+        // senza fornitori da bloccare due chiusure insieme arrivano qui: la seconda trova UNIQUE(linea, anno, trimestre)
         throw e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' ? new ConflictException('Trimestre già liquidato') : e;
       });
       const documenti = righe.filter((r) => r.liquidabile && !r.voce).map((r) => BigInt(r.documento_id));

@@ -211,7 +211,7 @@ describe('motore §10 = prototipo', () => {
   });
 
   it('trimestre chiuso: fotografia del prospetto e documenti legati (D-33, D-34)', async () => {
-    const liq = await db.liquidazioni.findUniqueOrThrow({ where: { anno_trimestre: { anno: 2026, trimestre: 2 } }, include: { documenti: true } });
+    const liq = await db.liquidazioni.findUniqueOrThrow({ where: { linea_anno_trimestre: { linea: 'rappresentanza', anno: 2026, trimestre: 2 } }, include: { documenti: true } });
     // come alla chiusura: era chiuso solo il 1° trimestre
     const prima = { ...S, liquidazioni_chiuse: S.liquidazioni_chiuse.filter((x) => x.trimestre === 1) };
     const righe = m.righeLiquidazione(prima, 2026, 2);

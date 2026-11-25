@@ -102,7 +102,7 @@ describe('scaglioni ed eccezioni', () => {
   it('soglia unica per versione, percentuali 0–100', async () => {
     const ins = `INSERT INTO provvigioni_scaglioni (fornitore_id, sconto_min, pct_agente, pct_subagente, valido_dal) VALUES (1, $1, $2, 0, '2025-01-01')`;
     expect(await errore(ins, [5, 13])).toBe('');
-    expect(await errore(ins, [5, 12])).toMatch('provvigioni_scaglioni_fornitore_id_sconto_min_valido_dal_key');
+    expect(await errore(ins, [5, 12])).toMatch('provvigioni_scaglioni_fornitore_id_linea_sconto_min_valido__key');
     expect(await errore(ins, [10, 120])).toMatch('provvigioni_scaglioni_pct_check');
   });
 
@@ -115,6 +115,32 @@ describe('scaglioni ed eccezioni', () => {
     expect(await errore(ins, [1, 5, 4, '2026-03-01', null])).toBe(''); // altro sconto
     expect(await errore(ins, [1, 10, 4, '2026-03-01', '2026-03-01'])).toMatch('provvigioni_eccezioni_periodo_check');
     expect(await errore(ins, [1, 10, 101, '2026-03-01', null])).toMatch('provvigioni_eccezioni_pct_check');
+  });
+});
+
+describe('linea Rappresentanza / Distribuzione (D-226)', () => {
+  it('bollettini: uno per fornitore × linea × mese; linee diverse ammesse', async () => {
+    const ins = `INSERT INTO bollettini_testata (id, fornitore_id, linea, mese, anno) VALUES ($1, 1, $2, 3, 2026)`;
+    expect(await errore(ins, [2, 'distribuzione'])).toBe(''); // altra linea: stesso fornitore e mese
+    expect(await errore(ins, [3, 'rappresentanza'])).toMatch('bollettini_testata_fornitore_id_linea_mese_anno_key');
+  });
+
+  it('liquidazioni: una per linea × trimestre; linee diverse ammesse', async () => {
+    const ins = `INSERT INTO liquidazioni (id, linea, anno, trimestre, chiusa_da, totali) VALUES ($1, $2, 2026, 1, 1, '{}')`;
+    expect(await errore(ins, [2, 'distribuzione'])).toBe('');
+    expect(await errore(ins, [3, 'rappresentanza'])).toMatch('liquidazioni_linea_anno_trimestre_key');
+  });
+
+  it('interscambio: periodi sovrapposti su linee diverse ammessi, sulla stessa linea no', async () => {
+    const ins = `INSERT INTO interscambio (subagente_id, cliente_id, fornitore_id, valido_dal, linea) VALUES (1, 1, 1, '2026-01-01', $1)`;
+    expect(await errore(ins, ['rappresentanza'])).toBe('');
+    expect(await errore(ins, ['distribuzione'])).toBe('');
+    expect(await errore(ins, ['rappresentanza'])).toMatch('interscambio_cliente_periodo_excl');
+  });
+
+  it('linea fuori dai valori ammessi rifiutata', async () => {
+    expect(await errore(`INSERT INTO bollettini_testata (fornitore_id, linea, mese, anno) VALUES (1, 'altro', 4, 2026)`))
+      .toMatch('bollettini_testata_linea_check');
   });
 });
 

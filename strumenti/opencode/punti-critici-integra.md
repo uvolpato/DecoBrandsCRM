@@ -24,5 +24,11 @@ Da vedere uno per uno alla fine.
    - le P.IVA estere senza prefisso (es. DE a 9 cifre) ora si accettano (prima scartate come mancanti);
    - tolte le prove del vecchio modello a versioni (D-46, D-152 «stessa P.IVA», `piva_doppia`);
    - i soggetti che sono solo sede compaiono nell'elenco Soggetti come «sede di …», non come clienti.
+6b. **P1b — agenti**: la migrazione svuota `agenti`/`subagenti`/`interscambio` con `CASCADE`, che
+   arriva anche alle pratiche (FK `agente_id` ancora presente): innocuo solo perché P1a svuota prima;
+   P1a e P1b vanno applicate **insieme**. `ordini_fornitore_testata.agente_id` tolto (il subagente si
+   ricava da `interscambio`). Pagina Subagenti in sola lettura (dati da Integra). `030` = «nessun
+   subagente» in un punto solo (`CODICE_DIREZIONE`). Nome del subagente calcolato in due posti (motore e
+   SQL di `pratiche.ts`): da tenere allineati.
 7. **Documentazione**: §19 D-224 dice «251 sedi» (sono 255 righe, 253 soggetti); le sezioni «Da
    documentare» dei resoconti vanno riportate in spec, guida e piano in un pacchetto finale.

@@ -14,6 +14,10 @@ const id = (x: bigint) => String(x);
 /** D-225 §19: `030` DIREZIONALE = Decobrands stessa, non un subagente da pagare. Un solo punto di
  *  verità, usato dal motore (componi) e da chi elenca i subagenti: nei calcoli vale «nessun subagente». */
 export const CODICE_DIREZIONE = '030';
+/** D-226 §19: le due linee (Rappresentanza = agenzia di oggi, Distribuzione = vendita diretta). Un solo
+ *  punto di verità per il tipo; la colonna `linea` sulle tabelle dei fatti ha lo stesso CHECK. */
+export type Linea = 'rappresentanza' | 'distribuzione';
+export const LINEA_RAPPRESENTANZA: Linea = 'rappresentanza';
 /** Nome di un agente/subagente dal suo soggetto (D-225): persona = nome cognome, altrimenti ragione sociale. */
 export const nomeAgente = (s: { ragione_sociale: string; cognome: string | null; nome: string | null }) =>
   (s.cognome || s.nome) ? [s.nome, s.cognome].filter(Boolean).join(' ') : s.ragione_sociale;
@@ -152,7 +156,7 @@ export async function caricaDati(db: Db, oggi = giornoRoma(new Date())) {
 export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRoma(new Date())) {
   const t = await db.ordini_fornitore_testata.findUnique({ where: { id: pratica }, include: CON_PRATICA });
   if (!t) return null;
-  const { cliente_id, fornitore_id } = t;
+  const { cliente_id, fornitore_id, linea } = t;
   const rif = await db.ordini_fornitore_documenti.findMany({
     where: { id: { in: t.documenti.flatMap((d) => d.fattura_id ?? []) } }, select: { testata_id: true, data: true },
   });
@@ -164,18 +168,18 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
   const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini] = await Promise.all([
     db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
     db.clienti.findMany({ where: { id: cliente_id }, include: { soggetto: true } }),
-    db.agenti.findMany({ where: { agenzie: { some: { cliente_id, fornitore_id } } }, include: { soggetto: true } }),
-    db.provvigioni_scaglioni.findMany({ where: { fornitore_id }, orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany({ where: { fornitore_id } }),
-    db.interscambio.findMany({ where: { cliente_id, fornitore_id }, orderBy: { id: 'asc' } }),
+    db.agenti.findMany({ where: { agenzie: { some: { cliente_id, fornitore_id, linea } } }, include: { soggetto: true } }),
+    db.provvigioni_scaglioni.findMany({ where: { fornitore_id, linea }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { fornitore_id, linea } }),
+    db.interscambio.findMany({ where: { cliente_id, fornitore_id, linea }, orderBy: { id: 'asc' } }),
     db.ordini_fornitore_testata.findMany({
       where: { OR: [
         { id: { in: [pratica, ...rif.map((r) => r.testata_id)] } },
-        ...(mesi.length ? [{ cliente_id, fornitore_id, documenti: { some: { tipo: 'fattura', OR: mesi } } }] : []),
+        ...(mesi.length ? [{ cliente_id, fornitore_id, linea, documenti: { some: { tipo: 'fattura', OR: mesi } } }] : []),
       ] },
       orderBy: { id: 'asc' }, include: CON_PRATICA,
     }),
-    db.bollettini_testata.findMany({ where: { fornitore_id }, orderBy: { id: 'asc' }, include: CON_RIGHE }), // stato d'incasso (§5.14)
+    db.bollettini_testata.findMany({ where: { fornitore_id, linea }, orderBy: { id: 'asc' }, include: CON_RIGHE }), // stato d'incasso (§5.14)
   ]);
   return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
 }
@@ -187,29 +191,29 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
 export async function caricaDatiBollettino(db: Db, bollettino: bigint, oggi = giornoRoma(new Date())) {
   const b = await db.bollettini_testata.findUnique({ where: { id: bollettino }, include: CON_RIGHE });
   if (!b) return null;
-  const { fornitore_id } = b;
+  const { fornitore_id, linea } = b;
   const dal = new Date(Date.UTC(b.anno, b.mese - 1, 1)), al = new Date(Date.UTC(b.anno, b.mese, 1));
   const [fornitori, testate, scaglioni, eccezioni] = await Promise.all([
     db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
     db.ordini_fornitore_testata.findMany({
-      where: { fornitore_id, documenti: { some: { tipo: { in: ['fattura', 'nota_credito'] }, OR: [
+      where: { fornitore_id, linea, documenti: { some: { tipo: { in: ['fattura', 'nota_credito'] }, OR: [
         { data: { gte: dal, lt: al } },
         { id: { in: b.righe.flatMap((r) => r.documento_id ?? []) } },
         { numero: { in: b.righe.filter((r) => !r.documento_id).map((r) => r.fattura_numero) } },
       ] } } },
       orderBy: { id: 'asc' }, include: CON_PRATICA,
     }),
-    db.provvigioni_scaglioni.findMany({ where: { fornitore_id }, orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany({ where: { fornitore_id } }),
+    db.provvigioni_scaglioni.findMany({ where: { fornitore_id, linea }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { fornitore_id, linea } }),
   ]);
   const clienti = [...new Set(testate.map((t) => t.cliente_id))];
   const delMese = testate.flatMap((t) => t.documenti).filter((d) => fiscale(d.tipo) && d.data >= dal && d.data < al);
   const [cl, interscambio, altri] = await Promise.all([
     db.clienti.findMany({ where: { id: { in: clienti } }, include: { soggetto: true } }),
-    db.interscambio.findMany({ where: { fornitore_id, cliente_id: { in: clienti } }, orderBy: { id: 'asc' } }),
+    db.interscambio.findMany({ where: { fornitore_id, linea, cliente_id: { in: clienti } }, orderBy: { id: 'asc' } }),
     fornitori[0]?.tipo_provvigione === 'maturato' && delMese.length
       ? db.bollettini_testata.findMany({
-        where: { fornitore_id, id: { not: b.id }, righe: { some: { OR: [
+        where: { fornitore_id, linea, id: { not: b.id }, righe: { some: { OR: [
           { documento_id: { in: delMese.map((d) => d.id) } },
           { documento_id: null, fattura_numero: { in: delMese.map((d) => d.numero) } },
         ] } } },
