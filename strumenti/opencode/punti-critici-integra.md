@@ -45,5 +45,14 @@ Da vedere uno per uno alla fine.
    è stato **bloccato dai permessi**: serve il tuo via per (a) creare la vista, (b) la prova
    dell'import vero su un db di prova, (c) il giro vero con il rilascio. `--forza` dell'import non è
    una fusione: su un db non vuoto può fallire.
+6f. **`decobrands_db` locale svuotato e reimportato (25/11, via di Ugo)**: copia
+   `../backup-decobrands/decobrands_db-20261125-1043-prima-svuotamento-D228.dump`; viste ricreate come
+   `postgres`; 4 migrazioni applicate (18 pratiche → 0; utenti 2 e impostazioni 6 intatti); import:
+   1083 soggetti, 701 clienti, 116 fornitori, 21 agenti (3 obsoleti), 253 sedi. **Aperti**: 80 P.IVA
+   senza paese (75 fornitori e 5 clienti senza `cli_stacod`, 9 agenti: la vista non ha il paese) →
+   pacchetto `paese-piva` dopo P3; 3 clienti e 2 sedi con P.IVA IT di 12 cifre, 1 cliente con P.IVA di
+   1 carattere (dati di Integra da correggere). Le 2 destinazioni senza soggetto (riga vuota codice 0;
+   `SA` 3165 → soggetto 3169 inesistente) si ignorano. **Produzione** (altro server): ancora da fare
+   con push + `deploy.cmd` + viste come `postgres` + `importa-integra.ts`.
 7. **Documentazione**: §19 D-224 dice «251 sedi» (sono 255 righe, 253 soggetti); le sezioni «Da
    documentare» dei resoconti vanno riportate in spec, guida e piano in un pacchetto finale.

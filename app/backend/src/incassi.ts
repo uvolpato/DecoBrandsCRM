@@ -1,9 +1,9 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseIntPipe, Post, Put, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
-import { caricaDati, giornoRoma } from './motore/dati';
+import { type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { pagamentiDaSollecitare, r2 } from './motore/motore';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
@@ -28,6 +28,11 @@ class IncassoDocumento {
 }
 class RegistraSollecito {
   @IsInt() @Min(1) cliente_id!: number;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
+}
+
+class FiltroIncassi {
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
 @Controller()
@@ -38,8 +43,8 @@ export class IncassiController {
    *  (maturato oltre i giorni d'incasso), dalla più vecchia, con un testo già pronto per cliente. */
   @Get('pagamenti/solleciti')
   @Richiede('provvigioni.consulta')
-  async elenco() {
-    const S = await caricaDati(this.db);
+  async elenco(@Query() q: FiltroIncassi) {
+    const S = await caricaDati(this.db, undefined, q.linea ?? LINEA_RAPPRESENTANZA);
     const voci = pagamentiDaSollecitare(S);
     const per = new Map<string, Voce[]>();
     for (const v of voci) (per.get(v.cliente_id) ?? per.set(v.cliente_id, []).get(v.cliente_id)!).push(v);
@@ -101,7 +106,7 @@ export class IncassiController {
     const ctx = contesto(req);
     // ponytail: 30 s perché caricaDati legge tutto; il caricamento parziale è A7-25 (dipende da A7-21)
     return this.db.$transaction(async (tx) => {
-      const voci = pagamentiDaSollecitare(await caricaDati(tx)).filter((v) => v.cliente_id === String(b.cliente_id));
+      const voci = pagamentiDaSollecitare(await caricaDati(tx, undefined, b.linea ?? LINEA_RAPPRESENTANZA)).filter((v) => v.cliente_id === String(b.cliente_id));
       if (!voci.length) throw new NotFoundException('Nessuna fattura da sollecitare per questo cliente');
       const ids = voci.map((v) => BigInt(v.documento_id));
       await tx.$queryRaw`SELECT id FROM ordini_fornitore_documenti WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;

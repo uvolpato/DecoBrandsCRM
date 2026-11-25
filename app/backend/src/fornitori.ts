@@ -9,7 +9,7 @@ import {
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { unico } from './clienti';
-import { giornoRoma, iso, nomeAgente, ultimaChiusura } from './motore/dati';
+import { giornoRoma, iso, nomeAgente, ultimaChiusura, type Linea, LINEE, LINEA_RAPPRESENTANZA } from './motore/dati';
 import { piuGiorni } from './motore/motore';
 import { aggiornaAnomalieFornitore, aggiornaPratica, ricalcolaDocumentiAperti } from './pratiche';
 import { PrismaService } from './prisma.service';
@@ -53,6 +53,7 @@ export const Data = () => applyDecorators(Matches(/^\d{4}-\d{2}-\d{2}$/, { messa
 
 class ScaglioniVersione {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ScaglioneNuovo) scaglioni!: ScaglioneNuovo[];
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 class NuovePercentuali extends ScaglioniVersione {
   @Data() valido_dal!: string;
@@ -64,37 +65,42 @@ class NuovaEccezione {
   @Pct() sconto_min!: number;
   @Pct() pct_personale!: number;
   @Data() valido_dal!: string;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 class ModificaEccezione {
   @Pct() pct_personale!: number;
   @Facoltativo() @Data() valido_dal?: string;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 class CambiaEccezione {
   @Pct() pct_personale!: number;
   @Data() dal!: string;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 class TerminaEccezione {
   @Data() al!: string;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 class FiltroEccezioni {
   @IsOptional() @Type(() => Number) @IsInt() subagente_id?: number;
   @IsOptional() @Type(() => Number) @IsInt() fornitore_id?: number;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
 type Db = Prisma.TransactionClient | PrismaService;
 const nomeSub = (s: { soggetto: { ragione_sociale: string; cognome: string | null; nome: string | null } }) => nomeAgente(s.soggetto); // D-225: nome dal soggetto
 
 /** Versioni delle percentuali del fornitore, dalla più recente; in vigore = la più recente con valido_dal ≤ oggi (D-25).
- *  Per ogni scaglione le eccezioni personali che valgono in qualche giorno della versione (D-51). */
-async function percentualiFornitore(db: Db, fid: bigint) {
+ *  Per ogni scaglione le eccezioni personali che valgono in qualche giorno della versione (D-51). D-226 §19: tutto per linea. */
+async function percentualiFornitore(db: Db, fid: bigint, linea: string = LINEA_RAPPRESENTANZA) {
   const oggi = giornoRoma(new Date());
   const [sc, agenzie, ecc, chiusura] = await Promise.all([
-    db.provvigioni_scaglioni.findMany({ where: { fornitore_id: fid }, orderBy: [{ valido_dal: 'desc' }, { sconto_min: 'asc' }] }),
-    db.interscambio.findMany({ where: { fornitore_id: fid }, select: { sconto: true } }),
+    db.provvigioni_scaglioni.findMany({ where: { fornitore_id: fid, linea }, orderBy: [{ valido_dal: 'desc' }, { sconto_min: 'asc' }] }),
+    db.interscambio.findMany({ where: { fornitore_id: fid, linea }, select: { sconto: true } }),
     db.provvigioni_eccezioni.findMany({
-      where: { fornitore_id: fid }, include: { agente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } }, orderBy: [{ valido_dal: 'asc' }, { id: 'asc' }],
+      where: { fornitore_id: fid, linea }, include: { agente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } }, orderBy: [{ valido_dal: 'asc' }, { id: 'asc' }],
     }),
-    ultimaChiusura(db, fid),
+    ultimaChiusura(db, fid, linea),
   ]);
   const date = [...new Set(sc.map((s) => iso(s.valido_dal)))];
   const in_vigore = date.find((d) => d <= oggi) ?? null;
@@ -136,8 +142,8 @@ function giornoDa(d: string) {
 const ggmmaaaa = (d: string) => { const [a, m, g] = d.split('-'); return g + '/' + m + '/' + a; };
 
 /** D-51 §19: un cambio vale da una data in poi e la data non cade in un periodo chiuso; 409 altrimenti. */
-export async function dopoChiusura(tx: Db, fid: bigint, data: string, testo: (chiusura: string) => string) {
-  const c = await ultimaChiusura(tx, fid);
+export async function dopoChiusura(tx: Db, fid: bigint, data: string, testo: (chiusura: string) => string, linea: string = LINEA_RAPPRESENTANZA) {
+  const c = await ultimaChiusura(tx, fid, linea);
   if (c && data <= c) throw new ConflictException(testo(c));
 }
 const usate = (d: string) => (c: string) =>
@@ -152,24 +158,24 @@ async function fornitoreBloccato(tx: Db, id: number | bigint) {
 }
 
 /** Soglie della versione che precede e di quella che segue la data (null se non c'è). */
-async function versioniVicine(tx: Db, fid: bigint, dal: Date) {
+async function versioniVicine(tx: Db, fid: bigint, dal: Date, linea: string = LINEA_RAPPRESENTANZA) {
   const soglie = async (v: { valido_dal: Date } | null) => v && {
     data: iso(v.valido_dal),
-    soglie: (await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: fid, valido_dal: v.valido_dal } })).map((x) => Number(x.sconto_min)),
+    soglie: (await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: fid, linea, valido_dal: v.valido_dal } })).map((x) => Number(x.sconto_min)),
   };
   const [prima, dopo] = await Promise.all([
-    tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid, valido_dal: { lt: dal } }, orderBy: { valido_dal: 'desc' } }),
-    tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid, valido_dal: { gt: dal } }, orderBy: { valido_dal: 'asc' } }),
+    tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid, linea, valido_dal: { lt: dal } }, orderBy: { valido_dal: 'desc' } }),
+    tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid, linea, valido_dal: { gt: dal } }, orderBy: { valido_dal: 'asc' } }),
   ]);
   return { prima: await soglie(prima), dopo: await soglie(dopo) };
 }
 
 /** Ogni versione ha tutte le soglie di quella che la precede, anche quando se ne infila una fra due: il motore
  *  sceglie la versione per soglia e una soglia omessa resterebbe in vigore con la versione vecchia (D-25, D-51). */
-async function controllaSoglie(tx: Db, fid: bigint, dal: Date, scaglioni: ScaglioneNuovo[]) {
+async function controllaSoglie(tx: Db, fid: bigint, dal: Date, scaglioni: ScaglioneNuovo[], linea: string = LINEA_RAPPRESENTANZA) {
   const soglie = scaglioni.map((s) => s.sconto_min);
   if (new Set(soglie).size !== soglie.length) throw new BadRequestException('Uno sconto è ripetuto');
-  const { prima, dopo } = await versioniVicine(tx, fid, dal);
+  const { prima, dopo } = await versioniVicine(tx, fid, dal, linea);
   const manca = prima?.soglie.find((x) => !soglie.includes(x));
   if (manca !== undefined) throw new BadRequestException(`Manca lo sconto ${manca} %: la versione comprende tutti gli scaglioni di quella dal ${ggmmaaaa(prima!.data)}`);
   const nuova = dopo && soglie.find((x) => !dopo.soglie.includes(x));
@@ -179,10 +185,10 @@ async function controllaSoglie(tx: Db, fid: bigint, dal: Date, scaglioni: Scagli
 }
 
 /** Un'eccezione valida fra `dal` e la versione dopo deve trovare la sua soglia fra quelle che restano (D-51). */
-async function controllaOrfane(tx: Db, fid: bigint, dal: Date, restano: number[], fino: string | undefined) {
+async function controllaOrfane(tx: Db, fid: bigint, dal: Date, restano: number[], fino: string | undefined, linea: string = LINEA_RAPPRESENTANZA) {
   const orfana = await tx.provvigioni_eccezioni.findFirst({
     where: {
-      fornitore_id: fid, sconto_min: { notIn: restano },
+      fornitore_id: fid, linea, sconto_min: { notIn: restano },
       ...(fino ? { valido_dal: { lt: new Date(fino) } } : {}),
       OR: [{ valido_al: null }, { valido_al: { gt: dal } }],
     },
@@ -199,24 +205,24 @@ function controllaPct(scaglioni: ScaglioneNuovo[]) {
 
 /** D-166 §19: % che il fornitore riconosce a Decobrands sullo scaglione in vigore alla data (soglia più
  *  alta ≤ sconto, versione più recente ≤ data, come il motore `scaglione`). Null se non c'è. */
-export async function pctAgenteAllaData(tx: Db, fid: bigint, sconto: number, dal: string) {
+export async function pctAgenteAllaData(tx: Db, fid: bigint, sconto: number, dal: string, linea: string = LINEA_RAPPRESENTANZA) {
   const sc = await tx.provvigioni_scaglioni.findFirst({
-    where: { fornitore_id: fid, sconto_min: { lte: sconto }, valido_dal: { lte: new Date(dal) } },
+    where: { fornitore_id: fid, linea, sconto_min: { lte: sconto }, valido_dal: { lte: new Date(dal) } },
     orderBy: [{ sconto_min: 'desc' }, { valido_dal: 'desc' }],
   });
   return sc ? Number(sc.pct_agente) : null;
 }
 
 /** D-166 §19: la % del subagente (eccezione personale o agenzia) non supera la % dal fornitore. */
-export async function controllaQuotaSubagente(tx: Db, fid: bigint, sconto: number, dal: string, pctSubagente: number) {
-  const pctAgente = await pctAgenteAllaData(tx, fid, sconto, dal);
+export async function controllaQuotaSubagente(tx: Db, fid: bigint, sconto: number, dal: string, pctSubagente: number, linea: string = LINEA_RAPPRESENTANZA) {
+  const pctAgente = await pctAgenteAllaData(tx, fid, sconto, dal, linea);
   if (pctAgente != null && pctSubagente > pctAgente) {
     throw new BadRequestException(`La percentuale del subagente (${pctSubagente}) supera quella dal fornitore (${pctAgente} % su questo scaglione)`);
   }
 }
 
-const righeScaglioni = (fid: bigint, dal: Date, scaglioni: ScaglioneNuovo[]) =>
-  scaglioni.map((s) => ({ fornitore_id: fid, valido_dal: dal, sconto_min: s.sconto_min, pct_agente: s.pct_agente, pct_subagente: s.pct_subagente }));
+const righeScaglioni = (fid: bigint, dal: Date, scaglioni: ScaglioneNuovo[], linea: string) =>
+  scaglioni.map((s) => ({ fornitore_id: fid, linea, valido_dal: dal, sconto_min: s.sconto_min, pct_agente: s.pct_agente, pct_subagente: s.pct_subagente }));
 const perEvento = (scaglioni: { sconto_min: number | Prisma.Decimal; pct_agente: number | Prisma.Decimal; pct_subagente: number | Prisma.Decimal }[]) =>
   scaglioni.map((s) => ({ sconto_min: Number(s.sconto_min), pct_agente: Number(s.pct_agente), pct_subagente: Number(s.pct_subagente) }));
 
@@ -227,6 +233,8 @@ function mappaFornitore(f: fornitori & { soggetto?: { id: bigint; codice: string
     id: String(f.id),
     ragione_sociale: f.soggetto?.ragione_sociale ?? null,
     piva: pivaTesto(f.soggetto?.piva_paese ?? null, f.soggetto?.piva_numero ?? null),
+    piva_paese: f.soggetto?.piva_paese ?? null,
+    piva_numero: f.soggetto?.piva_numero ?? null,
     paese: f.soggetto?.paese ?? null,
     codice_integra: codice,
     soggetto_id: f.soggetto ? String(f.soggetto.id) : null, // D-224: il master descrive il ruolo
@@ -251,7 +259,12 @@ function mappaScaglione(s: provvigioni_scaglioni) {
     pct_agente: Number(s.pct_agente),
     pct_subagente: Number(s.pct_subagente),
     valido_dal: s.valido_dal.toISOString().slice(0, 10),
+    linea: s.linea, // D-226 §19
   };
+}
+
+class LineaQuery {
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
 @Controller('fornitori')
@@ -260,7 +273,8 @@ export class FornitoriController {
 
   @Get()
   @Richiede('dati.consulta')
-  async elenco() {
+  async elenco(@Query() q: LineaQuery) {
+    const linea = q.linea ?? LINEA_RAPPRESENTANZA;
     const [fornitori, codici, conti] = await Promise.all([
       this.db.fornitori.findMany({
         include: {
@@ -272,7 +286,7 @@ export class FornitoriController {
       // scaglioni in vigore oggi: le soglie con valido_dal ≤ oggi, una per sconto (D-25)
       this.db.$queryRaw<{ fornitore_id: bigint; n: number }[]>`
         SELECT fornitore_id, count(DISTINCT sconto_min)::int AS n FROM provvigioni_scaglioni
-        WHERE valido_dal <= ${giornoRoma(new Date())}::date GROUP BY fornitore_id`,
+        WHERE valido_dal <= ${giornoRoma(new Date())}::date AND linea = ${linea} GROUP BY fornitore_id`,
     ]);
     const codicePer = new Map(codici.map((c) => [String(c.entita_id), c.codice]));
     const contoPer = new Map(conti.map((c) => [String(c.fornitore_id), c.n]));
@@ -286,9 +300,9 @@ export class FornitoriController {
    *  per l'aiuto della finestra dell'agenzia. Il calcolo sta qui, non nel browser. */
   @Get('sconti-in-vigore')
   @Richiede('dati.consulta')
-  async scontiInVigore() {
+  async scontiInVigore(@Query() q: LineaQuery) {
     const righe = await this.db.provvigioni_scaglioni.findMany({
-      where: { valido_dal: { lte: new Date(giornoRoma(new Date())) } },
+      where: { valido_dal: { lte: new Date(giornoRoma(new Date())) }, linea: q.linea ?? LINEA_RAPPRESENTANZA },
       orderBy: [{ valido_dal: 'asc' }, { sconto_min: 'asc' }],
       select: { fornitore_id: true, valido_dal: true, sconto_min: true },
     });
@@ -309,19 +323,20 @@ export class FornitoriController {
 
   @Get(':id')
   @Richiede('dati.consulta')
-  async dettaglio(@Param('id', ParseIntPipe) id: number) {
+  async dettaglio(@Param('id', ParseIntPipe) id: number, @Query() q: LineaQuery) {
+    const linea = q.linea ?? LINEA_RAPPRESENTANZA;
     const [f, inVigore] = await Promise.all([
       this.db.fornitori.findUnique({
         where: { id: BigInt(id) },
         include: {
           soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } },
-          scaglioni: { orderBy: { sconto_min: 'asc' } },
-          agenzie: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true } } } }, subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } } },
+          scaglioni: { where: { linea }, orderBy: { sconto_min: 'asc' } },
+          agenzie: { where: { linea }, include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true } } } }, subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } } },
         },
       }),
       // D-113: senza una versione delle percentuali valida oggi la pratica non si apre
       this.db.provvigioni_scaglioni.findFirst({
-        where: { fornitore_id: BigInt(id), valido_dal: { lte: new Date(giornoRoma(new Date())) } }, select: { id: true },
+        where: { fornitore_id: BigInt(id), linea, valido_dal: { lte: new Date(giornoRoma(new Date())) } }, select: { id: true },
       }),
     ]);
     if (!f) throw new NotFoundException('Fornitore non trovato');
@@ -400,9 +415,9 @@ export class FornitoriController {
 
   @Get(':id/percentuali')
   @Richiede('dati.consulta')
-  async percentuali(@Param('id', ParseIntPipe) id: number) {
+  async percentuali(@Param('id', ParseIntPipe) id: number, @Query() q: LineaQuery) {
     if (!(await this.db.fornitori.findUnique({ where: { id: BigInt(id) } }))) throw new NotFoundException('Fornitore non trovato');
-    return percentualiFornitore(this.db, BigInt(id));
+    return percentualiFornitore(this.db, BigInt(id), q.linea ?? LINEA_RAPPRESENTANZA);
   }
 
   /** Nuove percentuali da una data (§4.2.2, §5.11, D-25, D-51): una versione di tutti gli scaglioni, anche
@@ -412,20 +427,21 @@ export class FornitoriController {
   async nuovePercentuali(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: NuovePercentuali) {
     return this.db.$transaction(async (tx) => {
       const f = await fornitoreBloccato(tx, id);
-      await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: le nuove percentuali devono valere da una data successiva`);
+      const linea = b.linea ?? LINEA_RAPPRESENTANZA;
+      await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: le nuove percentuali devono valere da una data successiva`, linea);
       const dal = new Date(b.valido_dal);
-      if (await tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: f.id, valido_dal: dal } })) {
+      if (await tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: f.id, linea, valido_dal: dal } })) {
         throw new BadRequestException(`Ci sono già percentuali dal ${ggmmaaaa(b.valido_dal)}: usa la correzione`);
       }
-      await controllaSoglie(tx, f.id, dal, b.scaglioni);
+      await controllaSoglie(tx, f.id, dal, b.scaglioni, linea);
       controllaPct(b.scaglioni); // D-166
-      await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni) });
+      await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni, linea) });
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'scaglione', entita_id: f.id, esito: 'successo', // un evento per versione (§15.2.2)
-        dettaglio: { etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${b.valido_dal}`, fornitore_id: String(f.id), valido_dal: b.valido_dal, scaglioni: perEvento(b.scaglioni) },
+        dettaglio: { etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${b.valido_dal}`, fornitore_id: String(f.id), linea, valido_dal: b.valido_dal, scaglioni: perEvento(b.scaglioni) },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183: scaglioni/percentuali cambiate → ricalcola gli aperti (i congelati restano)
-      return percentualiFornitore(tx, f.id);
+      return percentualiFornitore(tx, f.id, linea);
     });
   }
 
@@ -436,23 +452,24 @@ export class FornitoriController {
     const dal = giornoDa(d);
     return this.db.$transaction(async (tx) => {
       const f = await fornitoreBloccato(tx, id);
-      const prima = await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: f.id, valido_dal: dal }, orderBy: { sconto_min: 'asc' } });
+      const linea = b.linea ?? LINEA_RAPPRESENTANZA;
+      const prima = await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: f.id, linea, valido_dal: dal }, orderBy: { sconto_min: 'asc' } });
       if (!prima.length) throw new NotFoundException('Versione non trovata');
-      await dopoChiusura(tx, f.id, d, usate(d));
-      await controllaSoglie(tx, f.id, dal, b.scaglioni);
+      await dopoChiusura(tx, f.id, d, usate(d), linea);
+      await controllaSoglie(tx, f.id, dal, b.scaglioni, linea);
       controllaPct(b.scaglioni); // D-166
-      await controllaOrfane(tx, f.id, dal, b.scaglioni.map((s) => s.sconto_min), (await versioniVicine(tx, f.id, dal)).dopo?.data);
-      await tx.provvigioni_scaglioni.deleteMany({ where: { fornitore_id: f.id, valido_dal: dal } });
-      await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni) });
+      await controllaOrfane(tx, f.id, dal, b.scaglioni.map((s) => s.sconto_min), (await versioniVicine(tx, f.id, dal, linea)).dopo?.data, linea);
+      await tx.provvigioni_scaglioni.deleteMany({ where: { fornitore_id: f.id, linea, valido_dal: dal } });
+      await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni, linea) });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'scaglione', entita_id: f.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), valido_dal: d,
+          etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), linea, valido_dal: d,
           prima: { scaglioni: perEvento(prima) }, dopo: { scaglioni: perEvento(b.scaglioni) },
         },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183
-      return percentualiFornitore(tx, f.id);
+      return percentualiFornitore(tx, f.id, linea);
     });
   }
 
@@ -460,22 +477,23 @@ export class FornitoriController {
   @Delete(':id/percentuali/:valido_dal')
   @HttpCode(204)
   @Richiede('dati.condizioni')
-  async eliminaPercentuali(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('valido_dal') d: string) {
+  async eliminaPercentuali(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('valido_dal') d: string, @Query() q: LineaQuery) {
     const dal = giornoDa(d);
+    const linea = q.linea ?? LINEA_RAPPRESENTANZA;
     await this.db.$transaction(async (tx) => {
       const f = await fornitoreBloccato(tx, id);
-      const righe = await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: f.id, valido_dal: dal }, orderBy: { sconto_min: 'asc' } });
+      const righe = await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: f.id, linea, valido_dal: dal }, orderBy: { sconto_min: 'asc' } });
       if (!righe.length) throw new NotFoundException('Versione non trovata');
-      await dopoChiusura(tx, f.id, d, usate(d));
-      if (!(await tx.provvigioni_scaglioni.count({ where: { fornitore_id: f.id, valido_dal: { not: dal } } }))) {
+      await dopoChiusura(tx, f.id, d, usate(d), linea);
+      if (!(await tx.provvigioni_scaglioni.count({ where: { fornitore_id: f.id, linea, valido_dal: { not: dal } } }))) {
         throw new ConflictException('È l\'unica versione delle percentuali: correggila invece di eliminarla');
       }
-      const { prima, dopo } = await versioniVicine(tx, f.id, dal);
-      await controllaOrfane(tx, f.id, dal, prima?.soglie ?? [], dopo?.data); // dopo l'eliminazione vale la versione prima
-      await tx.provvigioni_scaglioni.deleteMany({ where: { fornitore_id: f.id, valido_dal: dal } });
+      const { prima, dopo } = await versioniVicine(tx, f.id, dal, linea);
+      await controllaOrfane(tx, f.id, dal, prima?.soglie ?? [], dopo?.data, linea); // dopo l'eliminazione vale la versione prima
+      await tx.provvigioni_scaglioni.deleteMany({ where: { fornitore_id: f.id, linea, valido_dal: dal } });
       await logEvent(tx, {
         tipo: 'crud', azione: 'delete', entita: 'scaglione', entita_id: f.id, esito: 'successo',
-        dettaglio: { etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), valido_dal: d, scaglioni: perEvento(righe) },
+        dettaglio: { etichetta: `${f.soggetto?.ragione_sociale ?? ''} · dal ${d}`, fornitore_id: String(f.id), linea, valido_dal: d, scaglioni: perEvento(righe) },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183
     });
@@ -491,11 +509,11 @@ type EccezioneCompleta = Prisma.provvigioni_eccezioniGetPayload<{ include: typeo
 
 /** Ritorno per le pagine: % standard dello scaglione alla data di oggi, tenuta dentro il periodo della riga
  *  (valido_dal se futura, valido_al se finita); modificabile = tutto il periodo dopo l'ultima chiusura. */
-async function mappaEccezioni(db: Db, ee: EccezioneCompleta[]) {
+async function mappaEccezioni(db: Db, ee: EccezioneCompleta[], linea: string = LINEA_RAPPRESENTANZA) {
   const fids = [...new Set(ee.map((e) => e.fornitore_id))];
   const [sc, chiusure] = await Promise.all([
-    db.provvigioni_scaglioni.findMany({ where: { fornitore_id: { in: fids } }, orderBy: { valido_dal: 'desc' } }),
-    Promise.all(fids.map((f) => ultimaChiusura(db, f))),
+    db.provvigioni_scaglioni.findMany({ where: { fornitore_id: { in: fids }, linea }, orderBy: { valido_dal: 'desc' } }),
+    Promise.all(fids.map((f) => ultimaChiusura(db, f, linea))),
   ]);
   const chiusa = new Map(fids.map((f, i) => [f, chiusure[i]]));
   const oggi = giornoRoma(new Date());
@@ -519,7 +537,7 @@ async function mappaEccezioni(db: Db, ee: EccezioneCompleta[]) {
     };
   });
 }
-const mappaEccezione = async (db: Db, e: EccezioneCompleta) => (await mappaEccezioni(db, [e]))[0];
+const mappaEccezione = async (db: Db, e: EccezioneCompleta, linea: string = LINEA_RAPPRESENTANZA) => (await mappaEccezioni(db, [e], linea))[0];
 const etichettaEcc = (e: EccezioneCompleta) => `${nomeSub(e.agente)} · ${e.fornitore.soggetto?.ragione_sociale ?? ''} ${Number(e.sconto_min)} %`;
 const perEventoEcc = (e: EccezioneCompleta) => ({
   etichetta: etichettaEcc(e), eccezione_id: String(e.id), fornitore_id: String(e.fornitore_id), subagente_id: String(e.subagente_id),
@@ -528,8 +546,8 @@ const perEventoEcc = (e: EccezioneCompleta) => ({
 const SOVRAPPOSTO = 'Periodo sovrapposto: il subagente ha già un\'eccezione su questo sconto in quei giorni';
 
 /** Lo sconto deve essere una soglia del fornitore in vigore alla data. */
-async function controllaSconto(tx: Db, fid: bigint, sconto: number, dal: string) {
-  const sc = await tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid, sconto_min: sconto, valido_dal: { lte: new Date(dal) } } });
+async function controllaSconto(tx: Db, fid: bigint, sconto: number, dal: string, linea: string = LINEA_RAPPRESENTANZA) {
+  const sc = await tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid, linea, sconto_min: sconto, valido_dal: { lte: new Date(dal) } } });
   if (!sc) throw new BadRequestException(`Il fornitore non ha lo sconto ${sconto} % nelle percentuali in vigore al ${dal}`);
 }
 
@@ -547,7 +565,7 @@ async function eccezioneBloccata(tx: Db, id: number) {
 /** Correzione o eliminazione libere solo se tutta la riga vale dopo l'ultima chiusura (D-51). */
 async function rigaAperta(tx: Db, e: EccezioneCompleta) {
   await dopoChiusura(tx, e.fornitore_id, iso(e.valido_dal), (c) =>
-    `L'eccezione dal ${iso(e.valido_dal)} è già usata in un periodo chiuso (fino al ${c}): cambia la percentuale o termina l'eccezione da una data successiva`);
+    `L'eccezione dal ${iso(e.valido_dal)} è già usata in un periodo chiuso (fino al ${c}): cambia la percentuale o termina l'eccezione da una data successiva`, e.linea);
 }
 
 /** Eccezioni personali dei subagenti: per fornitore × sconto, con periodo (D-51). Si scrivono dalla scheda del subagente. */
@@ -559,15 +577,17 @@ export class EccezioniController {
   @Richiede('dati.consulta')
   async elenco(@Query() q: FiltroEccezioni) {
     if (q.subagente_id === undefined && q.fornitore_id === undefined) throw new BadRequestException('Indica subagente_id o fornitore_id');
+    const linea = q.linea ?? LINEA_RAPPRESENTANZA;
     const ee = await this.db.provvigioni_eccezioni.findMany({
       where: {
+        linea,
         ...(q.subagente_id !== undefined ? { subagente_id: BigInt(q.subagente_id) } : {}),
         ...(q.fornitore_id !== undefined ? { fornitore_id: BigInt(q.fornitore_id) } : {}),
       },
       include: conDettagli,
       orderBy: [{ fornitore_id: 'asc' }, { sconto_min: 'asc' }, { valido_dal: 'asc' }],
     });
-    return mappaEccezioni(this.db, ee);
+    return mappaEccezioni(this.db, ee, linea);
   }
 
   @Post()
@@ -575,17 +595,18 @@ export class EccezioniController {
   async crea(@Req() req: Request, @Body() b: NuovaEccezione) {
     return unico(() => this.db.$transaction(async (tx) => {
       const f = await fornitoreBloccato(tx, b.fornitore_id);
+      const linea = b.linea ?? LINEA_RAPPRESENTANZA;
       if (!(await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } }))) throw new NotFoundException('Subagente non trovato');
-      await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`);
-      await controllaSconto(tx, f.id, b.sconto_min, b.valido_dal);
-      await controllaQuotaSubagente(tx, f.id, b.sconto_min, b.valido_dal, b.pct_personale); // D-166
+      await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`, linea);
+      await controllaSconto(tx, f.id, b.sconto_min, b.valido_dal, linea);
+      await controllaQuotaSubagente(tx, f.id, b.sconto_min, b.valido_dal, b.pct_personale, linea); // D-166
       const e = await tx.provvigioni_eccezioni.create({
-        data: { fornitore_id: f.id, subagente_id: BigInt(b.subagente_id), sconto_min: b.sconto_min, pct_personale: b.pct_personale, valido_dal: new Date(b.valido_dal) },
+        data: { fornitore_id: f.id, linea, subagente_id: BigInt(b.subagente_id), sconto_min: b.sconto_min, pct_personale: b.pct_personale, valido_dal: new Date(b.valido_dal) },
         include: conDettagli,
       });
       await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: perEventoEcc(e) }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183: eccezione cambiata → ricalcola gli aperti del fornitore
-      return mappaEccezione(tx, e);
+      return mappaEccezione(tx, e, linea);
     }), SOVRAPPOSTO);
   }
 
@@ -595,14 +616,15 @@ export class EccezioniController {
   async cambia(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: CambiaEccezione) {
     return unico(() => this.db.$transaction(async (tx) => {
       const e = await eccezioneBloccata(tx, id);
+      if (b.linea !== undefined && b.linea !== e.linea) throw new BadRequestException('La linea non corrisponde a quella dell\'eccezione'); // D-226 §19: mai dal browser
       if (b.dal <= iso(e.valido_dal)) throw new BadRequestException(`Il cambio deve valere dopo il ${iso(e.valido_dal)}`);
       if (e.valido_al && b.dal >= iso(e.valido_al)) throw new BadRequestException(`L'eccezione non vale più dal ${iso(e.valido_al)}: il cambio cade fuori dal suo periodo`);
       if (Number(e.pct_personale) === b.pct_personale) throw new BadRequestException('La percentuale è già questa');
-      await dopoChiusura(tx, e.fornitore_id, b.dal, (c) => `Il periodo fino al ${c} è chiuso: il cambio deve valere da una data successiva`);
-      await controllaQuotaSubagente(tx, e.fornitore_id, Number(e.sconto_min), b.dal, b.pct_personale); // D-166
+      await dopoChiusura(tx, e.fornitore_id, b.dal, (c) => `Il periodo fino al ${c} è chiuso: il cambio deve valere da una data successiva`, e.linea);
+      await controllaQuotaSubagente(tx, e.fornitore_id, Number(e.sconto_min), b.dal, b.pct_personale, e.linea); // D-166
       const chiusa = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { valido_al: new Date(b.dal) }, include: conDettagli }); // valido_al escluso
       const nuova = await tx.provvigioni_eccezioni.create({
-        data: { fornitore_id: e.fornitore_id, subagente_id: e.subagente_id, sconto_min: e.sconto_min, pct_personale: b.pct_personale, valido_dal: new Date(b.dal), valido_al: e.valido_al },
+        data: { fornitore_id: e.fornitore_id, linea: e.linea, subagente_id: e.subagente_id, sconto_min: e.sconto_min, pct_personale: b.pct_personale, valido_dal: new Date(b.dal), valido_al: e.valido_al },
         include: conDettagli,
       });
       await logEvent(tx, {
@@ -611,7 +633,7 @@ export class EccezioniController {
       }, contesto(req));
       await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'eccezione', entita_id: nuova.id, esito: 'successo', dettaglio: perEventoEcc(nuova) }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.fornitore_id); // D-183
-      const [c, n] = await mappaEccezioni(tx, [chiusa, nuova]);
+      const [c, n] = await mappaEccezioni(tx, [chiusa, nuova], e.linea);
       return { chiusa: c, nuova: n };
     }), SOVRAPPOSTO);
   }
@@ -623,18 +645,19 @@ export class EccezioniController {
   async termina(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: TerminaEccezione) {
     return unico(() => this.db.$transaction(async (tx) => {
       const e = await eccezioneBloccata(tx, id);
+      if (b.linea !== undefined && b.linea !== e.linea) throw new BadRequestException('La linea non corrisponde a quella dell\'eccezione'); // D-226 §19
       const prima = e.valido_al ? iso(e.valido_al) : null;
       if (b.al <= iso(e.valido_dal)) throw new BadRequestException(`L'eccezione comincia il ${iso(e.valido_dal)}: la fine viene dopo`);
-      const c = await ultimaChiusura(tx, e.fornitore_id);
+      const c = await ultimaChiusura(tx, e.fornitore_id, e.linea);
       if (c && (b.al <= c || (prima && prima <= c))) throw new ConflictException(`Il periodo fino al ${c} è chiuso: l'eccezione può smettere di valere solo dopo il ${c}`);
-      if (prima === b.al) return mappaEccezione(tx, e);
+      if (prima === b.al) return mappaEccezione(tx, e, e.linea);
       const dopo = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { valido_al: new Date(b.al) }, include: conDettagli });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'eccezione', entita_id: e.id, esito: 'successo',
         dettaglio: { etichetta: etichettaEcc(e), prima: { valido_al: prima }, dopo: { valido_al: b.al } },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.fornitore_id); // D-183
-      return mappaEccezione(tx, dopo);
+      return mappaEccezione(tx, dopo, e.linea);
     }), SOVRAPPOSTO);
   }
 
@@ -644,23 +667,24 @@ export class EccezioniController {
   async modifica(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: ModificaEccezione) {
     return unico(() => this.db.$transaction(async (tx) => {
       const e = await eccezioneBloccata(tx, id);
+      if (b.linea !== undefined && b.linea !== e.linea) throw new BadRequestException('La linea non corrisponde a quella dell\'eccezione'); // D-226 §19
       await rigaAperta(tx, e);
       const dal = b.valido_dal ?? iso(e.valido_dal);
-      await controllaQuotaSubagente(tx, e.fornitore_id, Number(e.sconto_min), dal, b.pct_personale); // D-166
+      await controllaQuotaSubagente(tx, e.fornitore_id, Number(e.sconto_min), dal, b.pct_personale, e.linea); // D-166
       if (b.valido_dal !== undefined) {
-        await dopoChiusura(tx, e.fornitore_id, dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`);
-        await controllaSconto(tx, e.fornitore_id, Number(e.sconto_min), dal);
+        await dopoChiusura(tx, e.fornitore_id, dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`, e.linea);
+        await controllaSconto(tx, e.fornitore_id, Number(e.sconto_min), dal, e.linea);
       }
       const prima: Record<string, unknown> = {}, dopoDiff: Record<string, unknown> = {};
       if (Number(e.pct_personale) !== b.pct_personale) { prima.pct_personale = Number(e.pct_personale); dopoDiff.pct_personale = b.pct_personale; }
       if (dal !== iso(e.valido_dal)) { prima.valido_dal = iso(e.valido_dal); dopoDiff.valido_dal = dal; }
-      if (!Object.keys(dopoDiff).length) return mappaEccezione(tx, e);
+      if (!Object.keys(dopoDiff).length) return mappaEccezione(tx, e, e.linea);
       const dopo = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { pct_personale: b.pct_personale, valido_dal: new Date(dal) }, include: conDettagli });
       await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: { etichetta: etichettaEcc(e), prima, dopo: dopoDiff },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.fornitore_id); // D-183
-      return mappaEccezione(tx, dopo);
+      return mappaEccezione(tx, dopo, e.linea);
     }), SOVRAPPOSTO);
   }
 

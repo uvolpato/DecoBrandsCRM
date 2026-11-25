@@ -5,7 +5,7 @@ import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength,
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { righePagina } from './impostazioni';
-import { CON_PRATICA, type Dati, caricaDatiPratica, giornoRoma, iso, praticaDaDb } from './motore/dati';
+import { CON_PRATICA, type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDatiPratica, giornoRoma, iso, praticaDaDb } from './motore/dati';
 import { abbinamento, anomaliaGruppo, anomaliaProvvigione, anomaliaScontoMedio, basePratica, calcoloDocumento, confronto, fasePratica, haVariazioni, importoPratica, pagato, percentuali, provvigioneDocumento, quotaSub, r2, raggruppamentoDi, scontoMedioFase, statoIncasso, statoPratica } from './motore/motore';
 import { PrismaService } from './prisma.service';
 import { type Contesto, apriAnomalia, chiudiAnomalia, logEvent } from './registro';
@@ -32,6 +32,7 @@ class FiltroPratiche {
   @IsOptional() @Matches(DATA) al?: string;
   @IsOptional() @IsIn(['si', 'no']) pagato?: 'si' | 'no'; // D-60: il cliente ha pagato (c'è un documento di pagamento)
   @IsOptional() @IsIn(['si']) deroga?: 'si'; // D-199: la pratica ha una deroga sul raggruppamento
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: la linea della pratica
   @IsOptional() @IsIn(ORDINI) ordina?: (typeof ORDINI)[number];
   @IsOptional() @IsIn(['asc', 'desc']) dir?: 'asc' | 'desc';
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) pagina?: number;
@@ -231,7 +232,7 @@ export class PraticheController {
     const simile = '%' + testo.replace(/[\\%_]/g, '\\$&') + '%';
 
     // tutti i filtri tranne lo stato: base dei conteggi dei segmenti (D-23)
-    const filtri: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    const filtri: Prisma.Sql[] = [Prisma.sql`t.linea = ${q.linea ?? LINEA_RAPPRESENTANZA}`]; // D-226 §19
     if (fornitori.length) filtri.push(Prisma.sql`t.fornitore_id IN (${Prisma.join(fornitori)})`);
     if (clienti.length) filtri.push(Prisma.sql`t.cliente_id IN (${Prisma.join(clienti)})`);
     if (subagenti.length) filtri.push(Prisma.sql`a.subagente_id IN (${Prisma.join(subagenti)})`);
@@ -264,6 +265,7 @@ export class PraticheController {
         JOIN clienti c ON c.id = t.cliente_id
         LEFT JOIN soggetti cs ON cs.id = c.soggetto_id
         LEFT JOIN interscambio a ON a.cliente_id = t.cliente_id AND a.fornitore_id = t.fornitore_id
+          AND a.linea = t.linea
           AND a.valido_dal <= t.data_ordine AND (a.valido_al IS NULL OR t.data_ordine < a.valido_al)
         LEFT JOIN agenti ag ON ag.id = a.subagente_id -- D-225: il subagente è l'agente di Integra
         LEFT JOIN soggetti ss ON ss.id = ag.soggetto_id

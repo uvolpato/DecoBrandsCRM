@@ -1,10 +1,11 @@
-import { Controller, Get, Req } from '@nestjs/common';
+import { Controller, Get, Query, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { IsIn, IsOptional } from 'class-validator';
 import type { Request } from 'express';
 import { permessiDi, Richiede } from './accesso';
 import { erroriOggi } from './registro-api';
 import { liquidazione } from './liquidazioni';
-import { type Dati, caricaDati, giornoRoma } from './motore/dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { abbinamento, analisiTrimestre, giorni, importoPratica, pagamentiDaSollecitare, piuGiorni, riconcilia, statoPratica, trimestre } from './motore/motore';
 import { letturaConfig } from './impostazioni';
 import { PrismaService } from './prisma.service';
@@ -50,7 +51,7 @@ type MeseBollettino = {
 /** Gli ultimi dodici mesi e quello in corso, con il bollettino (o no) di ogni fornitore attivo: la stessa
  *  regola della matrice (§5.6, D-03), in SQL perché il periodo è troppo per il motore. Il periodo non si
  *  ferma all'anno di oggi: il bollettino di dicembre si sollecita a gennaio (A4-02). */
-async function mesiBollettini(db: PrismaService, oggi: string): Promise<MeseBollettino[]> {
+async function mesiBollettini(db: PrismaService, oggi: string, linea: Linea): Promise<MeseBollettino[]> {
   return db.$queryRaw<MeseBollettino[]>`
     WITH periodi AS (
       SELECT extract(month FROM g)::int AS mese, extract(year FROM g)::int AS anno,
@@ -63,7 +64,7 @@ async function mesiBollettini(db: PrismaService, oggi: string): Promise<MeseBoll
            coalesce((SELECT count(*) FROM bollettini_righe r WHERE r.testata_id = b.id), 0)::int AS righe,
            (SELECT count(*) FROM ordini_fornitore_documenti d
               JOIN ordini_fornitore_testata t ON t.id = d.testata_id
-             WHERE t.fornitore_id = f.id AND d.tipo IN ('fattura', 'nota_credito')
+             WHERE t.fornitore_id = f.id AND t.linea = ${linea} AND d.tipo IN ('fattura', 'nota_credito')
                AND d.data BETWEEN p.inizio AND p.fine)::int AS documenti,
            to_char(p.inizio + interval '1 month'
                    + (least(28, greatest(1, f.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro,
@@ -71,7 +72,7 @@ async function mesiBollettini(db: PrismaService, oggi: string): Promise<MeseBoll
     FROM fornitori f
     JOIN soggetti s ON s.id = f.soggetto_id
     CROSS JOIN periodi p
-    LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.anno = p.anno AND b.mese = p.mese
+    LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
     WHERE f.attivo
     ORDER BY s.ragione_sociale, p.anno, p.mese`;
 }
@@ -82,11 +83,11 @@ const mancante = (m: MeseBollettino, oggi: string) => m.bollettino_id == null &&
 /** I numeri accanto alle voci del menu (§7.1, come CRM.Barra del prototipo): Oggi è quello che
  *  chiede un'azione, Documenti i file da controllare, Pratiche le conferme scadute, Bollettini
  *  gli aperti e i mancanti. Calcolati qui dal database (V12): il browser mostra e basta. */
-export async function conteggiBarra(db: PrismaService, S: Dati) {
+export async function conteggiBarra(db: PrismaService, S: Dati, linea: Linea = LINEA_RAPPRESENTANZA) {
   const conferme = confermeInRitardo(S).length;
   const pagamenti = pagamentiDaSollecitare(S).length;
   const pratiche = S.pratiche.filter((p) => statoPratica(S, p).chiave === 'scaduta').length;
-  const mesi = await mesiBollettini(db, S.oggi);
+  const mesi = await mesiBollettini(db, S.oggi, linea);
   const bollettini = mesi.filter(aperto).length + mesi.filter((m) => mancante(m, S.oggi)).length;
   const documenti = await db.documenti_in_arrivo.count({
     // D-140: una regola sola, lo stato: chiusi sono `scartato` e `abbinato` (pratica o bollettino)
@@ -97,11 +98,11 @@ export async function conteggiBarra(db: PrismaService, S: Dati) {
 
 /** Quello che la pagina Oggi mostra, calcolato una volta sola; esportata per le prove con il giorno del prototipo.
  *  `conErrori`: il contatore *Errori di oggi* (§15.6) solo per chi ha `sistema.registro`. */
-export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false) {
+export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false, linea: Linea = LINEA_RAPPRESENTANZA) {
   const oggi = S.oggi;
   const conferme = confermeInRitardo(S);
   const pagamenti = pagamentiDaSollecitare(S);
-  const mesi = await mesiBollettini(db, oggi);
+  const mesi = await mesiBollettini(db, oggi, linea);
   const aperti = mesi.filter(aperto);
   const mancanti = mesi.filter((m) => mancante(m, oggi));
   // aperti: la riconciliazione dice se c'è qualcosa da decidere o solo da chiudere (come il prototipo)
@@ -127,7 +128,7 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false)
   const a = Number(oggi.slice(0, 4)), t = trimestre(oggi);
   // shortcut: `liquidazione` ricarica i dati per non duplicare lo stato del trimestre; con molti dati
   // si potrà passargli la stessa `S`
-  const liquid = await liquidazione(db, a, t, oggi);
+  const liquid = await liquidazione(db, a, t, oggi, linea);
   const atteso = analisiTrimestre(S, a, t).totale.prese;
   const riconosciuto = S.bollettini
     .filter((b) => b.anno === a && Math.floor((b.mese - 1) / 3) + 1 === t)
@@ -321,6 +322,10 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false)
   };
 }
 
+class FiltroOggi {
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: la linea delle viste di periodo
+}
+
 @Controller('oggi')
 export class OggiController {
   constructor(private readonly db: PrismaService) {}
@@ -328,18 +333,20 @@ export class OggiController {
   /** I numeri del menu (barra laterale): Oggi, Documenti, Pratiche, Bollettini. */
   @Get('conteggi')
   @Richiede('provvigioni.consulta')
-  async conteggi() {
-    const S = await caricaDati(this.db, giornoRoma(new Date()));
-    return conteggiBarra(this.db, S);
+  async conteggi(@Query() q: FiltroOggi) {
+    const linea = q.linea ?? LINEA_RAPPRESENTANZA;
+    const S = await caricaDati(this.db, giornoRoma(new Date()), linea);
+    return conteggiBarra(this.db, S, linea);
   }
 
   /** La pagina Oggi (§7.1): riquadri, gruppi, scadenze, ultime operazioni e trimestre in corso. */
   @Get()
   @Richiede('provvigioni.consulta')
-  async pagina(@Req() req: Request) {
+  async pagina(@Req() req: Request, @Query() q: FiltroOggi) {
+    const linea = q.linea ?? LINEA_RAPPRESENTANZA;
     const oggi = giornoRoma(new Date());
-    const S = await caricaDati(this.db, oggi);
+    const S = await caricaDati(this.db, oggi, linea);
     const conErrori = permessiDi(req.utente!.ruolo, req.livelli ?? {}).includes('sistema.registro');
-    return calcolaOggi(this.db, S, conErrori);
+    return calcolaOggi(this.db, S, conErrori, linea);
   }
 }

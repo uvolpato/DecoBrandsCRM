@@ -18,6 +18,8 @@ export const CODICE_DIREZIONE = '030';
  *  punto di verità per il tipo; la colonna `linea` sulle tabelle dei fatti ha lo stesso CHECK. */
 export type Linea = 'rappresentanza' | 'distribuzione';
 export const LINEA_RAPPRESENTANZA: Linea = 'rappresentanza';
+/** D-226 §19: i valori ammessi, per la validazione class-validator (`IsIn`) e per il CHECK del database. */
+export const LINEE = ['rappresentanza', 'distribuzione'] as const;
 /** Nome di un agente/subagente dal suo soggetto (D-225): persona = nome cognome, altrimenti ragione sociale. */
 export const nomeAgente = (s: { ragione_sociale: string; cognome: string | null; nome: string | null }) =>
   (s.cognome || s.nome) ? [s.nome, s.cognome].filter(Boolean).join(' ') : s.ragione_sociale;
@@ -132,18 +134,20 @@ type Righe = {
   liquidazioni: Prisma.liquidazioniGetPayload<object>[];
 };
 
-/** `oggi` come nel prototipo (M.oggi): le prove lo fissano al 04/09/2026. */
-export async function caricaDati(db: Db, oggi = giornoRoma(new Date())) {
+/** `oggi` come nel prototipo (M.oggi): le prove lo fissano al 04/09/2026. D-226 §19: `linea` carica
+ *  solo i fatti (pratiche, bollettini, liquidazioni, percentuali, agenzie) di quella linea; default
+ *  Rappresentanza, così nulla cambia per chi non la passa. */
+export async function caricaDati(db: Db, oggi = giornoRoma(new Date()), linea: Linea = LINEA_RAPPRESENTANZA) {
   const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
     db.fornitori.findMany({ include: { soggetto: true } }),
     db.clienti.findMany({ include: { soggetto: true } }),
-    db.agenti.findMany({ include: { soggetto: true } }),
-    db.provvigioni_scaglioni.findMany({ orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany(),
-    db.interscambio.findMany({ orderBy: { id: 'asc' } }),
-    db.ordini_fornitore_testata.findMany({ orderBy: { id: 'asc' }, include: CON_PRATICA }),
-    db.bollettini_testata.findMany({ orderBy: { id: 'asc' }, include: CON_RIGHE }),
-    db.liquidazioni.findMany({ orderBy: [{ anno: 'asc' }, { trimestre: 'asc' }] }),
+    db.agenti.findMany({ where: { agenzie: { some: { linea } } }, include: { soggetto: true } }),
+    db.provvigioni_scaglioni.findMany({ where: { linea }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { linea } }),
+    db.interscambio.findMany({ where: { linea }, orderBy: { id: 'asc' } }),
+    db.ordini_fornitore_testata.findMany({ where: { linea }, orderBy: { id: 'asc' }, include: CON_PRATICA }),
+    db.bollettini_testata.findMany({ where: { linea }, orderBy: { id: 'asc' }, include: CON_RIGHE }),
+    db.liquidazioni.findMany({ where: { linea }, orderBy: [{ anno: 'asc' }, { trimestre: 'asc' }] }),
   ]);
   return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni });
 }
@@ -231,7 +235,7 @@ const decisione = (r: { decisione: string | null; decisione_motivo: string | nul
 
 /** Un bollettino nella forma del motore (M.S.bollettini). */
 const bollettinoDaDb = (b: Righe['bollettini'][number]) => ({
-  id: id(b.id), fornitore_id: id(b.fornitore_id), anno: b.anno, mese: b.mese, stato: b.stato,
+  id: id(b.id), fornitore_id: id(b.fornitore_id), anno: b.anno, mese: b.mese, stato: b.stato, linea: b.linea, // D-226 §19
   ricevuto: giornoRoma(b.creato_il), chiuso_il: b.chiuso_il ? giornoRoma(b.chiuso_il) : null,
   righe: b.righe.map((r) => ({
     id: id(r.id), documento_id: r.documento_id ? id(r.documento_id) : null, liquidazione_id: r.liquidazione_id ? id(r.liquidazione_id) : null, // D-34, D-11
@@ -342,11 +346,11 @@ function componi(oggi: string, { fornitori, clienti, agenti, scaglioni, eccezion
 /** Ultima chiusura del fornitore (D-51 §19), 'aaaa-mm-gg' o null: la più recente fra la fine del mese
  *  dell'ultimo bollettino chiuso (verificato o contestato) del fornitore e la fine dell'ultimo trimestre liquidato (le
  *  liquidazioni valgono per tutti i fornitori). Fino a questa data i soldi sono chiusi e non cambiano. */
-export async function ultimaChiusura(db: Db, fornitore_id: bigint): Promise<string | null> {
+export async function ultimaChiusura(db: Db, fornitore_id: bigint, linea: string = LINEA_RAPPRESENTANZA): Promise<string | null> {
   const [r] = await db.$queryRaw<{ d: string | null }[]>`
     SELECT to_char(greatest(
-      (SELECT max(make_date(anno, mese, 1)) FROM bollettini_testata WHERE fornitore_id = ${fornitore_id} AND chiuso_il IS NOT NULL),
-      (SELECT max(make_date(anno, trimestre * 3, 1)) FROM liquidazioni)
+      (SELECT max(make_date(anno, mese, 1)) FROM bollettini_testata WHERE fornitore_id = ${fornitore_id} AND linea = ${linea} AND chiuso_il IS NOT NULL),
+      (SELECT max(make_date(anno, trimestre * 3, 1)) FROM liquidazioni WHERE linea = ${linea})
     ) + interval '1 month' - interval '1 day', 'YYYY-MM-DD') AS d`;
   return r.d;
 }

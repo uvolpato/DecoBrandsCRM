@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
-import { type Dati, caricaDatiBollettino, fiscale, iso } from './motore/dati';
+import { type Dati, type Linea, LINEE, caricaDatiBollettino, fiscale, iso } from './motore/dati';
 import { anomaliaProvvigione, descrizioneAnomalia, r2, riconcilia, statoIncasso } from './motore/motore';
 import { congelaDocumenti } from './pratiche';
 import { PrismaService } from './prisma.service';
@@ -42,6 +42,7 @@ class Abbina {
 class Chiusura {
   @IsIn(['verificato', 'contestato']) stato!: 'verificato' | 'contestato';
   @IsOptional() @IsString() @MaxLength(2000) note?: string | null;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: si ricontrolla contro la linea del bollettino (mai dal browser)
 }
 
 /** Riconciliazione del bollettino nella forma delle pagine; esportata per la prova di coerenza con caricaDati. */
@@ -373,6 +374,8 @@ export class BollettinoController {
     // ponytail: un UPDATE per riga; updateMany per gruppi se i bollettini superano qualche centinaio di righe
     await this.db.$transaction(async (tx) => {
       const { S, b, r } = await blocca(tx, BigInt(id));
+      // D-226 §19: la linea si legge dal bollettino, mai dal browser (V12)
+      if (c.linea !== undefined && c.linea !== b.linea) throw new BadRequestException('La linea non corrisponde a quella del bollettino');
       await anomalieAnnullate(tx, S, b, r); // D-207: chiude o apre l'anomalia «pratica annullata»
       const contestate = r.righe.filter((x) => x.decisione?.esito === 'contestato').length;
       if (r.aperte) throw new ConflictException(`Ci sono ${r.aperte} righe da decidere prima di chiudere il bollettino`);

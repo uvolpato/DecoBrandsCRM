@@ -6,7 +6,7 @@ import { IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Max, MaxLength,
 import type { Request } from 'express';
 import { Richiede, contesto, permessiDi } from './accesso';
 import { ForbiddenException } from '@nestjs/common';
-import { giornoRoma, nomeAgente } from './motore/dati';
+import { giornoRoma, nomeAgente, type Linea, LINEE, LINEA_RAPPRESENTANZA } from './motore/dati';
 import { dopoChiusura, controllaQuotaSubagente } from './fornitori';
 import { PrismaService } from './prisma.service';
 import { ricalcolaDocumentiAperti } from './pratiche';
@@ -31,6 +31,7 @@ class DatiAgenzia {
   @Facoltativo() @IsISO8601({ strict: true }) valido_dal?: string;
   @IsOptional() @IsISO8601({ strict: true }) valido_al?: string | null;
   @Facoltativo() @IsInt() @Min(1) storico_id?: number; // D-112: riga dello storico da cui nasce l'agenzia
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
 /** D-112: la riga dello storico deve essere della stessa coppia cliente-fornitore. Ogni lato deve
@@ -124,6 +125,7 @@ function mappaAgenzia(a: interscambio & {
     valido_dal: iso(a.valido_dal)!,
     valido_al: iso(a.valido_al),
     da_confermare: a.da_confermare,
+    linea: a.linea, // D-226 §19
   };
 }
 
@@ -291,16 +293,17 @@ export class ClientiController {
     if (!b.valido_dal) throw new BadRequestException('Data di inizio obbligatoria');
     if (b.valido_al && new Date(b.valido_al) <= new Date(b.valido_dal)) throw new BadRequestException('La data di fine deve essere dopo la data di inizio');
     return unico(() => this.db.$transaction(async (tx) => {
+      const linea = b.linea ?? LINEA_RAPPRESENTANZA;
       await bloccaFornitori(tx, [BigInt(b.fornitore_id!)]);
       const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(b.fornitore_id!) }, include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } });
       if (!fornitore) throw new NotFoundException('Fornitore non trovato');
-      await dopoChiusura(tx, fornitore.id, b.valido_dal!, agenziaChiusa); // D-114 §19
+      await dopoChiusura(tx, fornitore.id, b.valido_dal!, agenziaChiusa, linea); // D-114 §19
       const cliente = await tx.clienti.findUnique({ where: { id: BigInt(id) }, include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } });
       if (!cliente) throw new NotFoundException('Cliente non trovato');
       const sub = b.subagente_id ? await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } }) : null;
       if (b.subagente_id && !sub) throw new NotFoundException('Subagente non trovato');
       // D-166 §19: la % del subagente non supera la % che il fornitore riconosce a Decobrands
-      if (b.pct_subagente != null) await controllaQuotaSubagente(tx, fornitore.id, b.sconto ?? 0, b.valido_dal!, b.pct_subagente);
+      if (b.pct_subagente != null) await controllaQuotaSubagente(tx, fornitore.id, b.sconto ?? 0, b.valido_dal!, b.pct_subagente, linea);
       // D-112, V13: la riga dello storico si legge bloccata e si consuma una volta sola (409 se già
       // usata): due agenzie con lo stesso storico_id non si sovrascrivono.
       let legame: interscambio_storico | null = null;
@@ -322,6 +325,7 @@ export class ClientiController {
           cliente_id: BigInt(id),
           subagente_id: b.subagente_id ? BigInt(b.subagente_id) : null,
           fornitore_id: BigInt(b.fornitore_id!),
+          linea, // D-226 §19
           codice_cliente_fornitore: b.codice_cliente_fornitore ? b.codice_cliente_fornitore.trim() : null,
           sconto: b.sconto ?? 0,
           pct_subagente: b.pct_subagente === undefined ? null : b.pct_subagente,
@@ -366,6 +370,8 @@ export class ClientiController {
         },
       });
       if (!prima || prima.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
+      // D-226 §19: la linea si legge dall'agenzia, mai dal browser
+      if (b.linea !== undefined && b.linea !== prima.linea) throw new BadRequestException('La linea non corrisponde a quella dell\'agenzia');
       soloResponsabile(req, b, { pct: prima.pct_subagente === null ? null : Number(prima.pct_subagente), regola: prima.regola_mensile });
       if (b.subagente_id != null) {
         const sub = await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } });
@@ -393,7 +399,7 @@ export class ClientiController {
         throw new BadRequestException('Senza subagente la provvigione è tutta di Decobrands: percentuale e regola non si impostano');
       }
       // D-166 §19: la % del subagente non supera la % che il fornitore riconosce a Decobrands
-      if (dopoData.pct_subagente != null) await controllaQuotaSubagente(tx, dopoData.fornitore_id, dopoData.sconto, iso(dopoData.valido_dal)!, dopoData.pct_subagente);
+      if (dopoData.pct_subagente != null) await controllaQuotaSubagente(tx, dopoData.fornitore_id, dopoData.sconto, iso(dopoData.valido_dal)!, dopoData.pct_subagente, prima.linea);
       const campi = ['subagente_id', 'fornitore_id', 'codice_cliente_fornitore', 'sconto', 'pct_subagente', 'regola_mensile', 'valido_dal', 'valido_al'] as const;
       const primaDiff: Record<string, unknown> = {};
       const dopoDiff: Record<string, unknown> = {};
@@ -436,16 +442,16 @@ export class ClientiController {
       await bloccaFornitori(tx, cambiaFornitore ? [prima.fornitore_id, dopoData.fornitore_id] : [prima.fornitore_id]);
       const sensibile = ['subagente_id', 'fornitore_id', 'sconto', 'pct_subagente', 'regola_mensile', 'valido_dal'].some((k) => k in dopoDiff);
       if (sensibile) {
-        await dopoChiusura(tx, prima.fornitore_id, iso(prima.valido_dal)!, agenziaChiusa);
+        await dopoChiusura(tx, prima.fornitore_id, iso(prima.valido_dal)!, agenziaChiusa, prima.linea);
         if (cambiaFornitore || iso(dopoData.valido_dal) !== iso(prima.valido_dal)) {
-          await dopoChiusura(tx, dopoData.fornitore_id, iso(dopoData.valido_dal)!, agenziaChiusa);
+          await dopoChiusura(tx, dopoData.fornitore_id, iso(dopoData.valido_dal)!, agenziaChiusa, prima.linea);
         }
       } else if ('valido_al' in dopoDiff) {
         // come fornitori.ts termina (D-51): né la vecchia né la nuova fine possono cadere entro la chiusura
         const alPrima = prima.valido_al ? iso(prima.valido_al) : null;
         const alNuovo = dopoData.valido_al ? iso(dopoData.valido_al) : null;
-        if (alPrima) await dopoChiusura(tx, prima.fornitore_id, alPrima, agenziaFinisce);
-        if (alNuovo) await dopoChiusura(tx, dopoData.fornitore_id, alNuovo, agenziaFinisce);
+        if (alPrima) await dopoChiusura(tx, prima.fornitore_id, alPrima, agenziaFinisce, prima.linea);
+        if (alNuovo) await dopoChiusura(tx, dopoData.fornitore_id, alNuovo, agenziaFinisce, prima.linea);
       }
       const dopo = await tx.interscambio.update({
         where: { id: prima.id },
@@ -532,7 +538,7 @@ export class ClientiController {
       if (!a || a.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
       // D-114 §19: nel periodo chiuso del fornitore l'agenzia non si elimina (D-51 esteso a interscambio)
       await bloccaFornitori(tx, [a.fornitore_id]);
-      await dopoChiusura(tx, a.fornitore_id, iso(a.valido_dal)!, agenziaChiusa);
+      await dopoChiusura(tx, a.fornitore_id, iso(a.valido_dal)!, agenziaChiusa, a.linea);
       // D-139: la FK degli sconti è RESTRICT; senza questo controllo la delete darebbe 500
       if (await tx.sconti.count({ where: { interscambio_id: a.id } })) {
         throw new ConflictException('L\'agenzia ha sconti storici: si chiude, non si elimina');

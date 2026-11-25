@@ -7,7 +7,7 @@ import { Richiede } from './accesso';
 import { cella } from './csv';
 import { convertiPdf } from './esporta-liquidazione';
 import { ragioneSociale } from './impostazioni';
-import { type Dati, caricaDati } from './motore/dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati } from './motore/dati';
 import { fattiAnalisi, r2 } from './motore/motore';
 import { PrismaService } from './prisma.service';
 
@@ -82,6 +82,7 @@ class Filtri {
   @IsOptional() @Matches(ELENCO_ID) subagenti?: string;
   @IsOptional() @Matches(ELENCO_ID) clienti?: string;
   @IsOptional() @IsIn(RAGGRUPPA) raggruppa?: Raggruppa;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
 class FiltriEsporta extends Filtri {
@@ -404,7 +405,7 @@ export class AnalisiController {
   @Richiede('provvigioni.consulta')
   async pagina(@Query() q: Filtri) {
     if (q.dal && q.al && q.dal > q.al) throw new BadRequestException('Il periodo non è valido: il mese di inizio è dopo quello di fine');
-    const S = await caricaDati(this.db);
+    const S = await caricaDati(this.db, undefined, q.linea ?? LINEA_RAPPRESENTANZA);
     // D-207 §19: gli ordini annullati sono esclusi dai fatti (fattiAnalisi); qui solo il conteggio a parte
     return { ...pagina(S, calcola(S, fattiAnalisi(S), q), q), annullati: S.pratiche.filter((p) => p.annullata).length };
   }
@@ -415,7 +416,7 @@ export class AnalisiController {
   @Richiede('provvigioni.esporta')
   async esporta(@Query() q: FiltriEsporta, @Res({ passthrough: true }) res: Response) {
     if (q.dal && q.al && q.dal > q.al) throw new BadRequestException('Il periodo non è valido: il mese di inizio è dopo quello di fine');
-    const S = await caricaDati(this.db);
+    const S = await caricaDati(this.db, undefined, q.linea ?? LINEA_RAPPRESENTANZA);
     const c = calcola(S, fattiAnalisi(S), q);
     const formato = q.formato ?? 'xlsx';
     const filtro = (Object.keys(DIM) as Dimensione[]).some((d) => scelte(q[d]).size) ? '_filtrata' : '';

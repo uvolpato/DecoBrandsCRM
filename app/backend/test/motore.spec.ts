@@ -447,7 +447,7 @@ describe('motore §10 = prototipo', () => {
       const { p, S2 } = costruisci('D-pag-4', 1, 716.08);
       const d = p.documenti[0];
       const b = {
-        id: 'b-pag-4', fornitore_id: forn(), anno: 2026, mese: 9, stato: 'verificato' as const, ricevuto: '2026-09-20', chiuso_il: null,
+        id: 'b-pag-4', fornitore_id: forn(), anno: 2026, mese: 9, stato: 'verificato' as const, linea: 'rappresentanza', ricevuto: '2026-09-20', chiuso_il: null,
         righe: [{ id: 'rb-pag-4', documento_id: d.id, liquidazione_id: null, numero: d.numero, data: d.data, imponibile: dec(716.08), pct: dec(18), importo: dec(128.89),
           quota_pagata: null, tipo: null, pct_calcolata: null, importo_calcolato: null, decisione: null }],
         attese: [],

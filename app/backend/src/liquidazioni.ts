@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
-import { type Dati, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { analisiTrimestre, anomaliaProvvigione, descrizioneAnomalia, documentoPerId, fotografiaLiquidazione, giorni, limiti, r2, righeLiquidazione, trimestre } from './motore/motore';
 import { congelaDocumenti } from './pratiche';
 import { PrismaService } from './prisma.service';
@@ -28,6 +28,11 @@ const Dec = Prisma.Decimal;
 class Periodo {
   @IsOptional() @Type(() => Number) @IsInt() @Min(2000) @Max(2100) anno?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(4) trimestre?: number;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
+}
+
+class Chiusura {
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: la linea della liquidazione da chiudere
 }
 
 /** Stato del trimestre come il prototipo (M.statoTrimestre): chiusa · futura · in_corso · da_liquidare. */
@@ -60,18 +65,18 @@ export function bloccoChiusura(S: Dati, st: { chiave: string }, righe: Righe, a:
   return null;
 }
 
-const chiuseDellAnno = (db: Db, anno: number) =>
-  db.liquidazioni.findMany({ where: { anno }, include: { autore: { select: { nome: true } } } });
+const chiuseDellAnno = (db: Db, anno: number, linea: Linea) =>
+  db.liquidazioni.findMany({ where: { anno, linea }, include: { autore: { select: { nome: true } } } });
 
 /** Anni della tendina (F4-A1, §7.8): dal primo anno con dati (documenti, pratiche, liquidazioni)
  *  all'anno corrente, sempre almeno l'anno corrente. Il browser mostra e basta (V12). */
-async function anniDisponibili(db: Db, oggi: string) {
+async function anniDisponibili(db: Db, oggi: string, linea: Linea) {
   const corrente = Number(oggi.slice(0, 4));
   const annoDi = (d: Date | null | undefined) => (d ? Number(d.toISOString().slice(0, 4)) : null);
   const [doc, pra, liq] = await Promise.all([
-    db.ordini_fornitore_documenti.aggregate({ _min: { data: true } }),
-    db.ordini_fornitore_testata.aggregate({ _min: { data_ordine: true } }),
-    db.liquidazioni.aggregate({ _min: { anno: true } }),
+    db.ordini_fornitore_documenti.aggregate({ where: { testata: { linea } }, _min: { data: true } }),
+    db.ordini_fornitore_testata.aggregate({ where: { linea }, _min: { data_ordine: true } }),
+    db.liquidazioni.aggregate({ where: { linea }, _min: { anno: true } }),
   ]);
   const primo = Math.min(annoDi(doc._min.data) ?? corrente, annoDi(pra._min.data_ordine) ?? corrente, liq._min.anno ?? corrente, corrente);
   return Array.from({ length: corrente - primo + 1 }, (_, i) => primo + i);
@@ -106,8 +111,8 @@ function rigaDocumento(S: Dati, r: Riga, chiusa: boolean) {
 }
 
 /** Pagina della liquidazione di un trimestre; esportata per le prove. */
-export async function liquidazione(db: Db, a: number, t: number, oggi?: string) {
-  const [S, chiuse] = await Promise.all([caricaDati(db, oggi), chiuseDellAnno(db, a)]);
+export async function liquidazione(db: Db, a: number, t: number, oggi?: string, linea: Linea = LINEA_RAPPRESENTANZA) {
+  const [S, chiuse] = await Promise.all([caricaDati(db, oggi, linea), chiuseDellAnno(db, a, linea)]);
   const chiusa = (q: number) => chiuse.find((l) => l.trimestre === q);
   const calcolo = new Map<number, Righe>(); // un trimestre aperto si calcola una volta sola
   const righe = (q: number) => calcolo.get(q) ?? calcolo.set(q, righeLiquidazione(S, a, q)).get(q)!;
@@ -162,14 +167,14 @@ export class LiquidazioniController {
   @Richiede('provvigioni.consulta')
   async pagina(@Query() q: Periodo) {
     const oggi = giornoRoma(new Date());
-    return liquidazione(this.db, q.anno ?? Number(oggi.slice(0, 4)), q.trimestre ?? trimestre(oggi));
+    return liquidazione(this.db, q.anno ?? Number(oggi.slice(0, 4)), q.trimestre ?? trimestre(oggi), undefined, q.linea ?? LINEA_RAPPRESENTANZA);
   }
 
   /** Anni per la tendina della testata (§7.8): dal primo anno con dati all'anno corrente. */
   @Get('anni')
   @Richiede('provvigioni.consulta')
-  async anni() {
-    return { anni: await anniDisponibili(this.db, giornoRoma(new Date())) };
+  async anni(@Query() q: Periodo) {
+    return { anni: await anniDisponibili(this.db, giornoRoma(new Date()), q.linea ?? LINEA_RAPPRESENTANZA) };
   }
 
   /** Chiusura del trimestre (§4.2.19, §7.8, D-11, D-33, D-51): blocca le righe di tutti i fornitori in ordine di id
@@ -179,20 +184,21 @@ export class LiquidazioniController {
   @Post(':anno/:trimestre/chiudi')
   @HttpCode(200)
   @Richiede('provvigioni.chiudi')
-  async chiudi(@Req() req: Request, @Param('anno', ParseIntPipe) a: number, @Param('trimestre', ParseIntPipe) t: number) {
+  async chiudi(@Req() req: Request, @Param('anno', ParseIntPipe) a: number, @Param('trimestre', ParseIntPipe) t: number, @Body() b: Chiusura) {
     if (a < 2000 || a > 2100 || t < 1 || t > 4) throw new BadRequestException('Anno o trimestre non validi');
     const ctx = contesto(req);
+    const linea = b.linea ?? LINEA_RAPPRESENTANZA;
     // ponytail: 30 s perché carica tutti i dati (caricaDati); caricamento parziale quando i dati crescono
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM fornitori ORDER BY id FOR UPDATE`;
       // ponytail: la riga della liquidazione nasce qui; due chiusure insieme si fermano sul blocco dei fornitori e su UNIQUE(linea, anno, trimestre)
-      if (await tx.liquidazioni.findUnique({ where: { linea_anno_trimestre: { linea: LINEA_RAPPRESENTANZA, anno: a, trimestre: t } } })) throw new ConflictException('Trimestre già liquidato');
-      const S = await caricaDati(tx);
+      if (await tx.liquidazioni.findUnique({ where: { linea_anno_trimestre: { linea, anno: a, trimestre: t } } })) throw new ConflictException('Trimestre già liquidato');
+      const S = await caricaDati(tx, undefined, linea);
       const righe = righeLiquidazione(S, a, t);
       const motivo = bloccoChiusura(S, stato(S, a, t, undefined), righe, a, t);
       if (motivo) throw new ConflictException(motivo);
       const foto = fotografiaLiquidazione(S, righe);
-      const liq = await tx.liquidazioni.create({ data: { linea: LINEA_RAPPRESENTANZA, anno: a, trimestre: t, chiusa_da: ctx.utente_id ?? null, totali: foto } }).catch((e) => {
+      const liq = await tx.liquidazioni.create({ data: { linea, anno: a, trimestre: t, chiusa_da: ctx.utente_id ?? null, totali: foto } }).catch((e) => {
         // senza fornitori da bloccare due chiusure insieme arrivano qui: la seconda trova UNIQUE(linea, anno, trimestre)
         throw e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' ? new ConflictException('Trimestre già liquidato') : e;
       });
@@ -207,12 +213,13 @@ export class LiquidazioniController {
       await logEvent(tx, {
         tipo: 'stato', azione: 'change_state', entita: 'liquidazione', entita_id: liq.id, esito: 'successo',
         dettaglio: {
-          etichetta: `${t}° trimestre ${a}`, periodo: { anno: a, trimestre: t }, prima: { stato: 'da_liquidare' }, dopo: { stato: 'chiusa' },
+          etichetta: `${t}° trimestre ${a}`, periodo: { anno: a, trimestre: t }, linea,
+          prima: { stato: 'da_liquidare' }, dopo: { stato: 'chiusa' },
           documenti: documenti.length, voci: voci.length, subagenti: foto.subagenti.length, imponibile: Number(foto.totale.imponibile), provvigione: Number(foto.totale.provvigione),
         },
       }, ctx);
     }, { timeout: 30_000 });
-    return liquidazione(this.db, a, t);
+    return liquidazione(this.db, a, t, undefined, linea);
   }
 }
 
@@ -227,8 +234,8 @@ const variazione = (v: Prisma.Decimal, p: Prisma.Decimal) =>
 
 /** Report subagenti del trimestre: elenco (quota e variazione per subagente) oppure uno solo (numeri,
  *  trimestri dell'anno, primi clienti). Stessi numeri della liquidazione (`analisiTrimestre`, §7.8). */
-export async function reportSubagenti(db: Db, a: number, t: number, subagente?: number) {
-  const S = await caricaDati(db);
+export async function reportSubagenti(db: Db, a: number, t: number, subagente?: number, linea: Linea = LINEA_RAPPRESENTANZA) {
+  const S = await caricaDati(db, undefined, linea);
   const cache = new Map<number, ReturnType<typeof analisiTrimestre>>();
   const analisi = (anno: number, tri: number) => {
     const k = anno * 10 + tri;
@@ -301,6 +308,6 @@ export class LiquidazioneReportController {
   @Richiede('provvigioni.consulta')
   async report(@Query() q: Report) {
     const oggi = giornoRoma(new Date());
-    return reportSubagenti(this.db, q.anno ?? Number(oggi.slice(0, 4)), q.trimestre ?? trimestre(oggi), q.subagente);
+    return reportSubagenti(this.db, q.anno ?? Number(oggi.slice(0, 4)), q.trimestre ?? trimestre(oggi), q.subagente, q.linea ?? LINEA_RAPPRESENTANZA);
   }
 }

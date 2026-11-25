@@ -7,7 +7,7 @@
 import 'dotenv/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.service';
-import { caricaDati, type CalcoloDocumento, type Dati } from './motore/dati';
+import { caricaDati, LINEE, type CalcoloDocumento, type Dati } from './motore/dati';
 import { abbinamento, calcoloDocumento, REGOLA_CALCOLO, r2 } from './motore/motore';
 
 const Dec = Prisma.Decimal;
@@ -57,18 +57,20 @@ async function main(argv: string[]) {
   const PROVA = argv.includes('--prova');
   const db = new PrismaService();
   try {
-    const S = await caricaDati(db);
     const righe: string[][] = [['pratica', 'documento', 'prima → dopo']];
     let congelati = 0, aperti = 0;
-    for (const p of S.pratiche) {
-      for (const d of p.documenti) {
-        const chiuso = congelato(S, d);
-        const dopo = chiuso ? calcoloVecchio(S, p, d) : calcoloDocumento(S, p, d);
-        righe.push([p.numero, d.numero, `${stampa(d.calcolo)}  →  ${stampa(dopo)}`]);
-        if (chiuso) congelati++; else aperti++;
-        if (!PROVA) {
-          const data: Prisma.InputJsonValue = { calcolo: dopo as unknown as Prisma.InputJsonValue, ...(chiuso && !d.congelato_il ? { congelato_il: new Date() } : {}) };
-          await db.ordini_fornitore_documenti.update({ where: { id: BigInt(d.id) }, data });
+    for (const linea of LINEE) { // D-226 §19: il motore carica per linea, il ricalcolo le gira entrambe
+      const S = await caricaDati(db, undefined, linea);
+      for (const p of S.pratiche) {
+        for (const d of p.documenti) {
+          const chiuso = congelato(S, d);
+          const dopo = chiuso ? calcoloVecchio(S, p, d) : calcoloDocumento(S, p, d);
+          righe.push([p.numero, d.numero, `${stampa(d.calcolo)}  →  ${stampa(dopo)}`]);
+          if (chiuso) congelati++; else aperti++;
+          if (!PROVA) {
+            const data: Prisma.InputJsonValue = { calcolo: dopo as unknown as Prisma.InputJsonValue, ...(chiuso && !d.congelato_il ? { congelato_il: new Date() } : {}) };
+            await db.ordini_fornitore_documenti.update({ where: { id: BigInt(d.id) }, data });
+          }
         }
       }
     }

@@ -15,7 +15,7 @@ import { Richiede, contesto } from './accesso';
 import { cella } from './csv';
 import { ragioneSociale } from './impostazioni';
 import { liquidazione } from './liquidazioni';
-import { giornoRoma } from './motore/dati';
+import { type Linea, LINEE, LINEA_RAPPRESENTANZA, giornoRoma } from './motore/dati';
 import { r2 } from './motore/motore';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
@@ -363,6 +363,7 @@ class Esporta {
   @IsOptional() @IsIn(CONTENUTI) contenuto?: Contenuto;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) subagente?: number;
   @IsOptional() @IsIn(FORMATI) formato?: Formato;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
 @Controller('liquidazione')
@@ -376,7 +377,7 @@ export class LiquidazioneExportController {
     const oggi = giornoRoma(new Date());
     const anno = q.anno ?? Number(oggi.slice(0, 4));
     const trimestre = q.trimestre ?? Math.floor((Number(oggi.slice(5, 7)) - 1) / 3) + 1;
-    const b = await liquidazione(this.db, anno, trimestre);
+    const b = await liquidazione(this.db, anno, trimestre, undefined, q.linea ?? LINEA_RAPPRESENTANZA);
     if (b.stato.chiave === 'futura') throw new BadRequestException('Il trimestre non è iniziato');
     const contenuto = q.contenuto ?? 'completa';
     const formato = q.formato ?? 'xlsx';
