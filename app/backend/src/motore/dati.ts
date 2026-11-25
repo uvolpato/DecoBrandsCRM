@@ -345,12 +345,13 @@ function componi(oggi: string, { fornitori, clienti, agenti, scaglioni, eccezion
 
 /** Ultima chiusura del fornitore (D-51 §19), 'aaaa-mm-gg' o null: la più recente fra la fine del mese
  *  dell'ultimo bollettino chiuso (verificato o contestato) del fornitore e la fine dell'ultimo trimestre liquidato (le
- *  liquidazioni valgono per tutti i fornitori). Fino a questa data i soldi sono chiusi e non cambiano. */
-export async function ultimaChiusura(db: Db, fornitore_id: bigint, linea: string = LINEA_RAPPRESENTANZA): Promise<string | null> {
+ *  liquidazioni valgono per tutti i fornitori). Fino a questa data i soldi sono chiusi e non cambiano.
+ *  D-226 §19: `linea` null legge la chiusura più recente di tutte le linee (tipo_provvigione è del fornitore). */
+export async function ultimaChiusura(db: Db, fornitore_id: bigint, linea: string | null = LINEA_RAPPRESENTANZA): Promise<string | null> {
   const [r] = await db.$queryRaw<{ d: string | null }[]>`
     SELECT to_char(greatest(
-      (SELECT max(make_date(anno, mese, 1)) FROM bollettini_testata WHERE fornitore_id = ${fornitore_id} AND linea = ${linea} AND chiuso_il IS NOT NULL),
-      (SELECT max(make_date(anno, trimestre * 3, 1)) FROM liquidazioni WHERE linea = ${linea})
+      (SELECT max(make_date(anno, mese, 1)) FROM bollettini_testata WHERE fornitore_id = ${fornitore_id} ${linea === null ? Prisma.empty : Prisma.sql`AND linea = ${linea}`} AND chiuso_il IS NOT NULL),
+      (SELECT max(make_date(anno, trimestre * 3, 1)) FROM liquidazioni ${linea === null ? Prisma.empty : Prisma.sql`WHERE linea = ${linea}`})
     ) + interval '1 month' - interval '1 day', 'YYYY-MM-DD') AS d`;
   return r.d;
 }

@@ -386,7 +386,8 @@ export class FornitoriController {
         return { ...mappaFornitore(prima as never, codice?.codice ?? null) };
       }
       // D-121 §19: il tipo di provvigione non cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)
-      if (dopoDiff.tipo_provvigione !== undefined && await ultimaChiusura(tx, prima.id)) {
+      // D-226 §19: tipo_provvigione è del fornitore, vale ogni linea
+      if (dopoDiff.tipo_provvigione !== undefined && await ultimaChiusura(tx, prima.id, null)) {
         throw new ConflictException('Il tipo di provvigione non si cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)');
       }
       const dopo = await tx.fornitori.update({ where: { id: BigInt(id) }, data: aggiornamenti, include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } } } });
