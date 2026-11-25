@@ -27,7 +27,7 @@
 
   <div class="alert alert-light border small">
     <strong>Redatto da:</strong> Ugo Volpato — AI Consultant<br>
-    <strong>Data:</strong> 04/09/2026 — <strong>aggiornato il 25/11/2026</strong>: versione <strong>0.2.20</strong> consegnata (versioni 0.2.1 → 0.2.20 consegnate e provate sui documenti veri); variazioni §5 salite a <strong>368 h</strong> con V26…V48: onde del 15, 16 e 17/11 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore, righe della nota di credito, apertura della pratica dalla ricerca, raggruppamento e scaglioni, quota pagata nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica), una sola sessione per utente e preavviso nel deploy; <strong>anagrafica come Integra</strong> (P0…P8, 73 h) e <strong>Distribuzione</strong> (PD1…PD6, 54 h). <strong>6 h approvate</strong> da Ugo il 25/11/2026 (linee: P5a e P5d), <strong>362 h da approvare</strong>; V18 resta il collaudo delle onde 0–2, fuori dai totali. Il 15/11/2026 la versione <strong>0.2.7</strong> (variazioni 137 h con V19…V25: documenti in coda e lettura, riconoscimento di fornitore e cliente, anagrafica del vecchio CRM e agenzie, percentuali dal flusso, correzione dei dati letti, sconto di riga e importo calcolato, filtro per stato nell'abbinamento). Il 13/11/2026: versione <strong>0.2.0</strong> consegnata e provata per i documenti veri; collaudo con le onde 0, 0 bis, 1, 2 e i pacchetti scelti (3-01, 3-07, 3-09, 5-01, 5-04, 5-05, 6-01); variazioni §5 a 92 h con F7-A0, F7-A3, F7-A5, F7-A6 e F7-A7. Aggiornato il 19/10/2026 (variazioni da approvare §5: 59 h, con accesso Microsoft 365, registro unico e database ponte; grafica del prototipo ufficiale, margine 18 h, calcoli solo sul backend) e il 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato)<br>
+    <strong>Data:</strong> 04/09/2026 — <strong>aggiornato il 26/11/2026:</strong> ore di <strong>S1</strong> (codice del fornitore per sede, 6 h) e <strong>F1</strong> (fornitori abilitati, F1b compreso, 6 h) <strong>approvate da Ugo</strong> nella nuova <strong>V50</strong> (12 h); stimate e approvate anche le <strong>D-208…D-218</strong> (<strong>V31</strong> 7 h e <strong>V49</strong> 18 h): variazioni §5 a <strong>398 h</strong> (<strong>43 h approvate</strong>, <strong>355 h da approvare</strong>), totale con le variazioni <strong>503 h / € 28.065,00</strong>. — <strong>aggiornato il 25/11/2026</strong>: versione <strong>0.2.20</strong> consegnata (versioni 0.2.1 → 0.2.20 consegnate e provate sui documenti veri); variazioni §5 salite a <strong>368 h</strong> con V26…V48: onde del 15, 16 e 17/11 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore, righe della nota di credito, apertura della pratica dalla ricerca, raggruppamento e scaglioni, quota pagata nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica), una sola sessione per utente e preavviso nel deploy; <strong>anagrafica come Integra</strong> (P0…P8, 73 h) e <strong>Distribuzione</strong> (PD1…PD6, 54 h). <strong>6 h approvate</strong> da Ugo il 25/11/2026 (linee: P5a e P5d), <strong>362 h da approvare</strong>; V18 resta il collaudo delle onde 0–2, fuori dai totali. Il 15/11/2026 la versione <strong>0.2.7</strong> (variazioni 137 h con V19…V25: documenti in coda e lettura, riconoscimento di fornitore e cliente, anagrafica del vecchio CRM e agenzie, percentuali dal flusso, correzione dei dati letti, sconto di riga e importo calcolato, filtro per stato nell'abbinamento). Il 13/11/2026: versione <strong>0.2.0</strong> consegnata e provata per i documenti veri; collaudo con le onde 0, 0 bis, 1, 2 e i pacchetti scelti (3-01, 3-07, 3-09, 5-01, 5-04, 5-05, 6-01); variazioni §5 a 92 h con F7-A0, F7-A3, F7-A5, F7-A6 e F7-A7. Aggiornato il 19/10/2026 (variazioni da approvare §5: 59 h, con accesso Microsoft 365, registro unico e database ponte; grafica del prototipo ufficiale, margine 18 h, calcoli solo sul backend) e il 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato)<br>
     <strong>Cliente:</strong> Decobrands S.r.l. (da confermare)<br>
     <strong>Modalità di sviluppo:</strong> assistita da AI (analisi, generazione e codifica tramite modelli AI)
   </div>
@@ -41,8 +41,8 @@
 <li>avere <strong>utenti propri</strong> del CRM, con <strong>nome utente (o email) e password</strong> come nella Gestione Ordini (D-39); clienti e fornitori in sola lettura dalle <strong>viste di Integra</strong> del database ponte (D-32);</li>
 <li>far entrare <strong>tutti i documenti</strong> (ordini a fornitore, conferme, fatture, note di credito, bollettini) da un <strong>ingresso documenti interno</strong>: casella email e caricamento, coda nel database, lettura con <strong>GLM-OCR su un server locale con GPU</strong>, affidabilità per campo, controllo dell'operatore con il PDF a fianco — <strong>senza n8n e senza servizi esterni</strong>.</li>
 </ul>
-<p>La <strong>sostituzione della Gestione Ordini</strong> (ordini cliente, CSV Integra) è prevista in una fase successiva, <strong>esclusa</strong> da questo preventivo (spec §17).</p>
-<p>Riferimento tecnico: <code>specifica-crm-provvigioni.md</code> v9.13 (stack §3.4, §16.3; ingresso documenti §6.5; anagrafica e linee §4.2; registro delle decisioni §19) · piano: <code>piano-lavoro-crm.md</code> v2.17 · Distribuzione: <code>piano-distribuzione.md</code> · sintesi: <code>PRD-crm-provvigioni.md</code> · prototipo ufficiale: <code>prototipo-alternativo/</code>.</p>
+<p>La <strong>Distribuzione</strong> (ordini cliente, esportazione per Integra) <strong>si fa adesso</strong> ed è quotata a parte nelle variazioni <strong>V43…V48</strong> (D-231). Resta <strong>fuori</strong> da questo preventivo la <strong>sostituzione completa della Gestione Ordini</strong> (migrazione dei dati storici e spegnimento di n8n): fase successiva (spec §17).</p>
+<p>Riferimento tecnico: <code>specifica-crm-provvigioni.md</code> v9.17 (stack §3.4, §16.3; ingresso documenti §6.5; anagrafica e linee §4.2; registro delle decisioni §19) · piano: <code>piano-lavoro-crm.md</code> v2.20 · Distribuzione: <code>piano-distribuzione.md</code> · sintesi: <code>PRD-crm-provvigioni.md</code> · prototipo ufficiale: <code>prototipo-alternativo/</code>.</p>
 <h2 id="sez-2">2. Tariffe applicate (indicative, mercato Italia)</h2>
 <table class="table table-bordered bg-white">
 <thead>
@@ -439,11 +439,13 @@ commit).</p>
 </tr>
 </tbody>
 </table>
-<h3>5.2 Dal 15/11/2026 (V26…V48)</h3>
+<h3>5.2 Dal 15/11/2026 (V26…V50)</h3>
 <p>Le voci V26…V31 raggruppano per argomento il lavoro delle onde del 15, 16 e 17/11 (versioni
 0.2.8 → 0.2.13); V32 è l'ora del server; V33…V42 sono i pacchetti dell'<strong>anagrafica come Integra</strong>
-(§10.3 del piano); V43…V48 sono i pacchetti della <strong>Distribuzione</strong> (§10.4). Stato: <em>approvata</em> =
-ore confermate da Ugo; <em>da approvare</em> = ore stimate, non ancora confermate.</p>
+(§10.3 del piano); V43…V48 sono i pacchetti della <strong>Distribuzione</strong> (§10.4); <strong>V49</strong> è il lavoro del
+20/11 rimasto «da definire» (D-208…D-218); <strong>V50</strong> sono i pacchetti <strong>S1</strong> e <strong>F1</strong> dell'anagrafica
+(D-234…D-236). Stato: <em>approvata</em> = ore confermate da Ugo; <em>da approvare</em>
+= ore stimate, non ancora confermate.</p>
 <table class="table table-bordered bg-white">
 <thead>
 <tr>
@@ -500,7 +502,7 @@ ore confermate da Ugo; <em>da approvare</em> = ore stimate, non ancora confermat
 <td>V31</td>
 <td><strong>Una sola sessione per utente, uscita automatica al timeout, preavviso di aggiornamento nel deploy</strong> (F7-A30, F7-A31)</td>
 <td>due computer non restano collegati insieme e l'app esce da sola a sessione scaduta; chi sta lavorando sa prima quando il CRM si aggiorna (D-216, D-217)</td>
-<td>da approvare</td>
+<td><strong>approvata il 26/11/2026</strong></td>
 <td>7</td>
 <td>€ 385,00</td>
 </tr>
@@ -641,28 +643,44 @@ ore confermate da Ugo; <em>da approvare</em> = ore stimate, non ancora confermat
 <td>€ 440,00</td>
 </tr>
 <tr>
-<td></td>
-<td><strong>Totale V26…V48</strong></td>
-<td></td>
-<td></td>
-<td><strong>231</strong></td>
-<td><strong>€ 12.705,00</strong></td>
+<td>V49</td>
+<td><strong>Lavoro del 20/11 rimasto «da definire» (D-208…D-218)</strong>: superutente senza livelli nelle aree (D-208, 2 h), posta in uscita dal <code>.env</code> (D-209, 2 h), pagina di attesa e ordine del deploy, Caddy e cartello (D-210, D-212, D-213, D-215, 8 h), email HTML con logo incorporato (D-211, D-214, 4 h), Guida che cambia argomento senza rimontare la pagina (D-218, 2 h); <strong>D-216 e D-217 sono già in V31</strong></td>
+<td>le ore erano «da definire» e restavano fuori dai totali: Ugo le ha stimate e approvate il 26/11/2026</td>
+<td><strong>approvata il 26/11/2026</strong></td>
+<td>18</td>
+<td>€ 990,00</td>
+</tr>
+<tr>
+<td>V50</td>
+<td><strong>Codice del fornitore per sede e sedi pure</strong> (S1, D-234, D-235) e <strong>solo i fornitori abilitati</strong> (F1 con F1b, D-236)</td>
+<td>il codice del fornitore vale per sede (altrimenti si eredita dal cliente padrone) e le sedi pure hanno il segmento «Sedi»; un fornitore non abilitato alla linea non apre pratiche nuove e non sporca bollettini e solleciti</td>
+<td><strong>approvata il 26/11/2026</strong></td>
+<td>12</td>
+<td>€ 660,00</td>
 </tr>
 <tr>
 <td></td>
-<td>di cui <strong>approvate</strong> (V40, V41)</td>
+<td><strong>Totale V26…V50</strong></td>
 <td></td>
 <td></td>
-<td><strong>6</strong></td>
-<td><strong>€ 330,00</strong></td>
+<td><strong>261</strong></td>
+<td><strong>€ 14.355,00</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>di cui <strong>approvate</strong> (V31, V40, V41, V49, V50)</td>
+<td></td>
+<td></td>
+<td><strong>43</strong></td>
+<td><strong>€ 2.365,00</strong></td>
 </tr>
 <tr>
 <td></td>
 <td>di cui <strong>da approvare</strong></td>
 <td></td>
 <td></td>
-<td><strong>225</strong></td>
-<td><strong>€ 12.375,00</strong></td>
+<td><strong>218</strong></td>
+<td><strong>€ 11.990,00</strong></td>
 </tr>
 </tbody>
 </table>
@@ -682,35 +700,35 @@ ore confermate da Ugo; <em>da approvare</em> = ore stimate, non ancora confermat
 <td>€ 7.535,00</td>
 </tr>
 <tr>
-<td>V26…V48 (dal 15/11/2026)</td>
-<td>231</td>
-<td>€ 12.705,00</td>
+<td>V26…V50 (dal 15/11/2026)</td>
+<td>261</td>
+<td>€ 14.355,00</td>
 </tr>
 <tr>
-<td>di cui approvate (V40, V41)</td>
-<td>6</td>
-<td>€ 330,00</td>
+<td>di cui approvate (V31, V40, V41, V49, V50)</td>
+<td>43</td>
+<td>€ 2.365,00</td>
 </tr>
 <tr>
 <td>di cui da approvare</td>
-<td>362</td>
-<td>€ 19.910,00</td>
+<td>355</td>
+<td>€ 19.525,00</td>
 </tr>
 <tr>
 <td><strong>Totale variazioni</strong></td>
-<td><strong>368</strong></td>
-<td><strong>€ 20.240,00</strong></td>
+<td><strong>398</strong></td>
+<td><strong>€ 21.890,00</strong></td>
 </tr>
 </tbody>
 </table>
-<p>Sulle variazioni vale lo stesso margine di rischio del 25 % (fino a 92 h, € 5.060,00), usato solo
+<p>Sulle variazioni vale lo stesso margine di rischio del 25 % (fino a 99 h, € 5.445,00), usato solo
 se serve e rendicontato a ore.</p>
-<p><strong>Ore da definire (Ugo), fuori dai totali:</strong> il lavoro consegnato dopo il 15/11 che il piano non
-riporta come attività con ore — posta in uscita configurabile anche dal server (D-209), pagina di
-attesa durante gli aggiornamenti e riavvio dei servizi (D-210…D-215), email con lo stile del portale
-e logo incorporato (D-211, D-214), superutente senza livelli nelle aree (D-208), Guida che cambia
-argomento senza rimontare la pagina (D-218). Come V18 restano fuori dai totali finché Ugo non
-decide le ore.</p>
+<p><strong>Ore prima «da definire», ora stimate e approvate (Ugo, 26/11/2026):</strong> il lavoro consegnato dopo il
+15/11 che il piano non riportava come attività con ore — superutente senza livelli (D-208), posta in
+uscita dal <code>.env</code> (D-209), pagina di attesa e deploy (D-210…D-215), email HTML con logo incorporato
+(D-211, D-214), Guida senza rimontare la pagina (D-218) — è nella <strong>V49</strong> (18 h). Le D-216 e D-217
+erano già in <strong>V31</strong> (7 h), ora approvata; <strong>S1</strong> e <strong>F1</strong> sono nella <strong>V50</strong> (12 h). Resta <strong>fuori
+dai totali</strong> solo la <strong>V18</strong> (collaudo delle onde 0–2), le cui ore Ugo deve ancora definire.</p>
 
 <h2 id="sez-6">6. Riepilogo economico</h2>
 <table class="table table-bordered bg-white">
@@ -739,28 +757,28 @@ decide le ore.</p>
 </tr>
 <tr>
 <td>Variazioni §5, tutte</td>
-<td>368</td>
-<td>€ 20.240,00</td>
+<td>398</td>
+<td>€ 21.890,00</td>
 </tr>
 <tr>
-<td>— di cui <strong>approvate</strong> (V40, V41)</td>
-<td>6</td>
-<td>€ 330,00</td>
+<td>— di cui <strong>approvate</strong> (V31, V40, V41, V49, V50)</td>
+<td>43</td>
+<td>€ 2.365,00</td>
 </tr>
 <tr>
 <td>— di cui <strong>da approvare</strong></td>
-<td>362</td>
-<td>€ 19.910,00</td>
+<td>355</td>
+<td>€ 19.525,00</td>
 </tr>
 <tr>
 <td><strong>Totale con tutte le variazioni</strong></td>
-<td><strong>473</strong></td>
-<td><strong>€ 26.415,00</strong></td>
+<td><strong>503</strong></td>
+<td><strong>€ 28.065,00</strong></td>
 </tr>
 <tr>
 <td>Margine sulle variazioni (riserva, solo se usato)</td>
-<td>fino a 92</td>
-<td>fino a € 5.060,00</td>
+<td>fino a 99</td>
+<td>fino a € 5.445,00</td>
 </tr>
 </tbody>
 </table>
@@ -796,28 +814,28 @@ decide le ore.</p>
 </tr>
 <tr>
 <td>Variazioni approvate</td>
-<td>6 h × € 55,00</td>
-<td>€ 330,00</td>
+<td>43 h × € 55,00</td>
+<td>€ 2.365,00</td>
 </tr>
 <tr>
 <td>Variazioni da approvare</td>
-<td>362 h × € 55,00</td>
-<td>€ 19.910,00</td>
+<td>355 h × € 55,00</td>
+<td>€ 19.525,00</td>
 </tr>
 <tr>
 <td><strong>Totale variazioni</strong></td>
-<td>6 + 362 = <strong>368 h</strong></td>
-<td>€ 330,00 + € 19.910,00 = <strong>€ 20.240,00</strong></td>
+<td>43 + 355 = <strong>398 h</strong></td>
+<td>€ 2.365,00 + € 19.525,00 = <strong>€ 21.890,00</strong></td>
 </tr>
 <tr>
 <td><strong>Totale con tutte le variazioni</strong></td>
-<td>105 + 368 = <strong>473 h</strong></td>
-<td>€ 6.175,00 + € 20.240,00 = <strong>€ 26.415,00</strong></td>
+<td>105 + 398 = <strong>503 h</strong></td>
+<td>€ 6.175,00 + € 21.890,00 = <strong>€ 28.065,00</strong></td>
 </tr>
 <tr>
 <td>Margine sulle variazioni (25 %)</td>
-<td>368 × 0,25 = <strong>92 h</strong> (arrotondate in difetto)</td>
-<td>92 h × € 55,00 = <strong>€ 5.060,00</strong></td>
+<td>398 × 0,25 = <strong>99 h</strong> (arrotondate in difetto)</td>
+<td>99 h × € 55,00 = <strong>€ 5.445,00</strong></td>
 </tr>
 </tbody>
 </table>
@@ -843,7 +861,7 @@ decide le ore.</p>
 <li>Il costo ridotto dello sviluppo riflette la <strong>velocizzazione dell'AI</strong>, non una riduzione di qualità o delle garanzie.</li>
 <li>Tariffe indicative e personalizzabili; <strong>IVA esclusa</strong>.</li>
 <li>Fatture su più ordini e ordini fatturati in più tranche sono <strong>inclusi</strong> (spec §5.9, documenti a ponte).</li>
-<li><strong>Esclusa la sostituzione della Gestione Ordini</strong> (spostamento degli ordini cliente dal vecchio programma e spegnimento di n8n): fase successiva, da quotare a parte dopo la messa in esercizio del CRM (spec §17). La <strong>Distribuzione</strong> (articoli, alias e kit, giacenze, ordini cliente, esportazione per Integra, margine) non è più solo un ampliamento: si fa adesso ed è quotata a parte nelle variazioni <strong>V43…V48</strong> (§5.2), dopo i pacchetti dell'anagrafica come Integra.</li>
+<li><strong>Sostituzione della Gestione Ordini</strong> (D-231): la <strong>Distribuzione</strong> (articoli, alias e kit, giacenze, ordini cliente, esportazione per Integra, margine) <strong>non è più solo un ampliamento: si fa adesso</strong> ed è quotata a parte nelle variazioni <strong>V43…V48</strong> (§5.2), dopo i pacchetti dell'anagrafica come Integra. Resta <strong>fuori</strong> solo la <strong>sostituzione completa della Gestione Ordini</strong>: migrazione dei dati storici dalla GO e spegnimento di n8n, fase successiva da quotare a parte dopo la messa in esercizio del CRM (spec §17).</li>
 <li><strong>Esclusioni</strong> (backlog spec §13): riga bollettino con solo totale cliente (B2), <strong>popolamento dei dati storici dagli Excel manuali</strong> (B6). Il consolidamento sconto (B4) è già definito nella specifica.</li>
 <li><strong>Percentuali con data di validità (B3) ed eccezioni personali (B1)</strong>: non più escluse, sono la variazione V3 (§5).</li>
 <li><strong>Analisi e lavoro di prototipazione dopo il 15/10/2026</strong> (prototipo ufficiale, PRD, regole del subagente, documenti della fase LLM): non conteggiati nelle attività già svolte; da concordare.</li>

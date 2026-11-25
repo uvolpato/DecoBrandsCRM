@@ -1,6 +1,8 @@
 # Piano Distribuzione — cosa serve al CRM per la vendita diretta, rispetto alla Gestione Ordini
 
-**Versione:** 1.1 – 25/11/2026. **Decisioni di Ugo (D-231…D-233):** la Distribuzione si fa adesso
+**Versione:** 1.2 – 26/11/2026. **Risposte di Ugo (26/11/2026):** le viste `integra_v_articoli` e
+`integra_v_giacenze` sono applicate su `decobrands_db`; restano **sei domande per Matteo/Integra**
+su articoli e giacenze (§5, punti 9–14). — **Versione:** 1.1 – 25/11/2026. **Decisioni di Ugo (D-231…D-233):** la Distribuzione si fa adesso
 (supera D-08 per la Distribuzione), pallino verde/rosso per riga e alias/kit alla conferma
 dell'associazione, giacenze dalla vista di Integra. Il resto del §5 resta aperto. **Modello:**
 DeepSeek V4 pro. **Solo analisi e documento**: nessun codice, nessuna migrazione.
@@ -342,3 +344,22 @@ verde/rosso e alias/kit alla conferma dell'associazione (D-232), giacenze dalla 
    una tabella.
 8. ~~**Giacenze**: XLSX o vista?~~ **Presa (D-233):** si leggono dalla vista `integra_v_giacenze` del
    ponte, **niente Excel**; frequenza 15 s come in `specifica-ciclo-decobrands.md §6.2`.
+
+**Domande per Matteo/Integra** (aperte il 26/11/2026; le chiede Ugo). Fonti:
+`strumenti/opencode/resoconto-pd1b-viste-articoli-colonne-vere.md` (articoli) e
+`resoconto-pd1c-vista-giacenze-vive.md` (giacenze).
+
+9. **Giacenze: `wmar_cimpe` è l'impegnato?** La vista calcola disponibile = esistenza − impegnato;
+   alcuni disponibili sono negativi (es. esistenza 0 con impegnato 128), coerente con «impegnato».
+   Integra non ha un disponibile precalcolato: confermare la lettura.
+10. **Giacenze: cosa sono le righe di `wmagart` senza magazzino?** 441 articoli con `wmar_magcod`
+    NULL, 63.233 di esistenza su 117.891 (più della metà del totale): conto deposito o altro, e
+    come vanno mostrate (oggi con magazzino vuoto)?
+11. **Giacenze: quale data mostrare?** Integra ha la data di elaborazione per articolo (`wmar_dtins`,
+    da febbraio a ottobre 2026), non una fotografia uniforme: serve una «data giacenza» unica?
+12. **Articoli: la «famiglia» è la classe GRF (linea/marca) o GRM (merceologica)?** La vista usa GRF
+    (5.018 articoli); GRM è compilata su 5 articoli. Per l'Analisi conta soprattutto GRF.
+13. **Articoli: dove sta il fornitore abituale?** `pro_clatipofa` è compilato su 4 articoli; `pro_clatipo`
+    è tutto `-`. Confermare il campo e se serve davvero.
+14. **Articoli: «attivo» = `pro_stato = 'ine'`?** Gli unici valori sono `ine` (in esercizio) e `''`
+    (segnaposto); `pro_esistenza` non è «attivo» (i 4 articoli a 0 sono servizi attivi).
