@@ -287,7 +287,13 @@ export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre
             },
             {
               id: 'report', etichetta: 'Report subagenti',
-              contenuto: () => rep ? <ReportSubagenti r={rep} analisi={analisi} />
+              info: <Informazioni titolo="Informazioni sul report subagenti">
+                <ul>
+                  <li>Numeri del trimestre di liquidazione, compresi i documenti in attesa e le voci di storno.</li>
+                  <li>L’esportazione del trimestre è nel pulsante <b>Esporta</b>; altri periodi e filtri: <Link href={analisi}>Analisi completa</Link>.</li>
+                </ul>
+              </Informazioni>,
+              contenuto: () => rep ? <ReportSubagenti r={rep} />
                 : <div className="report-sub">
                   {reportErrore ? <div className="vuoto"><b>Report non caricato</b>{reportErrore}</div>
                     : sagomeReport ? <><SagomaRiquadri n={3} /><SagomaTabella righe={5} colonne={5} naturale /></> : null}
@@ -314,7 +320,7 @@ export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre
 
 /** Report subagenti (F4-A4, §7.8, D-18): numeri calcolati dal server. Senza subagente scelto l'elenco con
  *  quota e variazione; con un subagente i suoi numeri, i trimestri dell'anno e i primi clienti. */
-function ReportSubagenti({ r, analisi }: { r: Report; analisi: string }) {
+function ReportSubagenti({ r }: { r: Report }) {
   const etPrec = 'sul ' + r.precedente.trimestre + '° trimestre' + (r.precedente.anno !== r.anno ? ' ' + r.precedente.anno : '');
   const conf = (d: number | null) => (d == null
     ? { testo: 'nessun importo ' + etPrec }
@@ -323,12 +329,6 @@ function ReportSubagenti({ r, analisi }: { r: Report; analisi: string }) {
     if (!r.subagenti.length) return <div className="report-sub"><div className="vuoto"><b>Nessun subagente con documenti</b></div></div>;
     return (
       <div className="report-sub">
-        <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sul report subagenti">
-          <ul>
-            <li>Numeri del trimestre di liquidazione, compresi i documenti in attesa e le voci di storno.</li>
-            <li>L’esportazione di questo trimestre è nel pulsante <b>Esporta</b>; altri periodi e filtri: <Link href={analisi}>Analisi completa</Link>.</li>
-          </ul>
-        </Informazioni></div>
         <Grafico tipo="bar" orizzontale impilato altezza={Math.max(140, 30 * r.subagenti.length + 56)} titolo="Provvigioni generate per subagente"
           etichette={r.subagenti.map((x) => x.nome)}
           serie={[
@@ -359,12 +359,6 @@ function ReportSubagenti({ r, analisi }: { r: Report; analisi: string }) {
   if (!n || !sub) return null;
   return (
     <div className="report-sub">
-      <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sul report subagenti">
-        <ul>
-          <li>Numeri del trimestre di liquidazione.</li>
-          <li>L’esportazione del trimestre è nel pulsante <b>Esporta</b>; altri periodi e confronti: <Link href={analisi}>Analisi completa di {sub.nome}</Link>.</li>
-        </ul>
-      </Informazioni></div>
       <KpiRow voci={[
         {
           id: 'f', etichetta: 'Fatturato dei suoi clienti', valore: n.fatturato, variante: 'primario',

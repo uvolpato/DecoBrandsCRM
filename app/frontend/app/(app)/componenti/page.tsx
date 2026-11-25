@@ -185,8 +185,8 @@ const VOCI: Voce[] = [
   { nome: 'Pannello', gruppo: 'Struttura', testo: 'Contenitore bianco con titolo, nota e azioni. Con riempi occupa lo spazio rimasto e scorre al suo interno. Le azioni possono avere un contatore colorato (conta, contaVariante).',
     firma: '<Pannello titolo nota azioni={[{ etichetta, icona, variante, onClick, href, conta, contaVariante }]} riempi senzaMargine>',
     demo: <Pannello titolo="Titolo del pannello" nota="nota a destra" azioni={[{ etichetta: 'Azione', onClick: prova }, { etichetta: 'Correggi i dati letti', conta: 3, contaVariante: 'errore', onClick: prova }]}><Nota>Il contenuto va nel corpo.</Nota></Pannello> },
-  { nome: 'Schede', gruppo: 'Struttura', testo: 'Contenuti alternativi nello stesso spazio, con un contatore per scheda (neutro, giallo, rosso, verde). Con memoria la scheda aperta si ritrova tornando alla pagina. Con azioni si mette qualcosa (es. una tendina) a destra della barra, sulla stessa riga.',
-    firma: '<Schede schede={[{ id, etichetta, conta, contaVariante, contenuto }]} attiva riempi onCambia memoria="nome" azioni={…} />\nTastiera: ← → fra le schede, Home / Fine',
+  { nome: 'Schede', gruppo: 'Struttura', testo: 'Contenuti alternativi nello stesso spazio, con un contatore per scheda (neutro, giallo, rosso, verde). Con memoria la scheda aperta si ritrova tornando alla pagina. Con azioni si mette qualcosa (es. una tendina) a destra della barra, sulla stessa riga; con info ogni scheda mostra il suo pulsante «i» a destra della barra quando è attiva.',
+    firma: '<Schede schede={[{ id, etichetta, conta, contaVariante, info, contenuto }]} attiva riempi onCambia memoria="nome" azioni={…} />\nTastiera: ← → fra le schede, Home / Fine',
     demo: <Schede memoria="catalogo-schede" schede={[
       { id: 'a', etichetta: 'Percentuali', conta: 5, contenuto: () => <DataTable compatta naturale righe={RIGHE.slice(0, 3)} colonne={COLONNE.slice(0, 4)} chiave={(r) => r.codice} /> },
       { id: 'b', etichetta: 'Da controllare', conta: 2, contaVariante: 'attesa', contenuto: () => <Nota>Contenuto della seconda scheda.</Nota> },

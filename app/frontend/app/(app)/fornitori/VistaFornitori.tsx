@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { CercaInIntegra } from '@/componenti/CercaInIntegra';
@@ -26,6 +27,7 @@ interface Fornitore {
   piva: string | null;
   paese: string | null;
   codice_integra: string | null;
+  soggetto_id: string | null;
   soggetto_codice: string | null;
   giorni_attesa_conferma: number;
   giorno_bollettino: number;
@@ -309,7 +311,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
               { etichetta: 'Ragione sociale', valore: u.ragione_sociale ?? '—' },
               { etichetta: 'P.IVA', valore: u.piva ? <>{u.piva}<Copiabile valore={u.piva} /></> : '—' },
               { etichetta: 'Paese', valore: u.paese ?? '—' },
-              { etichetta: 'Codice soggetto', valore: u.soggetto_codice ?? '—' },
+              { etichetta: 'Codice soggetto', valore: u.soggetto_id ? <Link href={'/soggetti/' + u.soggetto_id}>{u.soggetto_codice ?? u.soggetto_id}</Link> : u.soggetto_codice ?? '—' },
               { etichetta: 'Codice Integra', valore: u.codice_integra ?? '—' },
               { etichetta: 'Giorni attesa conferma', valore: u.giorni_attesa_conferma },
               { etichetta: 'Giorno del bollettino', valore: u.giorno_bollettino },
@@ -323,7 +325,17 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
             ]} />
             <Schede riempi memoria={schedaParam ? undefined : 'fornitori'} attiva={schedaParam ?? undefined} schede={[
               {
-                id: 'percentuali', etichetta: 'Percentuali', contenuto: () => (
+                id: 'percentuali', etichetta: 'Percentuali', info: <Informazioni titolo="Informazioni sulle percentuali">
+                  <ul>
+                    <li><b>Dal fornitore</b>: la % che il fornitore riconosce a Decobrands.</li>
+                    <li><b>Di cui al subagente</b>: la parte girata al subagente.</li>
+                    <li><b>Margine Decobrands</b>: la differenza fra le due.</li>
+                    <li><b>Clienti</b>: i clienti seguiti con quello sconto.</li>
+                    <li><b>Come vale una soglia</b>: ogni soglia vale da quello sconto in su, fino alla successiva (come nel vecchio CRM). Con «solo sconti esatti» lo sconto deve coincidere con una soglia.</li>
+                    <li><b>Date di validità e chiusure</b>: i documenti si calcolano con le percentuali in vigore alla loro data. Un nuovo scaglione, una sua modifica o un’eccezione valgono da una data dopo l’ultima chiusura (bollettino verificato o contestato, trimestre liquidato): prima il server rifiuta.</li>
+                  </ul>
+                </Informazioni>,
+                contenuto: () => (
                   <div className="pila riempi">
                     {mancanoScaglioni && (
                       <div className="nota nota-attesa strumenti-scheda" role="status">
@@ -337,20 +349,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
                         }} />
                       </div>
                     )}
-                    <div className="strumenti-scheda">
-                      <span className="spazio" />
-                      <Informazioni titolo="Informazioni sulle percentuali">
-                        <ul>
-                          <li><b>Dal fornitore</b>: la % che il fornitore riconosce a Decobrands.</li>
-                          <li><b>Di cui al subagente</b>: la parte girata al subagente.</li>
-                          <li><b>Margine Decobrands</b>: la differenza fra le due.</li>
-                          <li><b>Clienti</b>: i clienti seguiti con quello sconto.</li>
-                          <li><b>Come vale una soglia</b>: ogni soglia vale da quello sconto in su, fino alla successiva (come nel vecchio CRM). Con «solo sconti esatti» lo sconto deve coincidere con una soglia.</li>
-                          <li><b>Date di validità e chiusure</b>: i documenti si calcolano con le percentuali in vigore alla loro data. Un nuovo scaglione, una sua modifica o un’eccezione valgono da una data dopo l’ultima chiusura (bollettino verificato o contestato, trimestre liquidato): prima il server rifiuta.</li>
-                        </ul>
-                      </Informazioni>
-                      {puoModificare && percentuali && !mancanoScaglioni && <button type="button" className="btn sec piccolo" onClick={() => aggiungiScaglione(percentuali.in_vigore ?? undefined)}>Aggiungi scaglione</button>}
-                    </div>
+                    {puoModificare && percentuali && !mancanoScaglioni && <div className="strumenti-scheda"><span className="spazio" /><button type="button" className="btn sec piccolo" onClick={() => aggiungiScaglione(percentuali.in_vigore ?? undefined)}>Aggiungi scaglione</button></div>}
                     {!percentuali
                       ? errorePercentuali ? <div className="vuoto">Percentuali non caricate.</div> : <SagomaTabella righe={4} colonne={5} />
                       : <div className="scaglioni-elenco scaglioni-tabella">

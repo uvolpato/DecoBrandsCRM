@@ -830,7 +830,7 @@ details.gruppo.richiudibile > summary .conta { margin-left: 4px; }
 .schede-barra [role=tab]:hover { color: var(--testo); background: var(--sfondo); }
 .schede-barra [role=tab][aria-selected="true"] { color: var(--primario); border-bottom-color: var(--primario); font-weight: 600; }
 .schede-barra [role=tab]:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
-.schede-azioni { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding-left: 8px; flex: none; }
+.schede-azioni { position: sticky; right: 0; margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding-left: 8px; background: var(--superficie); flex: none; }
 .schede-filtro { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--testo-tenue); white-space: nowrap; }
 .schede-filtro .filtro-select { font-size: 13px; padding: 4px 8px; }
 .in-aggiornamento { opacity: .55; pointer-events: none; transition: opacity .12s; }

@@ -156,11 +156,10 @@ export function VistaOggi() {
           <Pannello>
             <Schede memoria="oggi" schede={[
               {
-                id: 'scadenze', etichetta: 'Prossime scadenze', conta: dati.scadenze.length, contenuto: () => (
+                id: 'scadenze', etichetta: 'Prossime scadenze', conta: dati.scadenze.length,
+                info: <Informazioni titolo="Informazioni sulle prossime scadenze">Prossimi 15 giorni.</Informazioni>,
+                contenuto: () => (
                   <>
-                    <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sulle prossime scadenze">
-                      Prossimi 15 giorni.
-                    </Informazioni></div>
                     {dati.scadenze.length ? (
                       <ul className="scadenze">
                         {dati.scadenze.map((s) => (

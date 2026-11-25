@@ -10,6 +10,9 @@ export interface Scheda {
   etichetta: string;
   conta?: number | string;
   contaVariante?: 'neutro' | 'attesa' | 'errore' | 'ok';
+  /** Pulsante «i» (o altro) a destra della barra, mostrato solo quando la scheda è attiva
+   *  (regole-interfaccia.md 26d): mai una riga dedicata sopra il contenuto. */
+  info?: ReactNode;
   contenuto: () => ReactNode;
 }
 
@@ -54,7 +57,7 @@ export function Schede({ schede, attiva: iniziale, onCambia, riempi, memoria, az
             {s.conta != null && s.conta !== '' && <span className={`schede-conta c-${s.contaVariante ?? 'neutro'}`}>{s.conta}</span>}
           </button>
         ))}
-        {azioni != null && <div className="schede-azioni">{azioni}</div>}
+        {(azioni != null || scheda.info != null) && <div className="schede-azioni">{scheda.info}{azioni}</div>}
       </div>
       <div className="schede-corpo" role="tabpanel" id={uid + 'corpo'} aria-labelledby={uid + scheda.id}>{scheda.contenuto()}</div>
     </div>

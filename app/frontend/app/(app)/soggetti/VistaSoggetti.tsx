@@ -394,13 +394,6 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
       <div className="pila riempi">
         <div className="strumenti-scheda">
           <span className="spazio" />
-          <Informazioni titolo="Informazioni sui ruoli">
-            <ul>
-              <li>Il ruolo si chiude nella sua pagina (attivo = false): i documenti restano appesi.</li>
-              <li>Il codice di Integra arriva dall’import, non si scrive a mano.</li>
-              <li>Un clic sulla riga apre la pagina del ruolo.</li>
-            </ul>
-          </Informazioni>
           {puoModificare && <button type="button" className="btn sec piccolo" onClick={() => aggiungiRuolo(det)}><Icona nome="piu" /> Aggiungi ruolo</button>}
         </div>
         <div className="riempi">
@@ -422,12 +415,6 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
       <div className="pila riempi">
         <div className="strumenti-scheda">
           <span className="spazio" />
-          <Informazioni titolo="Informazioni sulle sedi">
-            <ul>
-              <li>Una catena = un soggetto con N punti vendita (Consorzio Agrario, MCL): i documenti restano appesi alla sede.</li>
-              <li>Valido_al chiude, non si cancella.</li>
-            </ul>
-          </Informazioni>
           {puoModificare && <button type="button" className="btn sec piccolo" onClick={() => formSede(det, null)}><Icona nome="piu" /> Nuova sede</button>}
         </div>
         <div className="riempi">
@@ -476,11 +463,6 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
     if (!det) return null;
     return (
       <div className="pila">
-        <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sulla fatturazione">
-          <ul>
-            <li>Dati dell’amministrazione che cambiano nel tempo; sono del soggetto fiscale, non del ruolo: usati anche nelle fatture dei fornitori. (§4.5)</li>
-          </ul>
-        </Informazioni></div>
         <Dettagli inColonne voci={[
           { etichetta: 'Configurata', valore: f?.attiva ? <Stato v="ok">Sì</Stato> : <Stato v="neutro">No</Stato> },
           { etichetta: 'Codice SDI', valore: f?.codice_destinatario ? <b>{f.codice_destinatario}</b> : <span className="testo-tenue">—</span> },
@@ -548,10 +530,34 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
             {det.note && <Nota>{det.note}</Nota>}
             <div style={{ height: 8, flex: 'none' }} />
             <Schede riempi memoria="soggetti" schede={[
-              { id: 'ruoli', etichetta: 'Ruoli', conta: ruoli.length, contenuto: tabRuoli },
-              { id: 'sedi', etichetta: 'Sedi', conta: sedi.length, contenuto: tabSedi },
+              {
+                id: 'ruoli', etichetta: 'Ruoli', conta: ruoli.length, contenuto: tabRuoli,
+                info: <Informazioni titolo="Informazioni sui ruoli">
+                  <ul>
+                    <li>Il ruolo si chiude nella sua pagina (attivo = false): i documenti restano appesi.</li>
+                    <li>Il codice di Integra arriva dall’import, non si scrive a mano.</li>
+                    <li>Un clic sulla riga apre la pagina del ruolo.</li>
+                  </ul>
+                </Informazioni>,
+              },
+              {
+                id: 'sedi', etichetta: 'Sedi', conta: sedi.length, contenuto: tabSedi,
+                info: <Informazioni titolo="Informazioni sulle sedi">
+                  <ul>
+                    <li>Una catena = un soggetto con N punti vendita (Consorzio Agrario, MCL): i documenti restano appesi alla sede.</li>
+                    <li>Valido_al chiude, non si cancella.</li>
+                  </ul>
+                </Informazioni>,
+              },
               { id: 'recapiti', etichetta: 'Recapiti', conta: recapiti.length, contenuto: tabRecapiti },
-              { id: 'fatturazione', etichetta: 'Fatturazione', conta: f?.attiva ? 1 : 0, contaVariante: f?.attiva ? 'ok' : 'neutro', contenuto: tabFatturazione },
+              {
+                id: 'fatturazione', etichetta: 'Fatturazione', conta: f?.attiva ? 1 : 0, contaVariante: f?.attiva ? 'ok' : 'neutro', contenuto: tabFatturazione,
+                info: <Informazioni titolo="Informazioni sulla fatturazione">
+                  <ul>
+                    <li>Dati dell’amministrazione che cambiano nel tempo; sono del soggetto fiscale, non del ruolo: usati anche nelle fatture dei fornitori. (§4.5)</li>
+                  </ul>
+                </Informazioni>,
+              },
             ]} />
           </>
         ) : erroreDet ? (

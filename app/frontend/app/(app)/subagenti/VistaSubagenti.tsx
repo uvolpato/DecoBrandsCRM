@@ -274,13 +274,6 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
         <div className="strumenti-scheda">
           <h3>Eccezioni personali</h3>
           <span className="spazio" />
-          <Informazioni titolo="Informazioni sulle eccezioni personali">
-            <ul>
-              <li>La percentuale personale vale al posto di quella dello scaglione, nei giorni del suo periodo.</li>
-              <li>Non è legata a una versione delle percentuali: con le versioni nuove continua da sola.</li>
-              <li>Un cambio o una fine valgono da una data dopo l’ultima chiusura del fornitore.</li>
-            </ul>
-          </Informazioni>
           {puoCondizioni && <button type="button" className="btn sec piccolo" onClick={nuovaEccezione}>Aggiungi eccezione</button>}
         </div>
         <div className="riempi">
@@ -364,7 +357,16 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
       <Pannello titolo={u ? nomeAgente(u) : 'Subagente'} riempi azioni={azioni}>
         {u ? <Schede riempi memoria="subagenti" schede={[
           { id: 'dati', etichetta: 'Dati', contenuto: datiSubagente },
-          { id: 'eccezioni', etichetta: 'Eccezioni personali', conta: eccezioni?.length, contenuto: tabEccezioni },
+          {
+            id: 'eccezioni', etichetta: 'Eccezioni personali', conta: eccezioni?.length, contenuto: tabEccezioni,
+            info: <Informazioni titolo="Informazioni sulle eccezioni personali">
+              <ul>
+                <li>La percentuale personale vale al posto di quella dello scaglione, nei giorni del suo periodo.</li>
+                <li>Non è legata a una versione delle percentuali: con le versioni nuove continua da sola.</li>
+                <li>Un cambio o una fine valgono da una data dopo l’ultima chiusura del fornitore.</li>
+              </ul>
+            </Informazioni>,
+          },
         ]} /> : <SagomaCorpo />}
       </Pannello>
     </div>,

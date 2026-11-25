@@ -98,6 +98,10 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
     restano i messaggi della situazione — avvisi, richieste di agire, stati vuoti, permessi
     mancanti — e i testi che spiegano un campo dentro una finestra di modifica. Nel dubbio resta
     in pagina. Un pulsante per pannello o scheda, titolo = nome del pannello.
+26d. **Il pulsante informazioni sta nella testata del riquadro o nella barra delle schede, mai su
+    una riga sua** (Ugo, 25/11/2026): usa lo slot `info` del `Pannello` (a destra del titolo) o
+    `info` della scheda attiva in `Schede` (a destra delle schede); non aprire una riga dedicata
+    sopra il contenuto con `strumenti-scheda` e uno spazio elastico.
 
 ## Conferme e messaggi
 27. **Operazioni senza ritorno**: finestra di conferma con l'elenco **vero** delle conseguenze e

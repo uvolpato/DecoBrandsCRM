@@ -276,7 +276,13 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
             emptyText="Nessun cliente" emptyHint="Cambia la ricerca." memoria="clienti" />
         </div>
       </div>
-      <Pannello titolo={u?.ragione_sociale ?? 'Cliente'} riempi azioni={azioni}>
+      <Pannello titolo={u?.ragione_sociale ?? 'Cliente'} riempi azioni={azioni} info={<Informazioni titolo="Informazioni sul cliente">
+        <ul>
+          <li>Anagrafica da Integra (sola lettura).</li>
+          <li>Qui si gestiscono le agenzie (interscambio) del cliente.</li>
+          <li>Nelle agenzie codice cliente e subagente stanno sotto il fornitore; sconto, regola e periodo sotto «Condizioni».</li>
+        </ul>
+      </Informazioni>}>
         {u ? (
           <>
             <Dettagli inColonne voci={[
@@ -284,20 +290,10 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
               { etichetta: 'P.IVA', valore: u.piva ? <>{u.piva}<Copiabile valore={u.piva} /></> : '—' },
               { etichetta: 'Indirizzo', valore: [u.indirizzo, u.cap, u.citta, u.provincia].filter(Boolean).join(' ') || '—' },
               { etichetta: 'Email', valore: u.email ?? '—' },
-              { etichetta: 'Codice soggetto', valore: u.soggetto_codice ?? '—' },
+              { etichetta: 'Codice soggetto', valore: u.soggetto_id ? <Link href={'/soggetti/' + u.soggetto_id}>{u.soggetto_codice ?? u.soggetto_id}</Link> : u.soggetto_codice ?? '—' },
               { etichetta: 'Codice Integra', valore: u.codice_integra ?? '—' },
             ]} />
             <Nota>Dati da Integra: l’anagrafica del cliente si corregge in Integra. Qui restano in sola lettura le agenzie (interscambio) del cliente.</Nota>
-            <div className="strumenti-scheda">
-              <span className="spazio" />
-              <Informazioni titolo="Informazioni sul cliente">
-                <ul>
-                  <li>Anagrafica da Integra (sola lettura).</li>
-                  <li>Qui si gestiscono le agenzie (interscambio) del cliente.</li>
-                  <li>Nelle agenzie codice cliente e subagente stanno sotto il fornitore; sconto, regola e periodo sotto «Condizioni».</li>
-                </ul>
-              </Informazioni>
-            </div>
             <Schede riempi memoria={schedaParam ? undefined : 'clienti'} attiva={schedaParam ?? undefined} schede={[
               {
                 id: 'agenzie', etichetta: 'Agenzie', contenuto: () => (
@@ -330,15 +326,14 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                 ),
               },
               {
-                id: 'sedi', etichetta: 'Sedi', conta: sedi?.length,
+                id: 'sedi', etichetta: 'Sedi', conta: sedi?.length, info: <Informazioni titolo="Informazioni sulle sedi">
+                  <ul>
+                    <li>Una sede è un indirizzo di consegna o di fatturazione del cliente; l’indirizzo sta sul soggetto della sede (D-224).</li>
+                    <li>«Spedizione» dice se è un indirizzo dove si consegna la merce.</li>
+                  </ul>
+                </Informazioni>,
                 contenuto: () => (
                   <div className="pila riempi">
-                    <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sulle sedi">
-                      <ul>
-                        <li>Una sede è un indirizzo di consegna o di fatturazione del cliente; l’indirizzo sta sul soggetto della sede (D-224).</li>
-                        <li>«Spedizione» dice se è un indirizzo dove si consegna la merce.</li>
-                      </ul>
-                    </Informazioni></div>
                     <div className="riempi">
                       <DataTable compatta righe={sedi ?? []} colonne={colonneSedi} chiave={(x) => x.id} caricando={!sedi}
                         ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }} emptyText="Nessuna sede" emptyHint="Il cliente non ha indirizzi di consegna o di fatturazione diversi dalla sede principale." />

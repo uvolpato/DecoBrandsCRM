@@ -242,13 +242,6 @@ export function VistaUtenti({ idSel }: { idSel?: string }) {
     );
     return (
       <>
-        <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sui permessi">
-          <ul>
-            <li>Evidenziati il ruolo e i livelli di {u.nome}.</li>
-            <li>Un livello comprende quelli prima.</li>
-            <li>Stato del sistema: anche per chi è operatore in un’area.</li>
-          </ul>
-        </Informazioni></div>
         {sezione('sistema', 'Sistema', <Stato v={u.ruolo === 'utente' ? 'neutro' : 'primario'}>{RUOLI[u.ruolo]}</Stato>, u.ruolo !== 'utente',
           elenco.filter((p) => p.area === 'sistema'), RUOLI, u.ruolo, (p, k) => !!p.ruoli?.includes(k) || (!!p.ancheOperatore && k === 'utente'))}
         {Object.keys(AREE).map((a) => sezione(a, AREE[a],
@@ -271,7 +264,16 @@ export function VistaUtenti({ idSel }: { idSel?: string }) {
       <Pannello titolo={u.nome} nota={u.sistema ? 'utente dei servizi automatici' : ''} riempi azioni={azioni}>
         <Schede riempi memoria="utenti" schede={[
           { id: 'utente', etichetta: 'Dati dell’utente', contenuto: datiUtente },
-          { id: 'ruoli', etichetta: 'Permessi', contenuto: cosaPuoFare },
+          {
+            id: 'ruoli', etichetta: 'Permessi', contenuto: cosaPuoFare,
+            info: <Informazioni titolo="Informazioni sui permessi">
+              <ul>
+                <li>Evidenziati il ruolo e i livelli di {u.nome}.</li>
+                <li>Un livello comprende quelli prima.</li>
+                <li>Stato del sistema: anche per chi è operatore in un’area.</li>
+              </ul>
+            </Informazioni>,
+          },
         ]} />
       </Pannello>
     </div>,
