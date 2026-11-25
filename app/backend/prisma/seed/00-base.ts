@@ -44,7 +44,7 @@ export async function base(tx: Tx) {
   const normPiva = (v: string) => { const s = normalizza(v); return /^IT\d{11}$/.test(s) ? s.slice(2) : s; };
   const paeseDi = (pn: string) => (/^[A-Z]{2}/.test(pn) ? pn.slice(0, 2) : 'IT');
   const soggettoPer = new Map<string, bigint>();
-  async function nuovoSoggetto(natura: string, piva: string, cf: string, desc: { ragione_sociale: string; indirizzo?: string | null; citta?: string | null } = { ragione_sociale: '' }, sorgente = 'integra', note: string | null = null) {
+  async function nuovoSoggetto(natura: string, piva: string, cf: string, desc: { ragione_sociale?: string; cognome?: string | null; nome?: string | null; email?: string | null; indirizzo?: string | null; citta?: string | null } = {}, sorgente = 'integra', note: string | null = null) {
     const pn = normPiva(piva), cn = normalizza(cf);
     const chiave = pn ? `p:${pn}` : `c:${cn}`;
     const gia = soggettoPer.get(chiave);
@@ -56,7 +56,7 @@ export async function base(tx: Tx) {
     const { piva_paese, piva_numero } = pivaDivisa(piva, paeseDi(pn));
     const s = await tx.soggetti.create({ data: {
       natura, paese: paeseDi(pn), piva_paese, piva_numero, codice_fiscale: cf || null, cf_norm: cn, sorgente, note,
-      ragione_sociale: desc.ragione_sociale, indirizzo: desc.indirizzo ?? null, citta: desc.citta ?? null,
+      ragione_sociale: desc.ragione_sociale ?? '', cognome: desc.cognome ?? null, nome: desc.nome ?? null, email: desc.email ?? null, indirizzo: desc.indirizzo ?? null, citta: desc.citta ?? null,
     } });
     soggettoPer.set(chiave, s.id);
     return s.id;
@@ -100,16 +100,16 @@ export async function base(tx: Tx) {
     ids.clienti[c.piva] = id;
   }
 
-  // ---------- Percentuali, agente, subagenti, interscambio ----------
+  // ---------- Percentuali, agenti (subagenti), interscambio ----------
   for (const s of D.scaglioni) {
     ids.scaglioni[s.id] = (await tx.provvigioni_scaglioni.create({ data: {
       fornitore_id: ids.fornitori[s.fornitore_id], sconto_min: s.sconto, pct_agente: s.pct_agente, pct_subagente: s.pct_sub, valido_dal: data(s.valido_dal) } })).id;
   }
-  const agente = await tx.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
+  // D-225 §19: agenti e subagenti fusi in `agenti`; nome e CF stanno sul soggetto, il codice è age_cod
   for (const s of D.subagenti) {
     const [nome, cognome] = nomeCognome(s.nome);
-    const soggetto_id = await nuovoSoggetto('persona', '', CF_SUBAGENTI[s.id] ?? '');
-    ids.subagenti[s.id] = (await tx.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB' + String(s.id).padStart(2, '0'), nome, cognome, email: s.email, attivo: s.attivo, soggetto_id } })).id;
+    const soggetto_id = await nuovoSoggetto('persona', '', CF_SUBAGENTI[s.id] ?? '', { cognome, nome, email: s.email });
+    ids.subagenti[s.id] = (await tx.agenti.create({ data: { soggetto_id, codice: 'SUB' + String(s.id).padStart(2, '0'), attivo: s.attivo } })).id;
   }
   for (const e of D.eccezioni) {
     // il prototipo lega l'eccezione allo scaglione: fornitore, sconto e data vengono da lì (D-51)
@@ -187,7 +187,7 @@ export async function base(tx: Tx) {
     const fo = fornitoreDati.get(p.fornitore_id), cl = clienteDati.get(p.cliente_piva);
     const foPiva = pivaDivisa(fo?.piva ?? '', fo?.paese ?? 'IT');
     const t = await tx.ordini_fornitore_testata.create({ data: {
-      fornitore_id: ids.fornitori[p.fornitore_id], cliente_id: ids.clienti[p.cliente_piva], agente_id: agente.id,
+      fornitore_id: ids.fornitori[p.fornitore_id], cliente_id: ids.clienti[p.cliente_piva],
       fornitore_ragione_sociale: fo?.nome ?? '', fornitore_piva_paese: foPiva.piva_paese, fornitore_piva_numero: foPiva.piva_numero, fornitore_indirizzo: null,
       cliente_ragione_sociale: cl?.nome ?? '', cliente_piva_paese: 'IT', cliente_piva_numero: p.cliente_piva, cliente_indirizzo: cl?.indirizzo ?? null,
       numero_ordine: p.numero, data_ordine: data(p.data), importo_merce: importoDoc(ordine) } });

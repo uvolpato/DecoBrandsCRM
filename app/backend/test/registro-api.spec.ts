@@ -81,7 +81,7 @@ beforeAll(async () => {
   bollettinoId = (await db.bollettini_testata.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   fornitoreId = (await db.fornitori.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   clienteId = (await db.clienti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
-  subagenteId = (await db.subagenti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
+  subagenteId = (await db.agenti.findFirstOrThrow({ orderBy: { id: "asc" } })).id;
   liquidazioneId = (await db.liquidazioni.create({ data: { anno: 2099, trimestre: 4, totali: {} } })).id;
 
   // 50 righe generiche: servono alla pagina da 50 righe

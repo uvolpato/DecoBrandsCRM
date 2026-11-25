@@ -9,6 +9,7 @@ import { configura } from '../src/main';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 import { seed } from '../prisma/seed';
 import { importaStorico } from '../prisma/import-storico';
 import { cercaLegame, normalizzaPiva, segnaUsata } from '../src/storico';
@@ -184,10 +185,9 @@ describe('rotta /api/interscambio/storico', () => {
 
   it('D-134: subagente_id dal nome se è uno solo; omonimi o assente → null', async () => {
     const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Nomi' } } } });
-    const base = await db.subagenti.findFirstOrThrow();
-    const unico = await db.subagenti.create({ data: { agente_id: base.agente_id, codice: 'PROVA-UNICO', nome: 'Provaunico', cognome: 'Cognomeunico' } });
-    await db.subagenti.create({ data: { agente_id: base.agente_id, codice: 'PROVA-OM-1', nome: 'Omonimo', cognome: 'Prova' } });
-    await db.subagenti.create({ data: { agente_id: base.agente_id, codice: 'PROVA-OM-2', nome: 'Omonimo', cognome: 'Prova' } });
+    const unico = await creaSubagente(db, { codice: 'PROVA-UNICO', nome: 'Provaunico', cognome: 'Cognomeunico' });
+    await creaSubagente(db, { codice: 'PROVA-OM-1', nome: 'Omonimo', cognome: 'Prova' });
+    await creaSubagente(db, { codice: 'PROVA-OM-2', nome: 'Omonimo', cognome: 'Prova' });
     await db.interscambio_storico.createMany({ data: [
       { fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 7001n, fornitore_legacy_id: 7001n, fornitore_ragione_sociale: 'Fornitore Nomi', cliente_codice_fornitore: 'NOM-1', subagente_nome: 'Provaunico Cognomeunico' },
       { fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 7002n, fornitore_legacy_id: 7002n, fornitore_ragione_sociale: 'Fornitore Nomi', cliente_codice_fornitore: 'NOM-2', subagente_nome: 'Omonimo Prova' },

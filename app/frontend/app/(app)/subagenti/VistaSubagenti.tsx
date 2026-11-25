@@ -13,33 +13,23 @@ import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, Stato } from '@/componenti/Piccoli';
 import { Sagoma, SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
-import { usePuo, useUtente } from '@/componenti/Utente';
+import { usePuo } from '@/componenti/Utente';
 import { api } from '@/lib/api';
-import { agente, fornitore } from '@/lib/entita';
+import { fornitore } from '@/lib/entita';
 import { useMemoria } from '@/lib/memoria';
 import { data as dataIt, oggi, pct } from '@/lib/formati';
 
-interface Agente {
-  id: string;
-  codice: string;
-  nome: string;
-  cognome: string;
-  email: string | null;
-  telefono: string | null;
-  attivo: boolean;
-  subagenti: number;
-}
+// D-225: i subagenti sono gli agenti di Integra, in sola lettura. Niente più creazione/modifica a
+// mano di nome, codice o email: arrivano dalla sincronizzazione; restano del CRM le eccezioni personali.
 
 interface Subagente {
   id: string;
-  agente_id: string;
-  agente: string | null;
-  agente_codice: string | null;
   codice: string;
-  nome: string;
-  cognome: string;
-  email: string | null;
+  agente_padre_id: string | null;
+  agente_padre_codice: string | null;
   soggetto_codice: string | null;
+  nome: string;
+  email: string | null;
   attivo: boolean;
 }
 
@@ -70,11 +60,9 @@ interface FormEccezione {
 const VISTE: Record<string, (x: Subagente) => boolean> = { attivi: (x) => x.attivo, disattivati: (x) => !x.attivo, tutti: () => true };
 
 export function VistaSubagenti({ idSel }: { idSel?: string }) {
-  const io = useUtente();
   const puo = usePuo();
   const router = useRouter();
   const [subagenti, setSubagenti] = useState<Subagente[] | null>(null);
-  const [agenti, setAgenti] = useState<Agente[] | null>(null);
   const [eccezioni, setEccezioni] = useState<Eccezione[] | null>(null);
   const [valori, setValori] = useMemoria<Valori>('filtri', { vista: 'attivi', q: '' });
   const [finestra, setFinestra] = useState<ReactNode>(null);
@@ -85,8 +73,6 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
   const carica = useCallback(async () => {
     const r = await api<Subagente[]>('subagenti');
     if (r.ok) { setSubagenti(r.dati); setErrore(''); } else if (!subagenti) setErrore(r.messaggio); else avviso(r.messaggio, true);
-    const a = await api<Agente[]>('agenti');
-    if (a.ok) setAgenti(a.dati);
   }, [subagenti]);
 
   useEffect(() => {
@@ -102,17 +88,15 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
 
   const cercati = useMemo(() => {
     const q = String(valori.q ?? '').toLowerCase();
-    return (subagenti ?? []).filter((x) => !q || [x.nome, x.cognome, x.codice, x.email ?? ''].some((t) => t.toLowerCase().includes(q)));
+    return (subagenti ?? []).filter((x) => !q || [x.nome, x.codice, x.agente_padre_codice ?? '', x.email ?? ''].some((t) => t.toLowerCase().includes(q)));
   }, [subagenti, valori.q]);
   const righe = useMemo(() => cercati.filter(VISTE[String(valori.vista ?? 'attivi')]), [cercati, valori.vista]);
 
   const chiudi = () => setFinestra(null);
-  // D-172: conferma con casella per le operazioni senza ritorno
   const chiediGrave = (titolo: string, punti: ReactNode[], etichetta: string, etichettaCasella?: string) =>
     new Promise<boolean>((ok) => setFinestra(<ConfermaGrave titolo={titolo} punti={punti} etichettaCasella={etichettaCasella} etichetta={etichetta} onRisposta={(si) => { chiudi(); ok(si); }} />));
 
   const u = subagenti?.find((x) => x.id === idSel) ?? subagenti?.[0] ?? null;
-  const puoModificare = puo('dati.modifica');
   const puoCondizioni = puo('dati.condizioni');
 
   const caricaEccezioni = useCallback(async (id: string) => {
@@ -124,52 +108,6 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
     setEccezioni(null);
     if (u) void caricaEccezioni(u.id);
   }, [u?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- solo al cambio di subagente
-
-  function modifica(x: Subagente | null) {
-    const opzioniAgenti = (agenti ?? []).filter((a) => a.attivo).map((a) => ({ value: a.id, label: a.cognome + ' ' + a.nome + ' (' + a.codice + ')' }));
-    setFinestra(
-      <FormModal titolo={x ? 'Modifica ' + x.cognome + ' ' + x.nome : 'Nuovo subagente'} conferma={x ? 'Salva' : 'Crea'} colonne={2}
-        campi={[
-          { nome: 'agente_id', etichetta: 'Agente', tipo: 'ricerca', entita: agente, valore: x?.agente_id ?? (agenti?.[0]?.id ?? ''), largo: true },
-          { nome: 'codice', etichetta: 'Codice', valore: x?.codice ?? '' },
-          { nome: 'nome', etichetta: 'Nome', valore: x?.nome ?? '' },
-          { nome: 'cognome', etichetta: 'Cognome', valore: x?.cognome ?? '' },
-          { nome: 'email', etichetta: 'Email', valore: x?.email ?? '', largo: true },
-        ]}
-        onChiudi={chiudi}
-        onConferma={async (v) => {
-          const corpo: Record<string, unknown> = {
-            codice: v.codice,
-            nome: v.nome,
-            cognome: v.cognome,
-            email: v.email || null,
-            agente_id: Number(v.agente_id),
-          };
-          const r = x ? await api<Subagente>('subagenti/' + x.id, corpo, 'PUT') : await api<Subagente>('subagenti', corpo);
-          if (!r.ok) return r.messaggio;
-          avviso(x ? 'Subagente salvato' : 'Subagente creato');
-          if (!x) router.push('/subagenti/' + r.dati.id);
-          await carica();
-        }}
-      />,
-    );
-  }
-
-  async function attiva(x: Subagente, si: boolean) {
-    const r = await api('subagenti/' + x.id + '/attivo', { attivo: si });
-    avviso(!r.ok ? r.messaggio : si ? 'Subagente riattivato' : 'Subagente disattivato', !r.ok);
-    await carica();
-  }
-  async function elimina(x: Subagente) {
-    if (!(await chiediGrave('Eliminare ' + x.cognome + ' ' + x.nome + '?',
-      ['Eliminazione definitiva.', 'Il server rifiuta se ha pratiche o abbinamenti.'],
-      'Elimina'))) return;
-    const r = await api('subagenti/' + x.id, undefined, 'DELETE');
-    if (!r.ok) { avviso(r.messaggio, true); return; }
-    avviso('Subagente eliminato');
-    router.push('/subagenti');
-    await carica();
-  }
 
   /* ---------- Eccezioni personali del subagente (D-26, D-51) ---------- */
 
@@ -240,7 +178,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
 
   function apriEccezione(e: Eccezione) {
     setFinestra(
-      <Modale titolo={'Eccezione · ' + (u ? u.cognome + ' ' + u.nome : '')} onChiudi={chiudi}
+      <Modale titolo={'Eccezione · ' + (u ? u.nome : '')} onChiudi={chiudi}
         piede={<>
           <button type="button" className="btn sec" onClick={chiudi}>Chiudi</button>
           {puoCondizioni && <>
@@ -347,20 +285,16 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
   }
 
   const colonne: Colonna<Subagente>[] = [
-    { key: 'nome', header: 'Subagente', grow: true, cell: (x) => <><b>{x.cognome} {x.nome}</b>{x.attivo === false && <> <Stato v="neutro">non attivo</Stato></>}<span className="sec-riga">{[x.soggetto_codice, x.codice, x.email].filter(Boolean).join(' · ')}</span></> },
-    { key: 'agente', header: 'Agente', valore: (x) => x.agente ?? '', cell: (x) => x.agente ?? <span className="testo-tenue">—</span> },
+    { key: 'nome', header: 'Subagente', grow: true, cell: (x) => <><b>{x.nome}</b>{x.attivo === false && <> <Stato v="neutro">non attivo</Stato></>}<span className="sec-riga">{[x.soggetto_codice, x.codice, x.email].filter(Boolean).join(' · ')}</span></> },
+    { key: 'agente_padre', header: 'Padre', valore: (x) => x.agente_padre_codice ?? '', cell: (x) => x.agente_padre_codice ?? <span className="testo-tenue">—</span> },
     { key: 'stato', header: 'Stato', valore: (x) => (x.attivo ? 'Attivo' : 'Non attivo'), cell: (x) => x.attivo ? <Stato v="ok">Attivo</Stato> : <Stato v="neutro">Non attivo</Stato> },
   ];
 
-  const azioni: Azione[] = !u || !puoModificare ? [] : [
-    { etichetta: 'Modifica', onClick: () => modifica(u) },
-    { etichetta: u.attivo ? 'Disattiva' : 'Riattiva', onClick: () => attiva(u, !u.attivo) },
-    { etichetta: 'Elimina', variante: 'pericolo', onClick: () => elimina(u) },
-  ];
+  const azioni: Azione[] = [];
 
   const filtri = (
     <FilterBar valori={valori} onChange={setValori} caricando={sagome} campi={[
-      { nome: 'q', tipo: 'cerca', placeholder: 'Nome, cognome, codice o email' },
+      { nome: 'q', tipo: 'cerca', placeholder: 'Nome, codice o email' },
       { nome: 'vista', tipo: 'segmenti', opzioni: [
         { value: 'attivi', label: 'Attivi', n: subagenti ? cercati.filter(VISTE.attivi).length : undefined },
         { value: 'disattivati', label: 'Disattivati', n: subagenti ? cercati.filter(VISTE.disattivati).length : undefined },
@@ -381,12 +315,12 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
   }
 
   const pagina = (corpo?: ReactNode) => (
-    <Pagina titolo="Subagenti" pieno azioni={puoModificare ? [{ etichetta: 'Nuovo subagente', icona: 'piu', onClick: () => modifica(null) }] : []}
-      sottotitolo="Chi segue quali clienti. I subagenti si gestiscono per intero nel CRM.">
+    <Pagina titolo="Subagenti" pieno
+      sottotitolo="Gli agenti di Integra che seguono i clienti. I dati anagrafici vengono da Integra, qui si leggono soltanto.">
       {corpo}
       {finestra}
       {bozzaEccezione && u && (
-        <FormModal titolo={(bozzaEccezione.riga ? 'Modifica l’eccezione · ' : 'Nuova eccezione · ') + u.cognome + ' ' + u.nome}
+        <FormModal titolo={(bozzaEccezione.riga ? 'Modifica l’eccezione · ' : 'Nuova eccezione · ') + u.nome}
           testo="La percentuale personale vale al posto di quella dello scaglione, nei giorni del periodo indicato."
           conferma={bozzaEccezione.riga ? 'Salva' : 'Aggiungi eccezione'} colonne={2}
           campi={campiEccezione(bozzaEccezione)} onChiudi={() => setBozzaEccezione(null)} onConferma={salvaEccezione} />
@@ -402,12 +336,11 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
           { etichetta: 'Codice soggetto', valore: u.soggetto_codice ?? '—' },
           { etichetta: 'Codice', valore: u.codice },
           { etichetta: 'Nome', valore: u.nome },
-          { etichetta: 'Cognome', valore: u.cognome },
           { etichetta: 'Email', valore: u.email ?? '—' },
-          { etichetta: 'Agente', valore: u.agente ?? '—' },
+          { etichetta: 'Padre', valore: u.agente_padre_codice ?? '—' },
           { etichetta: 'Stato', valore: u.attivo ? <Stato v="ok">Attivo</Stato> : <Stato v="neutro">Non attivo</Stato> },
         ]} />
-        {!puoModificare && <Nota>Non hai il permesso per modificare i subagenti.</Nota>}
+        <Nota>Dati da Integra: si modificano in Integra e arrivano con la sincronizzazione.</Nota>
       </>
     );
   }
@@ -422,7 +355,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
             emptyText="Nessun subagente" emptyHint="Cambia la ricerca o il filtro." memoria="subagenti" />
         </div>
       </div>
-      <Pannello titolo={u ? u.cognome + ' ' + u.nome : 'Subagente'} riempi azioni={azioni}>
+      <Pannello titolo={u ? u.nome : 'Subagente'} riempi azioni={azioni}>
         {u ? <Schede riempi memoria="subagenti" schede={[
           { id: 'dati', etichetta: 'Dati', contenuto: datiSubagente },
           { id: 'eccezioni', etichetta: 'Eccezioni personali', conta: eccezioni?.length, contenuto: tabEccezioni },

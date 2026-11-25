@@ -65,7 +65,7 @@ beforeAll(async () => {
 
   const c = await db.clienti.findFirst({ where: { agenzie: { none: {} } }, orderBy: { id: 'asc' } });
   const f = await db.fornitori.findFirst({ orderBy: { id: 'asc' } });
-  const s = await db.subagenti.findFirst({ orderBy: { id: 'asc' } });
+  const s = await db.agenti.findFirst({ orderBy: { id: 'asc' } });
   if (!c || !f || !s) throw new Error('seed mancante');
   clienteId = String(c.id);
   fornitoreId = String(f.id);

@@ -6,12 +6,12 @@ import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
-import { giornoRoma } from './motore/dati';
+import { giornoRoma, nomeAgente } from './motore/dati';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
 
 // Anagrafica unica a soggetti (F1-A8, D-100…D-102, specifica-anagrafica-soggetti.md §4–§6).
-// Il master `soggetti` sta sopra clienti/fornitori/agenti/subagenti, che restano quelli dello strato 0.
+// Il master `soggetti` sta sopra clienti/fornitori/agenti, che restano quelli dello strato 0.
 // Ogni calcolo e ogni vincolo si fanno qui, dal database (V12, D-28); una operazione, una transazione
 // (V13, D-36). Niente cancellazioni: si disattiva o si chiude con `valido_al` (§1.4).
 
@@ -227,9 +227,8 @@ async function ruoliDi(db: Db, ids: bigint[]): Promise<Map<string, Ruolo[]>> {
   const [clienti, fornitori, subagenti] = await Promise.all([
     db.clienti.findMany({ where: { soggetto_id: { in: ids } }, include: { soggetto: { select: { ragione_sociale: true } } } }),
     db.fornitori.findMany({ where: { soggetto_id: { in: ids } }, include: { soggetto: { select: { ragione_sociale: true } } } }),
-    db.subagenti.findMany({ where: { soggetto_id: { in: ids } } }),
+    db.agenti.findMany({ where: { soggetto_id: { in: ids } }, include: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } }),
   ]);
-  const cs = await codiciPerRuolo(db, 'subagente', subagenti.map((s) => s.id));
   const aggiungi = (soggetto_id: bigint | null, ruolo: Ruolo) => {
     if (soggetto_id === null) return;
     const k = String(soggetto_id);
@@ -237,13 +236,9 @@ async function ruoliDi(db: Db, ids: bigint[]): Promise<Map<string, Ruolo[]>> {
   };
   for (const c of clienti) aggiungi(c.soggetto_id, { tipo: 'cliente', id: String(c.id), nome: c.soggetto.ragione_sociale, codice: c.codice ?? '', attivo: c.attivo, fonte: c.codice ? 'integra' : '' });
   for (const f of fornitori) aggiungi(f.soggetto_id, { tipo: 'fornitore', id: String(f.id), nome: f.soggetto.ragione_sociale, codice: f.codice ?? '', attivo: f.attivo, fonte: f.codice ? 'integra' : '' });
-  for (const s of subagenti) aggiungi(s.soggetto_id, { tipo: 'subagente', id: String(s.id), nome: `${s.nome} ${s.cognome}`.trim(), codice: cs.get(String(s.id)) ?? '', attivo: s.attivo, fonte: '' });
+  // D-225 §19: il subagente è l'agente di Integra; il nome sta sul soggetto, il codice sull'agente
+  for (const s of subagenti) aggiungi(s.soggetto_id, { tipo: 'subagente', id: String(s.id), nome: nomeAgente(s.soggetto), codice: s.codice, attivo: s.attivo, fonte: 'integra' });
   return mappa;
-}
-
-async function codiciPerRuolo(db: Db, tipo: TipoRuolo, ids: bigint[]) {
-  const righe = await db.codici_esterni.findMany({ where: { sistema: 'integra', tipo, entita_id: { in: ids } } });
-  return new Map(righe.map((c) => [String(c.entita_id), c.codice]));
 }
 
 const nomeDi = (ruoli: Ruolo[]) => (ruoli.find((r) => r.attivo) ?? ruoli[0])?.nome ?? '';
@@ -348,7 +343,7 @@ const CTE_ELENCO = Prisma.sql`
       s.ragione_sociale AS nome,
       EXISTS (SELECT 1 FROM clienti c WHERE c.soggetto_id = s.id) AS cliente,
       EXISTS (SELECT 1 FROM fornitori f WHERE f.soggetto_id = s.id) AS fornitore,
-      EXISTS (SELECT 1 FROM subagenti sa WHERE sa.soggetto_id = s.id) AS subagente,
+      EXISTS (SELECT 1 FROM agenti ag WHERE ag.soggetto_id = s.id) AS subagente,
       (SELECT p.ragione_sociale FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di
     FROM soggetti s
   )`;

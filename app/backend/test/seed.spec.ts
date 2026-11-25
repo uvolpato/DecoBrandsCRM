@@ -27,7 +27,7 @@ describe('seed §12', () => {
     expect(await db.fornitori.count()).toBe(12); // 11 del prototipo + MCL (D-101)
     expect(await db.clienti.count()).toBe(13); // 11 del prototipo + MCL e Consorzio Agrario
     expect(await db.codici_esterni.count()).toBe(25); // 22 + i due codici di MCL e quello del Consorzio
-    expect(await db.subagenti.count()).toBe(4);
+    expect(await db.agenti.count()).toBe(4);
     expect(await db.interscambio.count()).toBe(18);
     expect(await db.provvigioni_scaglioni.count()).toBe(33);
     expect(await db.ordini_fornitore_testata.count()).toBe(54); // 52 del prototipo + 2 di §12 (OF/2026/S12-…)
@@ -63,7 +63,7 @@ describe('seed §12', () => {
     expect(mcl.fornitori).toHaveLength(1);
     const codici = await db.codici_esterni.findMany({ where: { OR: [{ tipo: 'cliente', entita_id: mcl.clienti[0].id }, { tipo: 'fornitore', entita_id: mcl.fornitori[0].id }] } });
     expect(codici.map((c) => c.codice).sort()).toEqual(['C02477', 'F90012']);
-    expect(await db.subagenti.count({ where: { soggetto_id: { not: null } } })).toBe(4);
+    expect(await db.agenti.count()).toBe(4); // D-225: ogni agente ha il suo soggetto (NOT NULL)
   });
 
   it('ogni pratica porta la fotografia del fornitore e del cliente (D-224)', async () => {
@@ -94,9 +94,9 @@ describe('seed §12', () => {
   });
 
   it('eccezione Bastasin 3 sullo sconto 1 % di Gries, dal 2025-01-01 senza fine (D-51)', async () => {
-    const e = await db.provvigioni_eccezioni.findMany({ include: { fornitore: { include: { soggetto: true } }, subagente: true } });
+    const e = await db.provvigioni_eccezioni.findMany({ include: { fornitore: { include: { soggetto: true } }, agente: { include: { soggetto: true } } } });
     expect(e).toHaveLength(1);
-    expect(e[0].subagente.cognome).toBe('Bastasin');
+    expect(e[0].agente.soggetto.cognome).toBe('Bastasin');
     expect(Number(e[0].pct_personale)).toBe(3);
     expect(Number(e[0].sconto_min)).toBe(1);
     expect([e[0].valido_dal.toISOString().slice(0, 10), e[0].valido_al]).toEqual(['2025-01-01', null]);

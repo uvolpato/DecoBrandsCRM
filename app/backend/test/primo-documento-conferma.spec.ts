@@ -10,6 +10,7 @@ import { aggiornaPratica } from '../src/pratiche';
 import { fasePratica, statoPratica, valeComeConferma } from '../src/motore/motore';
 import type { Dati, Pratica } from '../src/motore/dati';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 import { seed } from '../prisma/seed';
 
 // D-223 §19: il primo documento può essere già la conferma (predefinito del fornitore, modificabile sul
@@ -116,8 +117,7 @@ describe('aggiornaPratica salva lo stato (D-223, V12)', () => {
     const s = String(++scenarioN);
     const f = await db.fornitori.create({ data: { primo_documento_conferma: primoFornitore, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore ' + s } } } });
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente ' + s } } } });
-    const ag = await db.agenti.create({ data: { codice: 'AGP' + s, nome: 'Ag', cognome: 'P' } });
-    const sub = await db.subagenti.create({ data: { agente_id: ag.id, codice: 'SUBP' + s, nome: 'Sub', cognome: 'P' } });
+    const sub = await creaSubagente(db, { codice: 'SUBP' + s, nome: 'Sub', cognome: 'P' });
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
     await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 15, pct_subagente: 8, valido_dal: new Date('2025-01-01') } });
     const t = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: 'Fornitore ' + s, cliente_ragione_sociale: 'Cliente ' + s, numero_ordine: 'OF/2026/1' + s, data_ordine: new Date('2026-10-01') } });

@@ -96,15 +96,16 @@ export const subagente: Entita<any> = {
   voci: async () => {
     const r = await api<any[]>('subagenti');
     if (!r.ok) return [];
-    return r.dati.map((s: any) => ({ id: s.id, nome: (s.cognome + ' ' + s.nome).trim(), email: s.email, attivo: s.attivo }));
+    // D-225: il subagente è l'agente di Integra; il nome sta sul soggetto, il codice è age_cod
+    return r.dati.map((s: any) => ({ id: s.id, nome: s.nome, codice: s.codice, email: s.email, attivo: s.attivo }));
   },
   chiave: (r: any) => r.id,
   testo: (r: any) => r.nome ?? '',
-  dettaglio: (r: any) => r.email ?? '',
+  dettaglio: (r: any) => [r.codice, r.email].filter(Boolean).join(' · '),
   attiva: (r: any) => r.attivo !== false,
   colonne: [
     { key: 'nome', header: 'Subagente', grow: true },
-    { key: 'email', header: 'Email' },
+    { key: 'codice', header: 'Codice' },
   ] as any,
 };
 
@@ -121,22 +122,6 @@ export const utente: Entita<any> = {
   colonne: [
     { key: 'nome', header: 'Utente', grow: true },
     { key: 'username', header: 'Nome utente' },
-  ] as any,
-};
-
-export const agente: Entita<any> = {
-  titolo: 'Agente',
-  voci: async () => {
-    const r = await api<any[]>('agenti');
-    if (!r.ok) return [];
-    return r.dati.map((a: any) => ({ id: a.id, nome: (a.cognome + ' ' + a.nome).trim(), codice: a.codice }));
-  },
-  chiave: (r: any) => r.id,
-  testo: (r: any) => r.nome ?? '',
-  dettaglio: (r: any) => r.codice ?? '',
-  colonne: [
-    { key: 'nome', header: 'Agente', grow: true },
-    { key: 'codice', header: 'Codice' },
   ] as any,
 };
 

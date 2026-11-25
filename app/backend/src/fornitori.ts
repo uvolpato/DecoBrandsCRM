@@ -9,7 +9,7 @@ import {
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { unico } from './clienti';
-import { giornoRoma, iso, ultimaChiusura } from './motore/dati';
+import { giornoRoma, iso, nomeAgente, ultimaChiusura } from './motore/dati';
 import { piuGiorni } from './motore/motore';
 import { aggiornaAnomalieFornitore, aggiornaPratica, ricalcolaDocumentiAperti } from './pratiche';
 import { PrismaService } from './prisma.service';
@@ -82,7 +82,7 @@ class FiltroEccezioni {
 }
 
 type Db = Prisma.TransactionClient | PrismaService;
-const nomeSub = (s: { nome: string; cognome: string }) => `${s.cognome} ${s.nome}`;
+const nomeSub = (s: { soggetto: { ragione_sociale: string; cognome: string | null; nome: string | null } }) => nomeAgente(s.soggetto); // D-225: nome dal soggetto
 
 /** Versioni delle percentuali del fornitore, dalla più recente; in vigore = la più recente con valido_dal ≤ oggi (D-25).
  *  Per ogni scaglione le eccezioni personali che valgono in qualche giorno della versione (D-51). */
@@ -92,7 +92,7 @@ async function percentualiFornitore(db: Db, fid: bigint) {
     db.provvigioni_scaglioni.findMany({ where: { fornitore_id: fid }, orderBy: [{ valido_dal: 'desc' }, { sconto_min: 'asc' }] }),
     db.interscambio.findMany({ where: { fornitore_id: fid }, select: { sconto: true } }),
     db.provvigioni_eccezioni.findMany({
-      where: { fornitore_id: fid }, include: { subagente: { select: { nome: true, cognome: true } } }, orderBy: [{ valido_dal: 'asc' }, { id: 'asc' }],
+      where: { fornitore_id: fid }, include: { agente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } }, orderBy: [{ valido_dal: 'asc' }, { id: 'asc' }],
     }),
     ultimaChiusura(db, fid),
   ]);
@@ -116,7 +116,7 @@ async function percentualiFornitore(db: Db, fid: bigint) {
           eccezioni: ecc
             .filter((e) => e.sconto_min.equals(s.sconto_min) && (!fino || iso(e.valido_dal) < fino) && (!e.valido_al || iso(e.valido_al) > d))
             .map((e) => ({
-              id: String(e.id), subagente_id: String(e.subagente_id), subagente: nomeSub(e.subagente), pct_personale: Number(e.pct_personale),
+              id: String(e.id), subagente_id: String(e.subagente_id), subagente: nomeSub(e.agente), pct_personale: Number(e.pct_personale),
               valido_dal: iso(e.valido_dal), valido_al: e.valido_al ? iso(e.valido_al) : null,
             })),
         })),
@@ -316,7 +316,7 @@ export class FornitoriController {
         include: {
           soggetto: { select: { id: true, codice: true, ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } },
           scaglioni: { orderBy: { sconto_min: 'asc' } },
-          agenzie: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true } } } }, subagente: { select: { id: true, codice: true, nome: true, cognome: true } } } },
+          agenzie: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true } } } }, subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } } },
         },
       }),
       // D-113: senza una versione delle percentuali valida oggi la pratica non si apre
@@ -336,7 +336,7 @@ export class FornitoriController {
         cliente: a.cliente.soggetto?.ragione_sociale ?? null,
         piva: pivaTesto(a.cliente.soggetto?.piva_paese ?? null, a.cliente.soggetto?.piva_numero ?? null),
         subagente_id: a.subagente_id ? String(a.subagente_id) : null,
-        subagente: a.subagente ? `${a.subagente.cognome} ${a.subagente.nome}` : null,
+        subagente: a.subagente ? nomeAgente(a.subagente.soggetto) : null,
         codice: a.subagente?.codice ?? null,
         codice_cliente_fornitore: a.codice_cliente_fornitore,
         sconto: Number(a.sconto),
@@ -484,7 +484,7 @@ export class FornitoriController {
 
 /* ---------- Eccezioni personali (§4.2.3, §5.2, §7.5, D-26, D-51) ---------- */
 const conDettagli = {
-  subagente: { select: { nome: true, cognome: true } },
+  agente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
   fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
 } as const;
 type EccezioneCompleta = Prisma.provvigioni_eccezioniGetPayload<{ include: typeof conDettagli }>;
@@ -507,7 +507,7 @@ async function mappaEccezioni(db: Db, ee: EccezioneCompleta[]) {
     return {
       id: String(e.id),
       subagente_id: String(e.subagente_id),
-      subagente: nomeSub(e.subagente),
+      subagente: nomeSub(e.agente),
       fornitore_id: String(e.fornitore_id),
       fornitore: e.fornitore.soggetto?.ragione_sociale ?? null,
       sconto_min: Number(e.sconto_min),
@@ -520,7 +520,7 @@ async function mappaEccezioni(db: Db, ee: EccezioneCompleta[]) {
   });
 }
 const mappaEccezione = async (db: Db, e: EccezioneCompleta) => (await mappaEccezioni(db, [e]))[0];
-const etichettaEcc = (e: EccezioneCompleta) => `${nomeSub(e.subagente)} · ${e.fornitore.soggetto?.ragione_sociale ?? ''} ${Number(e.sconto_min)} %`;
+const etichettaEcc = (e: EccezioneCompleta) => `${nomeSub(e.agente)} · ${e.fornitore.soggetto?.ragione_sociale ?? ''} ${Number(e.sconto_min)} %`;
 const perEventoEcc = (e: EccezioneCompleta) => ({
   etichetta: etichettaEcc(e), eccezione_id: String(e.id), fornitore_id: String(e.fornitore_id), subagente_id: String(e.subagente_id),
   sconto_min: Number(e.sconto_min), pct_personale: Number(e.pct_personale), valido_dal: iso(e.valido_dal), valido_al: e.valido_al ? iso(e.valido_al) : null,
@@ -575,7 +575,7 @@ export class EccezioniController {
   async crea(@Req() req: Request, @Body() b: NuovaEccezione) {
     return unico(() => this.db.$transaction(async (tx) => {
       const f = await fornitoreBloccato(tx, b.fornitore_id);
-      if (!(await tx.subagenti.findUnique({ where: { id: BigInt(b.subagente_id) } }))) throw new NotFoundException('Subagente non trovato');
+      if (!(await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } }))) throw new NotFoundException('Subagente non trovato');
       await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`);
       await controllaSconto(tx, f.id, b.sconto_min, b.valido_dal);
       await controllaQuotaSubagente(tx, f.id, b.sconto_min, b.valido_dal, b.pct_personale); // D-166

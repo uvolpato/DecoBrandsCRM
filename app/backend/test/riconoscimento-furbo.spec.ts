@@ -13,6 +13,7 @@ import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { normalizzaNome, propostaDocumento, ricordaAlias, riconosciCliente, risolviFornitore, type Letto } from '../src/proposta';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 let app: NestExpressApplication;
 let db: PrismaService;
@@ -190,8 +191,7 @@ describe('codice cliente dopo il fornitore trovato (D-159)', () => {
   it('il codice cliente riconosce il cliente anche con agenzia da confermare', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
     const c = await creaCliente('Verde Vita snc');
-    const agente = await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
-    const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
+    const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01'), da_confermare: true } });
     const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: f.id, numero: 'OF-2', codice_cliente: 'K-100' }));
     expect(p.abbinamento).toMatchObject({ cliente_id: c.id, codice: 'K-100' });
@@ -227,8 +227,7 @@ describe('P.IVA dal documento (D-165)', () => {
   it('cliente riconosciuto per codice senza P.IVA: si salva', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
     const c = await creaCliente('Verde Vita snc');
-    const agente = await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
-    const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
+    const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') } });
     const d = await arrivo({ tipo: 'ordine', fornitore_id: f.id, campi: [['codice_cliente', 'K-100'], ['piva_cliente', 'IT 00000000002']] });
     const r = await op.post('/documenti/' + d.id + '/piva', { ruolo: 'cliente' }).expect(200);

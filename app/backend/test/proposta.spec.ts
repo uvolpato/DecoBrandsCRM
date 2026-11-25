@@ -15,6 +15,7 @@ import {
   type Contesto, type Letto, type RigaIntegra, type RigaLetta, type RigaStorico, type Soglie,
 } from '../src/proposta';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 let app: NestExpressApplication;
 let db: PrismaService;
@@ -106,8 +107,7 @@ beforeEach(async () => {
   gasper = await creaFornitore('Gasper GmbH');
   c1 = await creaCliente('Verde Vita snc', 'IT00000000001');
   c2 = await creaCliente('Il Giardino di Sofia srl', 'IT00000000002');
-  const agente = await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
-  const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
+  const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-100', valido_dal: giorno('2025-01-01') } });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c2.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-200', valido_dal: giorno('2025-01-01') } });
 });
@@ -349,7 +349,7 @@ describe('proposta — agenzia mancante (D-106)', () => {
   });
 
   it('agenzia presente ma non valida alla data: manca_agenzia', async () => {
-    const sub = await db.subagenti.findFirstOrThrow();
+    const sub = await db.agenti.findFirstOrThrow();
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gasper.id, codice_cliente_fornitore: 'K-G', valido_dal: giorno('2026-01-01') } });
     const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-903', codice_cliente: 'K-G', cliente: 'Verde Vita snc', data: '2025-06-01' }));
     expect(p.esito).toBe('manca_agenzia');
@@ -411,7 +411,7 @@ describe('controlliFissi', () => {
   });
 
   it('agenzia da confermare per il cliente scelto: testo «da confermare», non «non presente»', async () => {
-    const sub = await db.subagenti.findFirstOrThrow();
+    const sub = await db.agenti.findFirstOrThrow();
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gasper.id, codice_cliente_fornitore: 'K-DC', valido_dal: giorno('2025-01-01'), da_confermare: true } });
     const l = L({ tipo: 'proforma', fornitore_id: gasper.id, codice_cliente: 'K-DC', cliente_id: String(c1.id) });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));

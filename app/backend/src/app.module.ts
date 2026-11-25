@@ -7,7 +7,7 @@ import { ErroriFilter } from './errori.filter';
 import { PrismaModule, PrismaService } from './prisma.service';
 import { UtentiController } from './utenti';
 import { EccezioniController, FornitoriController } from './fornitori';
-import { AgentiController, SubagentiController } from './subagenti';
+import { SubagentiController } from './subagenti';
 import { ClientiController } from './clienti';
 import { IntegraController, IntegraService } from './integra';
 import { AnagraficaIntegraController } from './anagrafica-integra';
@@ -61,7 +61,7 @@ export function limiti(env = process.env) {
 
 @Module({
   imports: [PrismaModule, ScheduleModule.forRoot(), ThrottlerModule.forRootAsync({ useFactory: () => limiti() })],
-  controllers: [SaluteController, AccessoController, UtentiController, FornitoriController, EccezioniController, AgentiController, SubagentiController, ClientiController, SoggettiController, PersoneController, PraticheController, DocumentiController, DocumentiAbbinaController, DocumentiPraticaController, DocumentiFiscaliController, IntegraController,
+  controllers: [SaluteController, AccessoController, UtentiController, FornitoriController, EccezioniController, SubagentiController, ClientiController, SoggettiController, PersoneController, PraticheController, DocumentiController, DocumentiAbbinaController, DocumentiPraticaController, DocumentiFiscaliController, IntegraController,
     BollettiniController, // F3-A1: matrice e caricamento (rotte fisse) prima di GET /bollettini/:id
     BollettinoController, LiquidazioniController, LiquidazioneReportController, LiquidazioneExportController, AnalisiController, IncassiController, OggiController, SollecitiController, EventiController, RegistroController, ImpostazioniController,
     ScartatiController, SistemaController, StoricoController, AnagraficaIntegraController, VersioneController],

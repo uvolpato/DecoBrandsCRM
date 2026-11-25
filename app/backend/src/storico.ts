@@ -106,12 +106,17 @@ export class StoricoController {
     // D-134: il subagente lo risolve il server dal nome del vecchio CRM («nome cognome» o «cognome
     // nome»), solo se la corrispondenza è una sola. Il browser non abbina nomi (V12).
     const subs = righe.some((r) => !r.subagente_id && r.subagente_nome)
-      ? await this.db.subagenti.findMany({ select: { id: true, nome: true, cognome: true } })
+      ? await this.db.agenti.findMany({ select: { id: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } })
       : [];
     const perNome = (nome: string | null) => {
       const n = normalizzaNome(nome ?? '');
       if (!n) return null;
-      const uguali = subs.filter((s) => normalizzaNome(`${s.nome} ${s.cognome}`) === n || normalizzaNome(`${s.cognome} ${s.nome}`) === n);
+      // D-134: il nome del vecchio CRM può essere «nome cognome» o «cognome nome»; il soggetto porta i due campi
+      const uguali = subs.filter((s) => {
+        const a = [s.soggetto.cognome, s.soggetto.nome].filter(Boolean).join(' ');
+        const b = [s.soggetto.nome, s.soggetto.cognome].filter(Boolean).join(' ');
+        return normalizzaNome(a) === n || normalizzaNome(b) === n || normalizzaNome(s.soggetto.ragione_sociale) === n;
+      });
       return uguali.length === 1 ? uguali[0].id : null; // omonimi o assente: resta da scegliere
     };
     return righe.map((r) => {

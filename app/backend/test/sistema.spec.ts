@@ -297,6 +297,9 @@ describe('F5-A5 *Controlla adesso* (§7.14.5)', () => {
   });
 
   it('una prova lenta non trattiene la risposta oltre il tempo massimo', async () => {
+    // casella spenta: controllaTutto lancia comunque casella.esegui() e il giro vero (rete) resterebbe
+    // appeso oltre la fine della prova (ReferenceError dopo il teardown); la lentezza si prova con le sonde.
+    await imposta('casella', { server: '', utente: '', password: null });
     const lenta: Sonda = () => new Promise((ok) => setTimeout(() => ok({ ok: true, testo: 'tardi' }), 500));
     const inizio = Date.now();
     const r = await controllaTutto(db, casella, { attesaMs: 100, sonde: { casella: lenta, lettura: lenta, integra: lenta, posta: lenta } });

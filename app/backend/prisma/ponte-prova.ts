@@ -10,6 +10,7 @@ const sql = readFileSync(join(__dirname, 'ponte-prova.sql'), 'utf8');
 
 type Cliente = { codice_integra: string; nome: string; piva: string; citta?: string; indirizzo?: string };
 type Fornitore = { codice_integra: string; nome: string; piva: string; paese: string; attivo: boolean };
+type Agente = { nome: string; email: string; attivo: boolean };
 
 const dati = JSON.parse(readFileSync(join(__dirname, 'seed', 'dati-prova.json'), 'utf8'));
 
@@ -46,7 +47,7 @@ async function creaRuolo(pool: Pool) {
   }
   try {
     await pool.query('GRANT CONNECT ON DATABASE decobrands_ponte_prova TO crm_lettura');
-    await pool.query('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori TO crm_lettura');
+    await pool.query('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti TO crm_lettura');
   } catch {
     console.log('avviso: privilegi non concessi al ruolo crm_lettura (permessi insufficienti)');
     return false;
@@ -58,12 +59,13 @@ async function main() {
   await ammin();
   const pool = new Pool({ connectionString: urlDatabase('decobrands_ponte_prova') });
   try {
-    await pool.query('DROP TABLE IF EXISTS public.integra_v_clienti, public.integra_v_fornitori CASCADE');
+    await pool.query('DROP TABLE IF EXISTS public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti CASCADE');
     await pool.query(sql);
     const ruoloOk = await creaRuolo(pool);
 
     const clienti: Cliente[] = dati.clienti || [];
     const fornitori: Fornitore[] = dati.fornitori || [];
+    const agenti: Agente[] = dati.subagenti || [];
 
     const idc = new Set<number>();
     for (const c of clienti) {
@@ -92,8 +94,21 @@ async function main() {
         [idDaCodice(f.codice_integra), f.codice_integra, f.nome, f.piva, null, null, null, null, null, f.paese, null, null, f.attivo !== false, '2026-09-04T09:00:00Z']
       );
     }
+    // D-225: gli agenti (subagenti) arrivano da Integra, con codice age_cod; il padre è null in azienda 001.
+    for (let i = 0; i < agenti.length; i++) {
+      const a = agenti[i];
+      const nome = String(a.nome || '').trim();
+      const sp = nome.indexOf(' ');
+      const cognome = sp > 0 ? nome.slice(0, sp) : nome;
+      const nomeP = sp > 0 ? nome.slice(sp + 1) : null;
+      await pool.query(
+        `INSERT INTO public.integra_v_agenti (id_integra, codice, codice_master, ragione_sociale, cognome, nome, piva, codice_fiscale, paese, email, codice_agente_padre, attivo, modificato_il)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [1000 + i + 1, '021', '043' + String(20 + i), nome, cognome, nomeP, null, null, 'IT', a.email ?? null, null, a.attivo !== false, '2026-09-04T09:00:00Z']
+      );
+    }
 
-    console.log(`ponte-prova: ${clienti.length} clienti, ${fornitori.length} fornitori in decobrands_ponte_prova (schema public)`);
+    console.log(`ponte-prova: ${clienti.length} clienti, ${fornitori.length} fornitori, ${agenti.length} agenti in decobrands_ponte_prova (schema public)`);
     console.log(`ruolo crm_lettura: ${ruoloOk ? 'creato/privilegiati' : 'avviso: controlla permessi'}`);
   } catch (e) {
     console.error('errore:', (e instanceof Error ? e.message : String(e)).replace(/postgres(?:ql)?:\/\/\S+/gi, '[indirizzo rimosso]').replace(/password\s*=\s*\S+/gi, 'password=[rimossa]'));

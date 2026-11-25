@@ -6,7 +6,7 @@ import { IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Max, MaxLength,
 import type { Request } from 'express';
 import { Richiede, contesto, permessiDi } from './accesso';
 import { ForbiddenException } from '@nestjs/common';
-import { giornoRoma } from './motore/dati';
+import { giornoRoma, nomeAgente } from './motore/dati';
 import { dopoChiusura, controllaQuotaSubagente } from './fornitori';
 import { PrismaService } from './prisma.service';
 import { ricalcolaDocumentiAperti } from './pratiche';
@@ -107,13 +107,13 @@ function mappaCliente(c: clienti & { soggetto?: SoggettoCliente | null }, codice
 }
 
 function mappaAgenzia(a: interscambio & {
-  subagente?: { id: bigint; codice: string; nome: string; cognome: string } | null;
+  subagente?: { id: bigint; codice: string; soggetto: { ragione_sociale: string; cognome: string | null; nome: string | null } } | null;
   fornitore?: { id: bigint; soggetto?: { ragione_sociale: string | null } | null } | null;
 }) {
   return {
     id: String(a.id),
     subagente_id: a.subagente_id === null ? null : String(a.subagente_id),
-    subagente: a.subagente ? `${a.subagente.cognome} ${a.subagente.nome}` : null,
+    subagente: a.subagente ? nomeAgente(a.subagente.soggetto) : null, // D-225: nome dal soggetto
     subagente_codice: a.subagente?.codice ?? null,
     fornitore_id: String(a.fornitore_id),
     fornitore: a.fornitore?.soggetto?.ragione_sociale ?? null,
@@ -203,7 +203,7 @@ export class ClientiController {
         soggetto: true,
         agenzie: {
           include: {
-            subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+            subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
             fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           },
           orderBy: { id: 'asc' },
@@ -257,7 +257,7 @@ export class ClientiController {
     const ag = await this.db.interscambio.findMany({
       where: { cliente_id: BigInt(id) },
       include: {
-        subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+        subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
         fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
       },
       orderBy: { id: 'asc' },
@@ -297,7 +297,7 @@ export class ClientiController {
       await dopoChiusura(tx, fornitore.id, b.valido_dal!, agenziaChiusa); // D-114 §19
       const cliente = await tx.clienti.findUnique({ where: { id: BigInt(id) }, include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } });
       if (!cliente) throw new NotFoundException('Cliente non trovato');
-      const sub = b.subagente_id ? await tx.subagenti.findUnique({ where: { id: BigInt(b.subagente_id) } }) : null;
+      const sub = b.subagente_id ? await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } }) : null;
       if (b.subagente_id && !sub) throw new NotFoundException('Subagente non trovato');
       // D-166 §19: la % del subagente non supera la % che il fornitore riconosce a Decobrands
       if (b.pct_subagente != null) await controllaQuotaSubagente(tx, fornitore.id, b.sconto ?? 0, b.valido_dal!, b.pct_subagente);
@@ -330,7 +330,7 @@ export class ClientiController {
           valido_al: b.valido_al ? new Date(b.valido_al) : null,
         },
         include: {
-          subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+          subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
           fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
@@ -360,7 +360,7 @@ export class ClientiController {
       const prima = await tx.interscambio.findUnique({
         where: { id: BigInt(aid) },
         include: {
-          subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+          subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
           fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           cliente: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
@@ -368,7 +368,7 @@ export class ClientiController {
       if (!prima || prima.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
       soloResponsabile(req, b, { pct: prima.pct_subagente === null ? null : Number(prima.pct_subagente), regola: prima.regola_mensile });
       if (b.subagente_id != null) {
-        const sub = await tx.subagenti.findUnique({ where: { id: BigInt(b.subagente_id) } });
+        const sub = await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } });
         if (!sub) throw new NotFoundException('Subagente non trovato');
       }
       if (b.fornitore_id !== undefined) {
@@ -425,7 +425,7 @@ export class ClientiController {
         const ag = await tx.interscambio.findUnique({
           where: { id: prima.id },
           include: {
-            subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+            subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
             fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           },
         });
@@ -461,7 +461,7 @@ export class ClientiController {
           da_confermare: false, // D-159: modificarla la conferma
         },
         include: {
-          subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+          subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
           fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
@@ -489,7 +489,7 @@ export class ClientiController {
       const prima = await tx.interscambio.findUnique({
         where: { id: BigInt(aid) },
         include: {
-          subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+          subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
           fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           cliente: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
@@ -500,7 +500,7 @@ export class ClientiController {
         where: { id: prima.id },
         data: { da_confermare: false },
         include: {
-          subagente: { select: { id: true, codice: true, nome: true, cognome: true } },
+          subagente: { select: { id: true, codice: true, soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
           fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });

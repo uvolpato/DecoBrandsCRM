@@ -42,7 +42,7 @@ let resp: Awaited<ReturnType<typeof entra>>, dati: Awaited<ReturnType<typeof ent
 const fornitoreId = async (breve: string) =>
   String((await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: breve } } } })).id);
 const clienteId = async (piva: string) => String((await db.clienti.findFirstOrThrow({ where: { soggetto: { piva_numero: piva } } })).id);
-const subagenteId = async (nome: string, cognome: string) => String((await db.subagenti.findFirstOrThrow({ where: { nome, cognome } })).id);
+const subagenteId = async (nome: string, cognome: string) => String((await db.agenti.findFirstOrThrow({ where: { soggetto: { cognome, nome } } })).id);
 
 const nel = (r: any, da: string, a: string) => r.mese >= da && r.mese <= a;
 /** Gli stessi totali della pagina (V12), calcolati sui fatti del prototipo. */

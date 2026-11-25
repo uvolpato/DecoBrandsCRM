@@ -15,7 +15,7 @@ import type { Request, Response } from 'express';
 import { permessiDi, Richiede, TentativiGuard, contesto } from './accesso';
 import { Data, Facoltativo } from './fornitori';
 import { letturaConfig, righePagina } from './impostazioni';
-import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, giornoRoma, iso, praticaDaDb, type Testata } from './motore/dati';
+import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, giornoRoma, iso, nomeAgente, praticaDaDb, type Testata } from './motore/dati';
 import { chiaveRiga, netto, perCodice, r2 } from './motore/motore';
 import { aggiornaPratica } from './pratiche';
 import { cerca, importa, TEMPO_AUTO_MS } from './anagrafica-integra';
@@ -1909,7 +1909,7 @@ async function registra(tx: Tx, fid: bigint, pid: bigint, b: NuovoDocumento, ctx
 function agenziaDaConfermare(ag: {
   id: bigint; subagente_id: bigint | null; fornitore_id: bigint; codice_cliente_fornitore: string | null; sconto: Prisma.Decimal;
   pct_subagente: Prisma.Decimal | null; regola_mensile: string | null; valido_dal: Date; valido_al: Date | null;
-  subagente: { nome: string; cognome: string } | null;
+  subagente: { soggetto: { ragione_sociale: string; cognome: string | null; nome: string | null } } | null;
 }) {
   throw new ConflictException({
     code: 'agenzia_da_confermare',
@@ -1917,7 +1917,7 @@ function agenziaDaConfermare(ag: {
     agenzia: {
       id: String(ag.id),
       subagente_id: ag.subagente_id === null ? null : String(ag.subagente_id),
-      subagente: ag.subagente ? `${ag.subagente.cognome} ${ag.subagente.nome}` : null,
+      subagente: ag.subagente ? nomeAgente(ag.subagente.soggetto) : null, // D-225: nome dal soggetto
       subagente_codice: null,
       fornitore_id: String(ag.fornitore_id),
       fornitore: null,
@@ -1969,7 +1969,7 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
     select: {
       id: true, subagente_id: true, fornitore_id: true, codice_cliente_fornitore: true, sconto: true,
       pct_subagente: true, regola_mensile: true, valido_dal: true, valido_al: true, da_confermare: true,
-      subagente: { select: { agente_id: true, nome: true, cognome: true } },
+      subagente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
     },
   });
   if (!ag) throw new ConflictException("Il cliente non ha un'agenzia con questo fornitore alla data dell'ordine");
@@ -2006,7 +2006,7 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
     cliente_piva_paese: c.soggetto?.piva_paese ?? null,
     cliente_piva_numero: c.soggetto?.piva_numero ?? null,
     cliente_indirizzo: c.soggetto?.indirizzo ?? null,
-    numero_ordine, numero_ordine_fornitore: b.numero ?? null, data_ordine: new Date(b.data), importo_merce: b.importo ?? null, agente_id: ag.subagente?.agente_id ?? null,
+    numero_ordine, numero_ordine_fornitore: b.numero ?? null, data_ordine: new Date(b.data), importo_merce: b.importo ?? null,
   } });
   await logEvent(tx, {
     tipo: 'crud', azione: 'create', entita: 'pratica', entita_id: t.id, esito: 'successo',
@@ -2161,9 +2161,9 @@ async function bloccaDocumento(tx: Tx, id: number) {
 async function nomeSubagente(tx: Tx, testata: { cliente_id: bigint; fornitore_id: bigint }, data: Date) {
   const a = await tx.interscambio.findFirst({
     where: { cliente_id: testata.cliente_id, fornitore_id: testata.fornitore_id, valido_dal: { lte: data }, OR: [{ valido_al: null }, { valido_al: { gt: data } }] },
-    select: { subagente: { select: { nome: true, cognome: true } } },
+    select: { subagente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } },
   });
-  return a?.subagente ? `${a.subagente.nome} ${a.subagente.cognome}` : '';
+  return a?.subagente ? nomeAgente(a.subagente.soggetto) : ''; // D-225: nome dal soggetto
 }
 
 @Controller('documenti-fiscali')

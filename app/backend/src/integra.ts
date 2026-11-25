@@ -14,7 +14,7 @@ import { pivaDivisa, pivaNumeroValida } from './soggetti';
 
 type Db = Prisma.TransactionClient | PrismaClient;
 type Tipo = 'cliente' | 'fornitore';
-type Vista = 'clienti' | 'fornitori';
+type Vista = 'clienti' | 'fornitori' | 'agenti';
 
 export const OGNI_MS = 60_000; // un giro ogni minuto (§4.5)
 const SCHEMA = 'public'; // schema di riserva: con le Impostazioni arriva da integraConfig (D-65)
@@ -22,7 +22,7 @@ const GIORNO_MS = 24 * 60 * 60 * 1000; // margine: Integra non ha i secondi (§4
 const SECONDI_LENTI = 30; // oltre il giro è "lento" (§7.14.3)
 
 export interface ConteggioVista { letti: number; nuovi: number; versioni: number; disattivati: number; scartati: number }
-export interface Conteggi { clienti: ConteggioVista; fornitori: ConteggioVista }
+export interface Conteggi { clienti: ConteggioVista; fornitori: ConteggioVista; agenti: ConteggioVista }
 
 export interface Riga {
   id_integra: number;
@@ -43,6 +43,23 @@ export interface Riga {
   modificato_il: Date | null;
 }
 
+/** Riga della vista `integra_v_agenti` (D-225): l'agente di Integra, subagente del CRM. Niente pec né indirizzo. */
+export interface RigaAgente {
+  id_integra: number;
+  codice: string | null;
+  codice_master: string | null;
+  ragione_sociale: string | null;
+  cognome: string | null;
+  nome: string | null;
+  piva: string | null;
+  codice_fiscale: string | null;
+  paese: string | null;
+  email: string | null;
+  codice_agente_padre: string | null;
+  attivo: boolean | null;
+  modificato_il: Date | null;
+}
+
 // Colonne in un punto solo: col ponte vero si cambia solo qui.
 // ponytail: colonne da confermare col ponte vero, F0-A8
 export const VISTE: Record<Vista, { vista: string; colonne: string[] }> = {
@@ -56,6 +73,11 @@ export const VISTE: Record<Vista, { vista: string; colonne: string[] }> = {
     colonne: ['id_integra', 'codice', 'codice_master', 'ragione_sociale', 'piva', 'codice_fiscale', 'indirizzo', 'cap', 'citta',
       'provincia', 'paese', 'email', 'pec', 'attivo', 'modificato_il'],
   },
+  agenti: {
+    vista: 'integra_v_agenti',
+    colonne: ['id_integra', 'codice', 'codice_master', 'ragione_sociale', 'cognome', 'nome', 'piva', 'codice_fiscale', 'paese',
+      'email', 'codice_agente_padre', 'attivo', 'modificato_il'],
+  },
 };
 
 const log = new Logger('Integra');
@@ -68,7 +90,7 @@ const TESTO = {
   pivaMancante: (tipo: Tipo, codice: string) => `Il ${tipo} ${codice} non ha una P.IVA valida: correggerla in Integra, entra da sola al giro successivo.`,
   pivaDoppia: (tipo: Tipo, piva: string) => `La P.IVA ${piva} è su più di un ${tipo}: unire o correggere in Integra.`,
   lenta: (secondi: number) => `La sincronizzazione è durata ${secondi} secondi: segnalare a chi gestisce Integra il carico del database.`,
-  riga: (tipo: Tipo, codice: string, errore: string) => `Il ${tipo} ${codice} non è stato copiato: ${errore}`,
+  riga: (tipo: string, codice: string, errore: string) => `Il ${tipo} ${codice} non è stato copiato: ${errore}`,
 };
 
 // ---------- Valori normalizzati (§4.5) ----------
@@ -115,7 +137,20 @@ export function datiFornitore(r: Riga) {
   };
 }
 
-export const codiceDi = (r: Riga) => testo(r.codice) || String(r.id_integra);
+/** Dati descrittivi del soggetto di un agente (D-225 §19): persona = cognome+nome, ma si scrivono entrambi. */
+export function datiAgente(r: RigaAgente) {
+  const { piva_paese, piva_numero } = pivaDivisa(r.piva, r.paese);
+  return {
+    ragione_sociale: testo(r.ragione_sociale),
+    cognome: testo(r.cognome) || null,
+    nome: testo(r.nome) || null,
+    piva_paese, piva_numero,
+    codice_fiscale: testo(r.codice_fiscale) || null,
+    email: mail(r.email) || null,
+  };
+}
+
+export const codiceDi = (r: { codice: string | null; id_integra: number }) => testo(r.codice) || String(r.id_integra);
 
 /** Mai indirizzo o password nei testi, nei log, nelle risposte, nel registro. */
 export function pulisci(errore: unknown): string {
@@ -150,10 +185,10 @@ async function daQuando(db: Db): Promise<Date> {
   return righe ? new Date(Math.min(base.getTime(), righe.ts.getTime() - GIORNO_MS)) : base;
 }
 
-async function leggi(ponte: Pool, vista: Vista, dal: Date, schema = SCHEMA): Promise<Riga[]> {
+async function leggi<T = Riga>(ponte: Pool, vista: Vista, dal: Date, schema = SCHEMA): Promise<T[]> {
   const v = VISTE[vista];
   const sql = `SELECT ${v.colonne.join(', ')} FROM ${schema}.${v.vista} WHERE modificato_il > $1 ORDER BY modificato_il`;
-  return (await ponte.query<Riga>(sql, [dal])).rows;
+  return (await ponte.query(sql, [dal])).rows as T[];
 }
 
 const erroreVista = (e: unknown) => ['42P01', '42703'].includes(String((e as { code?: string }).code));
@@ -223,6 +258,45 @@ async function applicaFornitore(db: PrismaService, r: Riga, ora: Date, c: Conteg
   if (r.attivo === false) c.disattivati++;
 }
 
+/** Una riga di `integra_v_agenti` scrive soggetto + agente (D-225 §19): gli agenti arrivano interi da
+ *  Integra, quindi qui si creano (a differenza di clienti/fornitori, che si importano su richiesta, D-111).
+ *  Il padre si risolve per codice (age_agecod); in azienda 001 è sempre null. `030` si importa come gli
+ *  altri, ma il motore lo tratta come «nessun subagente» (CODICE_DIREZIONE). */
+async function applicaAgente(db: PrismaService, r: RigaAgente, ora: Date, c: ConteggioVista) {
+  const codice = codiceDi(r);
+  const dati = datiAgente(r);
+  await db.$transaction(async (tx) => {
+    const codiceMaster = testo(r.codice_master) || null;
+    let soggetto = await tx.soggetti.findFirst({
+      where: { OR: [{ id_integra: r.id_integra }, ...(codiceMaster ? [{ codice_master: codiceMaster }] : [])] },
+    });
+    if (soggetto) {
+      if (cambia(dati, soggetto)) {
+        await tx.soggetti.update({ where: { id: soggetto.id }, data: { ...dati, sincronizzato_il: ora } });
+        c.versioni++;
+      }
+    } else {
+      soggetto = await tx.soggetti.create({
+        data: {
+          natura: 'persona', id_integra: r.id_integra, codice_master: codiceMaster,
+          ...dati, paese: dati.piva_paese ?? 'IT', sorgente: 'integra', attivo: r.attivo ?? true, sincronizzato_il: ora,
+        },
+      });
+    }
+    const padre = testo(r.codice_agente_padre) || null;
+    const agentePadre = padre ? await tx.agenti.findUnique({ where: { codice: padre } }) : null;
+    const tecnici = { attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora };
+    const agente = await tx.agenti.findUnique({ where: { codice } });
+    if (agente) {
+      await tx.agenti.update({ where: { id: agente.id }, data: { soggetto_id: soggetto.id, agente_padre_id: agentePadre?.id ?? null, ...tecnici } });
+    } else {
+      await tx.agenti.create({ data: { soggetto_id: soggetto.id, codice, agente_padre_id: agentePadre?.id ?? null, ...tecnici } });
+      c.nuovi++;
+    }
+  });
+  if (r.attivo === false) c.disattivati++;
+}
+
 /** P.IVA doppia fra i soggetti attivi (§4.2.20, D-35): si copia e si segnala. D-224 §19: la P.IVA
  *  sta sul soggetto, divisa in piva_paese + piva_numero. La sede che condivide la P.IVA col cliente
  *  principale non è un doppione: si esclude dal conteggio (è in sedi.sede_soggetto_id). */
@@ -264,9 +338,9 @@ async function controllaConnessione(db: Db, ora: Date) {
   }
 }
 
-/** Un giro: legge le due viste, scrive in una transazione per riga, registra l'esecuzione. */
+/** Un giro: legge le tre viste, scrive in una transazione per riga, registra l'esecuzione. */
 export async function sincronizzaGiro(db: PrismaService, ponte: Pool, ora = new Date(), avviatoDa?: bigint, schema = SCHEMA): Promise<Conteggi> {
-  const conteggi: Conteggi = { clienti: vuoto(), fornitori: vuoto() };
+  const conteggi: Conteggi = { clienti: vuoto(), fornitori: vuoto(), agenti: vuoto() };
   const inizioMs = Date.now();
   const esecuzione = await db.servizi_esecuzioni.create({
     data: { servizio: 'integra', tipo: 'lavoro', inizio: ora, avviato_da: avviatoDa ?? null },
@@ -276,10 +350,10 @@ export async function sincronizzaGiro(db: PrismaService, ponte: Pool, ora = new 
   let ponteKo = false;
   try {
     const dal = await daQuando(db);
-    for (const vista of ['clienti', 'fornitori'] as const) {
+    for (const vista of ['clienti', 'fornitori', 'agenti'] as const) {
       let righe: Riga[];
       try {
-        righe = await leggi(ponte, vista, dal, schema);
+        righe = vista === 'agenti' ? await leggi<RigaAgente>(ponte, vista, dal, schema) as unknown as Riga[] : await leggi<Riga>(ponte, vista, dal, schema);
       } catch (e) {
         if (!erroreVista(e)) {
           ponteKo = true;
@@ -298,20 +372,21 @@ export async function sincronizzaGiro(db: PrismaService, ponte: Pool, ora = new 
         const chiave = `${vista}:${r.id_integra}`;
         try {
           if (vista === 'clienti') await applicaCliente(db, r, ora, conteggi.clienti);
-          else await applicaFornitore(db, r, ora, conteggi.fornitori);
+          else if (vista === 'fornitori') await applicaFornitore(db, r, ora, conteggi.fornitori);
+          else await applicaAgente(db, r as unknown as RigaAgente, ora, conteggi.agenti);
           await chiudiAnomalia(db, 'integra', 'integra.riga', chiave, ora);
         } catch (e) {
           conteggi[vista].scartati++; // una riga sbagliata non ferma le altre
           const errore = pulisci(e);
           await apriAnomalia(db, {
             servizio: 'integra', codice: 'integra.riga', chiave,
-            messaggio: TESTO.riga(vista === 'clienti' ? 'cliente' : 'fornitore', codiceDi(r), errore),
+            messaggio: TESTO.riga(vista === 'clienti' ? 'cliente' : vista === 'fornitori' ? 'fornitore' : 'agente', codiceDi(r), errore),
             dettaglio: { vista, id_integra: r.id_integra, errore },
           }, ora);
           log.warn(`riga ${r.id_integra} di ${vista} non copiata: ${errore}`);
         }
       }
-      await pivaDoppie(db, vista === 'clienti' ? 'cliente' : 'fornitore', ora);
+      if (vista !== 'agenti') await pivaDoppie(db, vista === 'clienti' ? 'cliente' : 'fornitore', ora);
     }
   } catch (e) {
     esito = 'errore';
@@ -330,8 +405,8 @@ export async function sincronizzaGiro(db: PrismaService, ponte: Pool, ora = new 
     await chiudiAnomalia(db, 'integra', 'integra.lenta', '', ora);
   }
   const c = conteggi;
-  const misure = { clienti: c.clienti, fornitori: c.fornitori, secondi, ponte: !ponteKo };
-  const testoGiro = `Clienti: ${c.clienti.letti} letti, ${c.clienti.versioni} versioni; fornitori: ${c.fornitori.letti} letti, ${c.fornitori.versioni} versioni`
+  const misure = { clienti: c.clienti, fornitori: c.fornitori, agenti: c.agenti, secondi, ponte: !ponteKo };
+  const testoGiro = `Clienti: ${c.clienti.letti} letti, ${c.clienti.versioni} versioni; fornitori: ${c.fornitori.letti} letti, ${c.fornitori.versioni} versioni; agenti: ${c.agenti.letti} letti, ${c.agenti.nuovi} nuovi`
     + (nota ? `; errore: ${nota}` : '') + (esito === 'attenzione' ? `; lento: ${secondi} s` : '');
   await db.servizi_esecuzioni.update({
     where: { id: esecuzione.id },
@@ -402,17 +477,18 @@ export class IntegraService implements OnModuleInit, OnModuleDestroy {
     return c ? { pool: c.pool, schema: c.schema } : null;
   }
 
-  /** Prova la connessione: { ok, ms, clienti, fornitori } oppure { ok:false, ms, messaggio }. */
-  async prova(): Promise<{ ok: boolean; ms: number; clienti?: number; fornitori?: number; messaggio?: string }> {
+  /** Prova la connessione: { ok, ms, clienti, fornitori, agenti } oppure { ok:false, ms, messaggio }. */
+  async prova(): Promise<{ ok: boolean; ms: number; clienti?: number; fornitori?: number; agenti?: number; messaggio?: string }> {
     const inizio = Date.now();
     const c = await this.connessione();
     if (!c) return { ok: false, ms: 0, messaggio: 'Sincronizzazione non configurata' };
     try {
-      const [clienti, fornitori] = await Promise.all([
+      const [clienti, fornitori, agenti] = await Promise.all([
         c.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${c.schema}.integra_v_clienti`),
         c.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${c.schema}.integra_v_fornitori`),
+        c.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${c.schema}.integra_v_agenti`),
       ]);
-      return { ok: true, ms: Date.now() - inizio, clienti: clienti.rows[0].n, fornitori: fornitori.rows[0].n };
+      return { ok: true, ms: Date.now() - inizio, clienti: clienti.rows[0].n, fornitori: fornitori.rows[0].n, agenti: agenti.rows[0].n };
     } catch (e) {
       return { ok: false, ms: Date.now() - inizio, messaggio: pulisci(e) };
     }

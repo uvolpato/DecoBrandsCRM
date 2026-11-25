@@ -12,6 +12,7 @@ import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { esitoCodiceCliente, propostaDocumento, type Letto } from '../src/proposta';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 let app: NestExpressApplication;
 let db: PrismaService;
@@ -37,8 +38,7 @@ async function creaCliente(nome: string) {
   return { id: c.id };
 }
 async function creaAgenzia(f: { id: bigint }, c: { id: bigint }, codice: string, daConfermare = false) {
-  const agente = await db.agenti.findFirst({ where: { codice: 'DECO' } }) ?? await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
-  const sub = await db.subagenti.findFirst({ where: { codice: 'SUB1' } }) ?? await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
+  const sub = await db.agenti.findFirst({ where: { codice: 'SUB1' } }) ?? await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: codice, valido_dal: giorno('2025-01-01'), da_confermare: daConfermare } });
   return sub.id;
 }

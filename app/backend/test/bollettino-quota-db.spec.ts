@@ -7,6 +7,7 @@ import { configura } from '../src/main';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 import { seed } from '../prisma/seed';
 
 // D-201 §19 (prova d'integrazione): più righe dello stesso bollettino per la stessa fattura si raggruppano
@@ -44,8 +45,7 @@ async function scenario() {
   const s = String(scenarioN);
   const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Arte Test' } } } });
   const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Test' } } } });
-  const ag = await db.agenti.create({ data: { codice: 'AGQ' + s, nome: 'Agente', cognome: 'Test' } });
-  const sub = await db.subagenti.create({ data: { agente_id: ag.id, codice: 'SUBQ' + s, nome: 'Sub', cognome: 'Test' } });
+  const sub = await creaSubagente(db, { codice: 'SUBQ' + s, nome: 'Sub', cognome: 'Test' });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
   await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 15, pct_subagente: 8, valido_dal: new Date('2025-01-01') } });
   const t = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: 'Arte Test', cliente_ragione_sociale: 'Cliente Test', numero_ordine: 'OF/2026/9' + s, data_ordine: new Date('2026-10-01') } });

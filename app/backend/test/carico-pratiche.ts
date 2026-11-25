@@ -53,9 +53,9 @@ async function main() {
         SELECT t.id AS vecchio, n, nextval(pg_get_serial_sequence('ordini_fornitore_testata', 'id')) AS nuovo
         FROM ordini_fornitore_testata t, generate_series(1, ${COPIE}) n`;
       await tx.$executeRaw`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id,
-          agente_id, importo_merce, stato, importo, variazioni, variazione, fornitore_ragione_sociale, cliente_ragione_sociale)
+          importo_merce, stato, importo, variazioni, variazione, fornitore_ragione_sociale, cliente_ragione_sociale)
         SELECT c.nuovo, t.fornitore_id, t.numero_ordine || '#' || c.n, t.data_ordine, t.cliente_id,
-          t.agente_id, t.importo_merce, t.stato, t.importo, t.variazioni, t.variazione, t.fornitore_ragione_sociale, t.cliente_ragione_sociale
+          t.importo_merce, t.stato, t.importo, t.variazioni, t.variazione, t.fornitore_ragione_sociale, t.cliente_ragione_sociale
         FROM copie c JOIN ordini_fornitore_testata t ON t.id = c.vecchio`;
       await tx.$executeRaw`INSERT INTO ordini_fornitore_righe (testata_id, fase, numero_riga, codice, descrizione, um, quantita, prezzo_unitario, importo)
         SELECT c.nuovo, r.fase, r.numero_riga, r.codice, r.descrizione, r.um, r.quantita, r.prezzo_unitario, r.importo

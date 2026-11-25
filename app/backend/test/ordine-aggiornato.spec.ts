@@ -12,6 +12,7 @@ import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { controlliFissi, propostaDocumento, type Letto, type RigaLetta } from '../src/proposta';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 // ogni prova entra con lo stesso utente: alza il tetto dei tentativi per persona (D-41), come TENTATIVI_IP
 process.env.TENTATIVI = '1000';
@@ -127,8 +128,7 @@ beforeEach(async () => {
   gries = await creaFornitore('Gries GmbH & Co. KG');
   c1 = await creaCliente('Verde Vita snc', 'IT00000000001');
   c2 = await creaCliente('Il Giardino di Sofia srl', 'IT00000000002');
-  const agente = await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
-  const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
+  const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-100', valido_dal: giorno('2025-01-01') } });
   await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c2.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-200', valido_dal: giorno('2025-01-01') } });
   await db.utenti.create({

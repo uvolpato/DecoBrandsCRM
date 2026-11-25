@@ -21,7 +21,7 @@ import { createInterface } from 'node:readline';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { logEvent } from '../src/registro';
-import { ultimaChiusura } from '../src/motore/dati';
+import { nomeAgente, ultimaChiusura } from '../src/motore/dati';
 
 type Tx = Prisma.TransactionClient;
 
@@ -205,13 +205,12 @@ async function caricaEsistente(tx: Tx) {
     if (f.soggetto?.ragione_sociale) fornitorePerNome.set(normalizza(f.soggetto.ragione_sociale), f.id);
     if (f.soggetto_id != null) fornitorePerSoggetto.set(f.soggetto_id, f.id);
   }
-  for (const a of await tx.agenti.findMany({ select: { id: true, nome: true, cognome: true } })) {
-    const nome = normalizza(`${a.nome} ${a.cognome}`);
+  // D-225: agenti e subagenti fusi in `agenti`; il nome sta sul soggetto
+  for (const a of await tx.agenti.findMany({ include: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } })) {
+    const nome = normalizza(nomeAgente(a.soggetto));
     agentePerNome.set(nome, a.id);
+    subagentePerNome.set(nome, a.id);
     if (nome === normalizza('DECOBRANDS SRL')) agenteDeco = a.id;
-  }
-  for (const s of await tx.subagenti.findMany({ select: { id: true, nome: true, cognome: true } })) {
-    subagentePerNome.set(normalizza(`${s.nome} ${s.cognome}`), s.id);
   }
   for (const c of await tx.codici_esterni.findMany({ where: { sistema: 'vecchio_crm' }, select: { tipo: true, codice: true, entita_id: true } })) {
     codiciVisti.add(`vecchio_crm:${c.tipo}:${c.codice}`);
@@ -227,7 +226,7 @@ async function svuotaImport(db: PrismaClient) {
   await db.$executeRawUnsafe(`ALTER TABLE registro DISABLE TRIGGER USER`);
   try {
     await db.$executeRawUnsafe(`
-      TRUNCATE sconti, interscambio, subagenti, agenti, fornitori, clienti,
+      TRUNCATE sconti, interscambio, agenti, fornitori, clienti,
         fatturazione, persone_contatti, persone, recapiti, sedi, soggetti, gruppi, settori, codici_esterni, modifiche, registro
         RESTART IDENTITY CASCADE`);
   } finally {
@@ -497,10 +496,9 @@ async function importa(tx: Tx) {
     }
     const pivaRaw = testo(a.elenco.PIva ?? a.scheda['Company.VATNumber']);
     const pn = normPiva(pivaRaw);
-    let soggettoId: bigint | null = null;
-    if (pn && pivaValida(pn)) soggettoId = await nuovoSoggetto('persona', pivaRaw, null, pn, '', paeseDi(pn));
+    const soggettoId = await nuovoSoggetto('persona', pivaRaw, null, pn, '', paeseDi(pn));
     const [nomeP, cognome] = nomeSplit(nome);
-    const ruolo = await tx.agenti.create({ data: { codice: `AGE${String(i + 1).padStart(2, '0')}`, nome: nomeP, cognome, email: testo(a.elenco.Mail) || null, attivo: true, soggetto_id: soggettoId } });
+    const ruolo = await tx.agenti.create({ data: { codice: `AGE${String(i + 1).padStart(2, '0')}`, attivo: true, soggetto_id: soggettoId } });
     agentePerNome.set(nomeNorm, ruolo.id);
     if (nomeNorm === normalizza('DECOBRANDS SRL')) agenteDeco = ruolo.id;
     report.ruoli_agente++;
@@ -520,10 +518,9 @@ async function importa(tx: Tx) {
     }
     const pivaRaw = testo(s.elenco.PIva ?? s.scheda['Company.VATNumber']);
     const pn = normPiva(pivaRaw);
-    let soggettoId: bigint | null = null;
-    if (pn && pivaValida(pn)) soggettoId = await nuovoSoggetto('persona', pivaRaw, null, pn, '', paeseDi(pn));
+    const soggettoId = await nuovoSoggetto('persona', pivaRaw, null, pn, '', paeseDi(pn));
     const [nomeP, cognome] = nomeSplit(nome);
-    const ruolo = await tx.subagenti.create({ data: { agente_id: agenteDeco!, codice: `SUB${String(i + 1).padStart(2, '0')}`, nome: nomeP, cognome, email: testo(s.elenco.Mail) || null, attivo: true, soggetto_id: soggettoId } });
+    const ruolo = await tx.agenti.create({ data: { codice: `SUB${String(i + 1).padStart(2, '0')}`, attivo: true, soggetto_id: soggettoId } });
     subagentePerNome.set(nomeNorm, ruolo.id);
     report.ruoli_subagente++;
   }

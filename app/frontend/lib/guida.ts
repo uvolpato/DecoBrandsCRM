@@ -618,21 +618,13 @@ export const GUIDA: Argomento[] = [
     modifica: 'Responsabile nell’area Dati, per condizioni e percentuali; operatore per il resto.',
   },
   { id: 'subagenti', titolo: 'Subagenti', gruppo: 'Anagrafiche', vai: '/subagenti',
-    sintesi: 'Chi segue i clienti per conto di Decobrands. Non sono in Integra: si gestiscono per intero nel CRM.',
+    sintesi: 'Gli agenti di Integra che seguono i clienti per conto di Decobrands. In sola lettura: i dati anagrafici vengono da Integra.',
     pulsanti: [
-      ['Nuovo subagente', 'Nome, email, codice fiscale o P.IVA, telefono.'],
-      ['Modifica', 'Cambia i dati.'],
-      ['Rendi non attivo', 'Un subagente con clienti o provvigioni non si elimina: si disattiva.'],
       ['Vedi la liquidazione', 'Apre la liquidazione filtrata sul subagente.'],
       ['Aggiungi eccezione', 'Una percentuale personale che vale al posto di quella dello scaglione, dal giorno indicato e fino a una fine (la imposta un responsabile).'],
       ['Clic su un’eccezione', 'Apre il periodo e le azioni: Cambia la %, Termina, e Modifica o Elimina quando tutto il periodo è dopo l’ultima chiusura.'],
     ],
     finestre: [
-      { nome: 'Subagente', da: 'Nuovo subagente · Modifica', cosa: 'Dati anagrafici.',
-        azioni: [
-          ['Salva', 'Registra.'],
-          ['Elimina', 'Solo se non ha clienti né provvigioni; chiede la conferma con la casella da spuntare (D-172).'],
-        ] },
       { nome: 'Eccezione', da: 'Aggiungi eccezione · clic su un’eccezione', cosa: 'Il subagente è fisso.',
         campi: [
           ['Fornitore', 'Campo con ricerca.'],
@@ -649,11 +641,12 @@ export const GUIDA: Argomento[] = [
         ] }
     ],
     sapere: [
-      'Il codice <b>C000009</b> sotto il nome è quello del soggetto nella pagina <b>Soggetti</b> (anagrafica unica, D-102): è l’identità fiscale della persona, che può avere anche altri ruoli.',
+      'Nome, codice ed email vengono da Integra (D-225): per cambiarli si correggono in Integra e si aspetta la sincronizzazione. Il codice è quello di Integra (age_cod); <b>030</b> è la direzione (Decobrands stessa), non un subagente da pagare.',
+      'Il codice <b>C000009</b> sotto il nome è quello del soggetto nella pagina <b>Soggetti</b> (anagrafica unica): è l’identità della persona, che può avere anche altri ruoli.',
       'Le eccezioni sono rare: di norma tutti i subagenti hanno la percentuale dello scaglione.',
       'L’eccezione non è legata a una versione delle percentuali: vale nei giorni del suo periodo e con <b>Nuove percentuali</b> del fornitore continua da sola, senza copie.',
     ],
-    modifica: 'Operatore o superiore nell’area Dati.',
+    modifica: 'Sola lettura; le eccezioni le gestisce un responsabile nell’area Dati.',
   },
   { id: 'clienti', titolo: 'Clienti', gruppo: 'Anagrafiche', vai: '/clienti',
     sintesi: 'Anagrafica da Integra in sola lettura. Per ogni cliente le <b>agenzie</b>: i fornitori per cui Decobrands fa da agente, con codice cliente del fornitore, subagente e sconto.',

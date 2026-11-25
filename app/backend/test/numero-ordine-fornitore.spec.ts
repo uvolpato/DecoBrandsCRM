@@ -11,6 +11,7 @@ import { PrismaService } from '../src/prisma.service';
 import { estraiNumeroOrdine, testiDaGrezza } from '../src/documenti';
 import { controlliFissi, propostaDocumento, type Letto } from '../src/proposta';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 let app: NestExpressApplication;
 let db: PrismaService;
@@ -88,8 +89,7 @@ describe('aggancio per numero d’ordine del fornitore (D-169)', () => {
     gasper = await creaFornitore('Gasper GmbH');
     agri = await creaCliente('Agri Aggio srl', 'IT00000000001');
     altro = await creaCliente('Altro Cliente snc', 'IT00000000002');
-    const agente = await db.agenti.create({ data: { codice: 'DECO', nome: 'Decobrands', cognome: 'SRL' } });
-    const s = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' } });
+    const s = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
     sub = s.id;
   });
 

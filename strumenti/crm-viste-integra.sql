@@ -105,8 +105,16 @@ SELECT c.cli_cdcli                                        AS id_integra,
        a.age_cod                                          AS codice,
        c.cli_cdclistr                                     AS codice_master,
        c.cli_rgsoc                                        AS ragione_sociale,
+       NULLIF(trim(c.cli_cognome), '')                    AS cognome,
+       NULLIF(trim(c.cli_nome), '')                       AS nome,
        NULLIF(trim(c.cli_piva), '')                       AS piva,
        NULLIF(trim(c.cli_cfisc), '')                      AS codice_fiscale,
+         CASE c.cli_stacod
+           WHEN '086' THEN 'IT'
+           WHEN '094' THEN 'DE'
+           WHEN '050' THEN 'NL'
+           ELSE NULL
+         END                                                AS paese,
        NULLIF(trim(c.cli_email), '')                      AS email,
        NULLIF(a.age_agecod, '--')                         AS codice_agente_padre,
        (c.cli_obsoleto = 0 AND a.age_obsoleto = 0)        AS attivo,

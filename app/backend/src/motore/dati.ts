@@ -10,6 +10,13 @@ type Db = Prisma.TransactionClient;
 const Dec = Prisma.Decimal;
 const ZERO = new Dec(0);
 const id = (x: bigint) => String(x);
+
+/** D-225 §19: `030` DIREZIONALE = Decobrands stessa, non un subagente da pagare. Un solo punto di
+ *  verità, usato dal motore (componi) e da chi elenca i subagenti: nei calcoli vale «nessun subagente». */
+export const CODICE_DIREZIONE = '030';
+/** Nome di un agente/subagente dal suo soggetto (D-225): persona = nome cognome, altrimenti ragione sociale. */
+export const nomeAgente = (s: { ragione_sociale: string; cognome: string | null; nome: string | null }) =>
+  (s.cognome || s.nome) ? [s.nome, s.cognome].filter(Boolean).join(' ') : s.ragione_sociale;
 /** Riga della fotografia di una liquidazione chiusa (liquidazioni.totali.documenti): importi come testo, pct come numero. */
 type FotoDoc = { documento_id: string; subagente_id: string; provvigione: string; pct: number; importo: string; voce?: string | null };
 /** Giorno 'aaaa-mm-gg' di una colonna DATE (mezzanotte UTC). */
@@ -112,7 +119,7 @@ const CON_RIGHE = { righe: { orderBy: { id: 'asc' } }, attese: { orderBy: { id: 
 type Righe = {
   fornitori: Prisma.fornitoriGetPayload<{ include: { soggetto: true } }>[];
   clienti: Prisma.clientiGetPayload<{ include: { soggetto: true } }>[];
-  subagenti: Prisma.subagentiGetPayload<object>[];
+  agenti: Prisma.agentiGetPayload<{ include: { soggetto: true } }>[];
   scaglioni: Prisma.provvigioni_scaglioniGetPayload<object>[];
   eccezioni: Prisma.provvigioni_eccezioniGetPayload<object>[];
   interscambio: Prisma.interscambioGetPayload<object>[];
@@ -123,10 +130,10 @@ type Righe = {
 
 /** `oggi` come nel prototipo (M.oggi): le prove lo fissano al 04/09/2026. */
 export async function caricaDati(db: Db, oggi = giornoRoma(new Date())) {
-  const [fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
+  const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
     db.fornitori.findMany({ include: { soggetto: true } }),
     db.clienti.findMany({ include: { soggetto: true } }),
-    db.subagenti.findMany(),
+    db.agenti.findMany({ include: { soggetto: true } }),
     db.provvigioni_scaglioni.findMany({ orderBy: { id: 'asc' } }),
     db.provvigioni_eccezioni.findMany(),
     db.interscambio.findMany({ orderBy: { id: 'asc' } }),
@@ -134,7 +141,7 @@ export async function caricaDati(db: Db, oggi = giornoRoma(new Date())) {
     db.bollettini_testata.findMany({ orderBy: { id: 'asc' }, include: CON_RIGHE }),
     db.liquidazioni.findMany({ orderBy: [{ anno: 'asc' }, { trimestre: 'asc' }] }),
   ]);
-  return componi(oggi, { fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni });
+  return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni });
 }
 
 /** Solo i dati che il dettaglio di una pratica legge (D-52 §19, §7.3): la pratica, il suo cliente e
@@ -154,10 +161,10 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
     al.setUTCMonth(al.getUTCMonth() + 1);
     return { data: { gte: dal, lt: al } };
   });
-  const [fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini] = await Promise.all([
+  const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini] = await Promise.all([
     db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
     db.clienti.findMany({ where: { id: cliente_id }, include: { soggetto: true } }),
-    db.subagenti.findMany({ where: { agenzie: { some: { cliente_id, fornitore_id } } } }),
+    db.agenti.findMany({ where: { agenzie: { some: { cliente_id, fornitore_id } } }, include: { soggetto: true } }),
     db.provvigioni_scaglioni.findMany({ where: { fornitore_id }, orderBy: { id: 'asc' } }),
     db.provvigioni_eccezioni.findMany({ where: { fornitore_id } }),
     db.interscambio.findMany({ where: { cliente_id, fornitore_id }, orderBy: { id: 'asc' } }),
@@ -170,7 +177,7 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
     }),
     db.bollettini_testata.findMany({ where: { fornitore_id }, orderBy: { id: 'asc' }, include: CON_RIGHE }), // stato d'incasso (§5.14)
   ]);
-  return componi(oggi, { fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
+  return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
 }
 
 /** Solo i dati che la riconciliazione di un bollettino legge (§7.7, come caricaDatiPratica): il bollettino con
@@ -211,7 +218,7 @@ export async function caricaDatiBollettino(db: Db, bollettino: bigint, oggi = gi
       : [],
   ]);
   const bollettini = [b, ...altri].sort((x, y) => (x.id < y.id ? -1 : 1));
-  return componi(oggi, { fornitori, clienti: cl, subagenti: [], scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
+  return componi(oggi, { fornitori, clienti: cl, agenti: [], scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
 }
 
 /** Decisione di una riga o di un'attesa (D-49, D-56); il giorno come le altre date del motore (Roma). */
@@ -283,9 +290,11 @@ export function costruisciIndici(pratiche: Pratica[], bollettini: Bollettino[]) 
 }
 
 /** Dalle righe del database alla forma del motore: una sola copia delle conversioni. */
-function componi(oggi: string, { fornitori, clienti, subagenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni }: Righe) {
+function componi(oggi: string, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni }: Righe) {
   const pratiche = testate.map(praticaDaDb);
   const bol = bollettini.map(bollettinoDaDb);
+  // D-225 §19: `030` DIREZIONALE = Decobrands: non è un subagente pagabile (vale «nessun subagente»)
+  const direzione = new Set(agenti.filter((a) => a.codice === CODICE_DIREZIONE).map((a) => id(a.id)));
   return {
     oggi,
     fornitori: new Map(fornitori.map((f) => [id(f.id), {
@@ -297,7 +306,8 @@ function componi(oggi: string, { fornitori, clienti, subagenti, scaglioni, eccez
       primo_documento_conferma: f.primo_documento_conferma, // D-223: il primo documento è già la conferma
     }])),
     clienti: new Map(clienti.map((c) => [id(c.id), { id: id(c.id), piva: c.soggetto?.piva_numero ?? null, nome: c.soggetto?.ragione_sociale ?? '' }])),
-    subagenti: new Map(subagenti.map((s) => [id(s.id), { id: id(s.id), nome: `${s.nome} ${s.cognome}`, attivo: s.attivo }])),
+    // D-225 §19: nome dal soggetto; il `030` direzione esce (non compare nei report né nelle liquidazioni)
+    subagenti: new Map(agenti.filter((a) => !direzione.has(id(a.id))).map((a) => [id(a.id), { id: id(a.id), nome: nomeAgente(a.soggetto), attivo: a.attivo }])),
     scaglioni: scaglioni.map((s) => ({
       id: id(s.id), fornitore_id: id(s.fornitore_id), sconto: s.sconto_min, pct_agente: s.pct_agente, pct_sub: s.pct_subagente, valido_dal: iso(s.valido_dal),
     })),
@@ -305,8 +315,9 @@ function componi(oggi: string, { fornitori, clienti, subagenti, scaglioni, eccez
       fornitore_id: id(e.fornitore_id), subagente_id: id(e.subagente_id), sconto: e.sconto_min, pct: e.pct_personale,
       valido_dal: iso(e.valido_dal), valido_al: e.valido_al ? iso(e.valido_al) : null,
     })),
+    // D-225 §19: l'agenzia con agente `030` vale «nessun subagente» (tutta la provvigione a Decobrands)
     interscambio: interscambio.map((a) => ({
-      id: id(a.id), subagente_id: a.subagente_id === null ? null : id(a.subagente_id), cliente_id: id(a.cliente_id), fornitore_id: id(a.fornitore_id),
+      id: id(a.id), subagente_id: a.subagente_id === null || direzione.has(id(a.subagente_id)) ? null : id(a.subagente_id), cliente_id: id(a.cliente_id), fornitore_id: id(a.fornitore_id),
       codice: a.codice_cliente_fornitore, sconto: a.sconto, pct_subagente: a.pct_subagente, regola_mensile: a.regola_mensile,
       valido_dal: iso(a.valido_dal), valido_al: a.valido_al ? iso(a.valido_al) : null,
     })),

@@ -12,6 +12,7 @@ import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { apriAnomalia } from '../src/registro';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 let app: NestExpressApplication;
 let db: PrismaService;
@@ -110,8 +111,7 @@ beforeAll(async () => {
 
   forn = await creaFornitore('Gries Prova GmbH');
   cli = await creaCliente('Verde Prova snc', 'IT00000000091');
-  const agente = await db.agenti.create({ data: { codice: 'DECO-PROVA', nome: 'Decobrands', cognome: 'SRL' } });
-  const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB-PROVA', nome: 'Mario', cognome: 'Rossi' } });
+  const sub = await creaSubagente(db, { codice: 'SUB-PROVA', nome: 'Mario', cognome: 'Rossi' });
   await db.interscambio.create({
     data: { subagente_id: sub.id, cliente_id: cli.id, fornitore_id: forn.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') },
   });

@@ -31,7 +31,7 @@ async function tabelle() {
 }
 
 async function pulisciPonte() {
-  await ponte.query('TRUNCATE public.integra_v_clienti, public.integra_v_fornitori');
+  await ponte.query('TRUNCATE public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti');
 }
 
 async function mettiCliente(r: Record<string, unknown>) {
@@ -114,7 +114,26 @@ describe('un giro', () => {
     const esecuzione = await db.servizi_esecuzioni.findFirstOrThrow({ where: { servizio: 'integra' }, orderBy: { id: 'desc' } });
     expect(esecuzione.esito).toBe('ok');
     expect(esecuzione.testo).toMatch(/Clienti: 1 letti, 0 versioni/);
-    expect(esecuzione.testo).not.toContain('nuovi');
+  });
+
+  it('crea gli agenti da Integra (D-225): soggetto + agente, padre -- → null, obsoleto → non attivo', async () => {
+    await ponte.query(
+      `INSERT INTO public.integra_v_agenti (id_integra, codice, codice_master, ragione_sociale, cognome, nome, piva, codice_fiscale, paese, email, codice_agente_padre, attivo, modificato_il)
+       VALUES (9001, '021', '04321', 'Bastasin Stefano', 'Bastasin', 'Stefano', '12345678901', null, 'IT', 's.bastasin@example.it', null, true, '2026-09-04T09:00:00Z'),
+              (9002, '030', '04903', 'DIREZIONALE', 'DIREZIONALE', null, null, null, 'IT', null, null, true, '2026-09-04T09:00:00Z'),
+              (9003, '004', '04322', 'Agente Obsoleto', 'Obsoleto', 'Agente', null, null, 'IT', null, '021', false, '2026-09-04T09:00:00Z')`,
+    );
+    const c = await sincronizzaGiro(db, ponte, ora);
+    expect(c.agenti.nuovi).toBe(3);
+    expect(await db.agenti.count()).toBe(3);
+    const bastasin = await db.agenti.findUniqueOrThrow({ where: { codice: '021' }, include: { soggetto: true } });
+    expect(bastasin.agente_padre_id).toBeNull(); // age_agecod '--' → null
+    expect(bastasin.soggetto.cognome).toBe('Bastasin');
+    expect(bastasin.soggetto.nome).toBe('Stefano');
+    expect(bastasin.attivo).toBe(true);
+    const obsoleto = await db.agenti.findUniqueOrThrow({ where: { codice: '004' } });
+    expect(obsoleto.attivo).toBe(false); // obsoleto in Integra → non attivo
+    expect(obsoleto.agente_padre_id).not.toBeNull(); // padre risolto per codice '021'
   });
 
   it('cliente sconosciuto senza P.IVA valida: ignorato, nessuna anomalia (D-111)', async () => {

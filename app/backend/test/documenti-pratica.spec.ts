@@ -13,6 +13,7 @@ import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { seed } from '../prisma/seed';
 import { svuota } from './svuota';
+import { creaSubagente } from './subagente-prova';
 
 // D-60 §19: documenti della pratica per ogni fornitore (ordini sommati, conferma e proforma facoltative, pagamento solo
 // segno), abbinamento a mano di un file in coda, foto accettate ed Excel rifiutati, archivio per pratica.
@@ -335,19 +336,17 @@ describe('correzioni dopo la revisione (D-60)', () => {
     }
   });
 
-  it('pratica nuova solo se il cliente ha un agenzia con il fornitore alla data; agente impostato', async () => {
+  it('pratica nuova solo se il cliente ha un agenzia con il fornitore alla data', async () => {
     const senza = await db.clienti.findFirstOrThrow({ where: { agenzie: { none: { fornitore_id: base.fornitore_id } } } });
     const b = (await op.carica(pdf('ordine senza agenzia'), 'ordine-x.pdf').expect(201)).body;
     const r = await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 7000', data: '2026-09-01', cliente_id: Number(senza.id), fornitore_id: Number(base.fornitore_id) }).expect(409);
     expect(r.body.message).toMatch(/agenzia/);
-    const nuova = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: BigInt(pid) } });
-    expect(nuova.agente_id).not.toBeNull();
+    await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: BigInt(pid) } });
   });
 
   it("l'agenzia chiusa dopo l'ordine non ferma i documenti della pratica già aperta (D-137)", async () => {
     // agenzia 01/01→30/06, ordine del 10/05: una fattura di luglio entra nella pratica e la provvigione resta
-    const agente = await db.agenti.create({ data: { codice: 'AG-D137', nome: 'Agente', cognome: 'Prova' } });
-    const sub = await db.subagenti.create({ data: { agente_id: agente.id, codice: 'SUB-D137', nome: 'Sub', cognome: 'Prova' } });
+    const sub = await creaSubagente(db, { codice: 'SUB-D137', nome: 'Sub', cognome: 'Prova' });
     const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore D137' } } } });
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente D137' } } } });
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 5, valido_dal: new Date('2026-01-01'), valido_al: new Date('2026-06-30') } });
@@ -355,7 +354,7 @@ describe('correzioni dopo la revisione (D-60)', () => {
     const t = await db.ordini_fornitore_testata.create({ data: {
       fornitore_id: f.id, cliente_id: c.id,
       fornitore_ragione_sociale: 'Fornitore D137', cliente_ragione_sociale: 'Cliente D137',
-      numero_ordine: 'OF/2026/997', data_ordine: new Date('2026-05-10'), agente_id: agente.id,
+      numero_ordine: 'OF/2026/997', data_ordine: new Date('2026-05-10'),
     } });
     await op.post(`/pratiche/${t.id}/documenti`, { tipo: 'fattura', numero: 'D137-1', data: '2026-07-15', importo: 100 }).expect(201);
     // un ordine alla stessa data apre una pratica nuova: lì l'agenzia alla data dell'ordine serve
@@ -367,7 +366,7 @@ describe('correzioni dopo la revisione (D-60)', () => {
   it('pratica nuova solo se il fornitore ha uno scaglione per lo sconto dell agenzia (D-87)', async () => {
     // fornitore senza scaglioni: l'agenzia c'è ma la provvigione sarebbe 0% → il documento non apre la pratica
     const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Scaglioni' } } } });
-    const sub = await db.subagenti.findFirstOrThrow();
+    const sub = await db.agenti.findFirstOrThrow();
     const cliente = await db.clienti.findFirstOrThrow();
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: cliente.id, fornitore_id: f.id, sconto: 0, codice_cliente_fornitore: 'FS-1', valido_dal: new Date('2025-01-01') } });
     const a = (await op.carica(pdf('ordine senza scaglione'), 'ordine-no-scaglione.pdf').expect(201)).body;

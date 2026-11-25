@@ -1,9 +1,10 @@
 -- DDL ponte finto per F1-A4/F1-A7 (tabelle come viste)
--- Schema public con integra_v_clienti e integra_v_fornitori (colonne come proposte §4.5, D-101)
+-- Schema public con integra_v_clienti, integra_v_fornitori e integra_v_agenti (colonne come proposte §4.5, D-101)
 -- Eseguibile da prisma/ponte-prova.ts (solo sul database decobrands_ponte_prova)
 
 DROP TABLE IF EXISTS public.integra_v_fornitori;
 DROP TABLE IF EXISTS public.integra_v_clienti;
+DROP TABLE IF EXISTS public.integra_v_agenti;
 
 CREATE TABLE public.integra_v_clienti (
   id_integra integer NOT NULL,
@@ -44,3 +45,22 @@ CREATE TABLE public.integra_v_fornitori (
 
 CREATE UNIQUE INDEX IF NOT EXISTS integra_v_clienti_id_integra_key ON public.integra_v_clienti (id_integra);
 CREATE UNIQUE INDEX IF NOT EXISTS integra_v_fornitori_id_integra_key ON public.integra_v_fornitori (id_integra);
+
+-- Agenti (D-225): i subagenti del CRM. `codice_agente_padre` è `--`→NULL nella vista vera.
+CREATE TABLE public.integra_v_agenti (
+  id_integra integer NOT NULL,
+  codice varchar(20),
+  codice_master varchar(20),
+  ragione_sociale varchar(170),
+  cognome varchar(100),
+  nome varchar(100),
+  piva varchar(20),
+  codice_fiscale varchar(20),
+  paese varchar(100),
+  email varchar(100),
+  codice_agente_padre varchar(20),
+  attivo boolean DEFAULT true,
+  modificato_il timestamptz
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS integra_v_agenti_id_integra_key ON public.integra_v_agenti (id_integra);

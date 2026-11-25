@@ -1,18 +1,18 @@
-// Prova delle API di agenti e subagenti (F1-A2, ��4.2.4, ��4.2.5, ��7.5).
+// Prova delle API dei subagenti (agenti di Integra, D-225): sola lettura, niente CRUD.
 import 'dotenv/config';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { Module } from '@nestjs/common';
 import { AppModule } from '../src/app.module';
-import { AgentiController, SubagentiController } from '../src/subagenti';
+import { SubagentiController } from '../src/subagenti';
 import { configura } from '../src/main';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { svuota } from './svuota';
 import { seed } from '../prisma/seed';
 
-@Module({ imports: [AppModule], controllers: [AgentiController, SubagentiController] })
+@Module({ imports: [AppModule], controllers: [SubagentiController] })
 class ProvaModule {}
 
 let app: NestExpressApplication;
@@ -20,9 +20,6 @@ let db: PrismaService;
 const DOMINIO = '@prova-sub.it';
 const PW = 'password-di-prova';
 const id: Record<string, string> = {};
-let agenteId: string;
-const CLIENTE_TEST = 999001;
-const FORNITORE_TEST = 999002;
 
 async function crea(username: string, ruolo: string, area = 'dati', livello = 'operatore') {
   const u = await db.utenti.create({
@@ -60,52 +57,21 @@ beforeAll(async () => {
 
   if (!(await db.utenti.findFirst({ where: { ruolo: 'superutente' } }))) await crea('super', 'superutente');
   await crea('ammi', 'amministratore');
-  // utente con lettura dati
   await db.utenti.create({
     data: { username: 'lett', email: 'lett' + DOMINIO, nome: 'Prova lett', ruolo: 'utente', password_hash: await cifra(PW), deve_cambiare_password: false,
       aree: { create: [{ area: 'dati', livello: 'lettura' }] } },
   }).then((u) => { id.lett = String(u.id); });
-  // utente con operatore dati
   await db.utenti.create({
     data: { username: 'oper', email: 'oper' + DOMINIO, nome: 'Prova oper', ruolo: 'utente', password_hash: await cifra(PW), deve_cambiare_password: false,
       aree: { create: [{ area: 'dati', livello: 'operatore' }] } },
   }).then((u) => { id.oper = String(u.id); });
-
-  // un agente di prova
-  const a = await db.agenti.create({ data: { codice: 'AG-TEST', nome: 'Agente', cognome: 'Test' } });
-  agenteId = String(a.id);
-
-  // dati minimi per provare il blocco FK (interscambio)
-  await db.$executeRaw`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (${FORNITORE_TEST}, 'azienda', 'Fornitore Test')`;
-  await db.$executeRaw`INSERT INTO fornitori (id, soggetto_id) VALUES (${FORNITORE_TEST}, ${FORNITORE_TEST})`;
-  await db.$executeRaw`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (${CLIENTE_TEST}, 'azienda', 'Cliente Test')`;
-  await db.$executeRaw`INSERT INTO clienti (id, soggetto_id) VALUES (${CLIENTE_TEST}, ${CLIENTE_TEST})`;
 });
 
 afterAll(async () => {
-  // ripulisci subagenti e agente creati
-  const sub = await db.subagenti.findMany({ where: { codice: { startsWith: 'S-TEST' } } });
-  const subIds = sub.map((s) => s.id);
-  if (subIds.length) {
-    await db.$transaction([
-      db.$executeRaw`SET LOCAL decobrands.pulizia_registro = 'si'`,
-      db.registro.deleteMany({ where: { entita: 'subagente', entita_id: { in: subIds } } }),
-    ]).catch(() => {});
-    await db.subagenti.deleteMany({ where: { id: { in: subIds } } });
-  }
-  // rimuovi interscambio di prova
-  await db.interscambio.deleteMany({ where: { cliente_id: BigInt(CLIENTE_TEST) } }).catch(() => {});
-  await db.$executeRaw`DELETE FROM clienti WHERE id = ${CLIENTE_TEST}`.catch(() => {});
-  await db.$executeRaw`DELETE FROM soggetti WHERE id = ${CLIENTE_TEST}`.catch(() => {});
-  await db.$executeRaw`DELETE FROM fornitori WHERE id = ${FORNITORE_TEST}`.catch(() => {});
-  await db.$executeRaw`DELETE FROM soggetti WHERE id = ${FORNITORE_TEST}`.catch(() => {});
-
-  await db.agenti.deleteMany({ where: { id: BigInt(agenteId) } }).catch(() => {});
-
   const utenti = (await db.utenti.findMany({ where: { email: { endsWith: DOMINIO } } })).map((u) => u.id);
   await db.$transaction([
     db.$executeRaw`SET LOCAL decobrands.pulizia_registro = 'si'`,
-    db.registro.deleteMany({ where: { OR: [{ utente_id: { in: utenti } }, { entita: 'subagente', entita_id: { in: subIds } }] } }),
+    db.registro.deleteMany({ where: { utente_id: { in: utenti } } }),
     db.sessioni.deleteMany({ where: { utente_id: { in: utenti } } }),
     db.utenti.deleteMany({ where: { id: { in: utenti } } }),
   ]).catch(() => {});
@@ -113,77 +79,29 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('agenti', () => {
+describe('subagenti (agenti di Integra, D-225)', () => {
   it('elenco richiede dati.consulta', async () => {
-    await (await entra('lett')).get('/agenti').expect(200);
-    await (await entra('oper')).get('/agenti').expect(200);
+    await (await entra('lett')).get('/subagenti').expect(200);
+    await (await entra('oper')).get('/subagenti').expect(200);
   });
-  it('dettaglio agente', async () => {
-    const r = await (await entra('oper')).get('/agenti/' + agenteId).expect(200);
-    expect(r.body.codice).toBe('AG-TEST');
+  it('elenco: 4 agenti dal seed, nome dal soggetto, codice Integra', async () => {
+    const r = await (await entra('oper')).get('/subagenti').expect(200);
+    expect(r.body).toHaveLength(4);
+    const bastasin = r.body.find((x: any) => x.codice === 'SUB01');
+    expect(bastasin).toBeDefined();
+    expect(bastasin.nome).toBe('Stefano Bastasin'); // D-225: nome+cognome dal soggetto
+    expect(bastasin.agente_padre_id).toBeNull();
   });
-});
-
-describe('subagenti', () => {
-  let creatoId: string;
-  it('lettura non crea', async () => {
-    await (await entra('lett')).post('/subagenti', { codice: 'S-TEST-1', nome: 'Anna', cognome: 'Rossi', agente_id: Number(agenteId) }).expect(403);
+  it('scheda per id', async () => {
+    const el = await (await entra('oper')).get('/subagenti').expect(200);
+    const s = await (await entra('oper')).get('/subagenti/' + el.body[0].id).expect(200);
+    expect(s.body.codice).toBe(el.body[0].codice);
+    expect(s.body.nome).toBe(el.body[0].nome);
   });
-  it('crea subagente', async () => {
-    const a = await entra('oper');
-    const r = await a.post('/subagenti', { codice: 'S-TEST-1', nome: 'Anna', cognome: 'Rossi', email: 'anna@test.it', agente_id: Number(agenteId) }).expect(201);
-    expect(r.body).toMatchObject({ codice: 'S-TEST-1', nome: 'Anna', cognome: 'Rossi', attivo: true });
-    creatoId = r.body.id;
+  it('scheda inesistente: 404', async () => {
+    await (await entra('oper')).get('/subagenti/999999').expect(404);
   });
-  it('codice duplicato: 409', async () => {
-    const a = await entra('oper');
-    const r = await a.post('/subagenti', { codice: 'S-TEST-1', nome: 'Altro', cognome: 'X', agente_id: Number(agenteId) }).expect(409);
-    expect(r.body.message).toContain('codice');
-  });
-  it('agente inesistente: 404', async () => {
-    const a = await entra('oper');
-    await a.post('/subagenti', { codice: 'S-TEST-2', nome: 'Luca', cognome: 'Bianchi', agente_id: 999999 }).expect(404);
-  });
-  it('modifica: null e attivo rifiutati (attivo si cambia con /attivo)', async () => {
-    const a = await entra('oper');
-    for (const b of [{ codice: null }, { agente_id: null }, { attivo: false }]) await a.put('/subagenti/' + creatoId, b).expect(400);
-  });
-
-  it('modifica', async () => {
-    const a = await entra('oper');
-    const r = await a.put('/subagenti/' + creatoId, { nome: 'Anna Maria' }).expect(200);
-    expect(r.body.nome).toBe('Anna Maria');
-  });
-  it('disattiva e riattiva', async () => {
-    const a = await entra('oper');
-    const r = await a.post('/subagenti/' + creatoId + '/attivo', { attivo: false }).expect(200);
-    expect(r.body.attivo).toBe(false);
-    await a.post('/subagenti/' + creatoId + '/attivo', { attivo: true }).expect(200);
-  });
-  it('elimina se senza FK', async () => {
-    const a = await entra('oper');
-    await a.del('/subagenti/' + creatoId).expect(204);
-  });
-  it('eliminazione bloccata da FK: 409', async () => {
-    const a = await entra('oper');
-    // crea un subagente
-    const r = await a.post('/subagenti', { codice: 'S-TEST-FK', nome: 'FK', cognome: 'Test', agente_id: Number(agenteId) }).expect(201);
-    const fkId = r.body.id;
-    // collega un interscambio
-    await db.$executeRaw`INSERT INTO interscambio (subagente_id, cliente_id, fornitore_id, valido_dal) VALUES (${fkId}, ${CLIENTE_TEST}, ${FORNITORE_TEST}, '2026-01-01')`;
-    const del = await a.del('/subagenti/' + fkId);
-    expect(del.status).toBe(409);
-    expect(del.body.message).toContain('disattivalo');
-    // pulizia
-    await db.interscambio.deleteMany({ where: { subagente_id: BigInt(fkId) } });
-    await db.subagenti.delete({ where: { id: BigInt(fkId) } }).catch(() => {});
-    await db.$transaction([
-      db.$executeRaw`SET LOCAL decobrands.pulizia_registro = 'si'`,
-      db.registro.deleteMany({ where: { entita: 'subagente', entita_id: BigInt(fkId) } }),
-    ]).catch(() => {});
-  });
-  it('elenco e scheda', async () => {
-    const a = await entra('oper');
-    await a.get('/subagenti').expect(200);
+  it('nessuna creazione/modifica a mano (D-225): il post non esiste più', async () => {
+    await (await entra('oper')).post('/subagenti', { codice: 'X', nome: 'Anna', cognome: 'Rossi' }).expect(404);
   });
 });

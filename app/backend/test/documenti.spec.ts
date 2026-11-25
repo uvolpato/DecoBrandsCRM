@@ -500,12 +500,11 @@ describe('agenzia mancante: il documento non entra in pratica (D-106)', () => {
     const c = await db.clienti.findFirstOrThrow({ where: { agenzie: { none: { fornitore_id: fornitore.id } } }, include: { soggetto: true } });
     senza = { id: c.id, ragione: c.soggetto.ragione_sociale, piva: c.soggetto.piva_numero };
     // pratica creata a mano senza agenzia, per provare registrazione e spostamento
-    const agente = await db.agenti.findFirstOrThrow();
     const t = await db.ordini_fornitore_testata.create({ data: {
       fornitore_id: fornitore.id,
       cliente_id: c.id,
       fornitore_ragione_sociale: f.soggetto.ragione_sociale, cliente_ragione_sociale: c.soggetto.ragione_sociale,
-      numero_ordine: 'OF/2026/998', data_ordine: new Date('2026-09-01'), agente_id: agente.id,
+      numero_ordine: 'OF/2026/998', data_ordine: new Date('2026-09-01'),
     } });
     praticaSenza = t.id;
   });
@@ -552,7 +551,7 @@ describe('agenzia mancante: il documento non entra in pratica (D-106)', () => {
   });
 
   it("creata l'agenzia via API, la registrazione riesce e la pillola sparisce", async () => {
-    const sub = await db.subagenti.findFirstOrThrow();
+    const sub = await db.agenti.findFirstOrThrow();
     await senzaArea.post(`/clienti/${senza.id}/agenzie`, { subagente_id: Number(sub.id), fornitore_id: Number(fornitore.id), sconto: 5, valido_dal: '2026-09-01' }).expect(201);
     const r = await op.post(`/pratiche/${praticaSenza}/documenti`, { tipo: 'fattura', numero: 'AG-2', data: '2026-09-10', importo:100 }).expect(201);
     expect(r.body.totali.netto).toBe(100);
@@ -573,7 +572,7 @@ describe('agenzia da confermare (D-159)', () => {
     fornitore = { id: f.id };
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Da Confermare' } } } });
     cliente = { id: c.id };
-    const sub = await db.subagenti.findFirstOrThrow();
+    const sub = await db.agenti.findFirstOrThrow();
     agenziaId = (await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: fornitore.id, sconto: 5, valido_dal: new Date('2025-01-01'), da_confermare: true } })).id;
   });
 
@@ -605,7 +604,7 @@ describe('scaglione mancante (D-162)', () => {
     fornitore = { id: f.id };
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Scaglione' } } } });
     cliente = { id: c.id };
-    const sub = await db.subagenti.findFirstOrThrow();
+    const sub = await db.agenti.findFirstOrThrow();
     await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
   });
 

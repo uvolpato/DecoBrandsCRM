@@ -249,7 +249,9 @@ export class PraticheController {
       WITH base AS (
         SELECT t.id, t.numero_ordine AS numero, t.numero_ordine_fornitore, t.cliente_id, coalesce(cs.ragione_sociale, '') AS cliente,
                t.fornitore_id, coalesce(fs.ragione_sociale, '') AS fornitore,
-               a.subagente_id, s.nome || ' ' || s.cognome AS subagente, to_char(t.data_ordine, 'YYYY-MM-DD') AS data,
+               a.subagente_id, CASE WHEN ss.cognome IS NOT NULL OR ss.nome IS NOT NULL
+                 THEN trim(coalesce(ss.cognome, '') || ' ' || coalesce(ss.nome, '')) ELSE ss.ragione_sociale END AS subagente,
+               to_char(t.data_ordine, 'YYYY-MM-DD') AS data,
                t.importo, t.variazioni, t.variazione, ${pagato} AS pagato,
                (t.raggruppamento IS NOT NULL) AS deroga,
                CASE WHEN t.annullata_il IS NOT NULL THEN 'annullata' -- D-207: davanti a ogni stato ricavato
@@ -263,7 +265,8 @@ export class PraticheController {
         LEFT JOIN soggetti cs ON cs.id = c.soggetto_id
         LEFT JOIN interscambio a ON a.cliente_id = t.cliente_id AND a.fornitore_id = t.fornitore_id
           AND a.valido_dal <= t.data_ordine AND (a.valido_al IS NULL OR t.data_ordine < a.valido_al)
-        LEFT JOIN subagenti s ON s.id = a.subagente_id
+        LEFT JOIN agenti ag ON ag.id = a.subagente_id -- D-225: il subagente è l'agente di Integra
+        LEFT JOIN soggetti ss ON ss.id = ag.soggetto_id
         WHERE ${Prisma.join(filtri, ' AND ')}
       )`;
     const stato = q.stato ?? 'tutte';

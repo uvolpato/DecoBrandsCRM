@@ -26,7 +26,7 @@ beforeAll(async () => {
   await q(`ALTER TABLE registro DISABLE TRIGGER USER`);
   try {
     await q(`TRUNCATE bollettini_righe, bollettini_testata, ordini_fornitore_righe, provvigioni_correzioni, ordini_fornitore_documenti, ordini_fornitore_testata,
-      documenti_campi, documenti_in_arrivo, liquidazioni, interscambio, provvigioni_eccezioni, provvigioni_scaglioni, subagenti, agenti,
+      documenti_campi, documenti_in_arrivo, liquidazioni, interscambio, provvigioni_eccezioni, provvigioni_scaglioni, agenti,
       codici_esterni, alias_letti, servizi_esecuzioni, impostazioni, registro, clienti, fornitori,
       modifiche, sconti, recapiti, persone_contatti, fatturazione, sedi, persone, soggetti, gruppi, settori,
       interscambio_storico, soggetti_storico RESTART IDENTITY CASCADE`);
@@ -45,8 +45,8 @@ beforeEach(async () => {
   await q(`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (1, 'azienda', 'Gries'), (2, 'azienda', 'Vivaio Rossi'), (3, 'azienda', 'Garden Bianchi')`);
   await q(`INSERT INTO fornitori (id, soggetto_id) VALUES (1, 1)`);
   await q(`INSERT INTO clienti (id, soggetto_id) VALUES (1, 2), (2, 3)`);
-  await q(`INSERT INTO agenti (id, codice, nome, cognome) VALUES (1, 'DECO', 'Decobrands', 'SRL')`);
-  await q(`INSERT INTO subagenti (id, agente_id, codice, nome, cognome) VALUES (1, 1, 'S1', 'Anna', 'R'), (2, 1, 'S2', 'Luca', 'B')`);
+  await q(`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (10, 'persona', 'S1'), (11, 'persona', 'S2')`);
+  await q(`INSERT INTO agenti (id, soggetto_id, codice) VALUES (1, 10, 'S1'), (2, 11, 'S2')`);
   await q(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id, fornitore_ragione_sociale, cliente_ragione_sociale) VALUES (1, 1, 'O1', '2026-03-01', 1, 'Gries', 'Vivaio Rossi')`);
   await q(`INSERT INTO ordini_fornitore_documenti (id, testata_id, tipo, numero, data, importo) VALUES (1, 1, 'fattura', 'FT1', '2026-03-10', 1000)`);
   await q(`INSERT INTO bollettini_testata (id, fornitore_id, mese, anno) VALUES (1, 1, 3, 2026)`);
@@ -85,7 +85,7 @@ describe('interscambio datato (D-35)', () => {
 
   it('un subagente con storia non si elimina', async () => {
     await q(ins, [1, 1, 'C1', '2026-01-01', null]);
-    expect(await errore(`DELETE FROM subagenti WHERE id = 1`)).toMatch('interscambio_subagente_id_fkey');
+    expect(await errore(`DELETE FROM agenti WHERE id = 1`)).toMatch('interscambio_subagente_id_fkey');
   });
 
   it('un\'agenzia con sconti storici non si elimina, si chiude (D-139, 23503)', async () => {
