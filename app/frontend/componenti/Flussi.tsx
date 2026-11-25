@@ -24,13 +24,13 @@ export function Elenco({ voci, vuoto = 'Nessun elemento' }: { voci: { testo: Rea
 
 export interface CellaMatrice { stato?: ReactNode; valore?: ReactNode; href?: string; azione?: { etichetta: string; onClick: () => void }; vuota?: string }
 /** Griglia righe × colonne (es. fornitore × mese) con stato, importo, collegamento o azione per cella. */
-export function Matrice({ angolo, colonne, righe }: { angolo?: string; colonne: string[]; righe: { titolo: string; sotto?: string; celle: CellaMatrice[] }[] }) {
+export function Matrice({ angolo, colonne, righe }: { angolo?: string; colonne: string[]; righe: { id?: string; titolo: string; sotto?: string; celle: CellaMatrice[] }[] }) {
   return (
     <div className="matrice" style={{ gridTemplateColumns: `minmax(170px, 1.2fr) repeat(${colonne.length}, minmax(120px, 1fr))` }}>
       <div className="m-intest">{angolo}</div>
       {colonne.map((c) => <div key={c} className="m-intest">{c}</div>)}
       {righe.map((r) => (
-        <MatriceRiga key={r.titolo} r={r} />
+        <MatriceRiga key={r.id ?? r.titolo} r={r} />
       ))}
     </div>
   );

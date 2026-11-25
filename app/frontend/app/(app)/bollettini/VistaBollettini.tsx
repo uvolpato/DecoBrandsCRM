@@ -166,7 +166,7 @@ export function VistaBollettini() {
             : !dati.fornitori.length
               ? <Pannello><div className="vuoto"><b>Nessun fornitore con qualcosa da fare in questo periodo</b>Scegli “Tutti” o cambia i mesi.</div></Pannello>
               : <Matrice angolo="Fornitore" colonne={dati.colonne.map(etichetta)}
-                  righe={dati.fornitori.map((f) => ({ titolo: f.fornitore, sotto: 'paga sul ' + f.maturazione, celle: f.celle.map((c) => cella(c, f.id)) }))} />}
+                  righe={dati.fornitori.map((f) => ({ id: f.id, titolo: f.fornitore, sotto: 'paga sul ' + f.maturazione, celle: f.celle.map((c) => cella(c, f.id)) }))} />}
       </div>
 
       {carica && <FinestraCarica linea={linea} onChiudi={() => setCarica(false)} onCaricato={() => { setCarica(false); setVersione((v) => v + 1); }} />}

@@ -70,7 +70,7 @@ export function FilterBar<V extends Valori>({ campi, valori, onChange, riepilogo
       if (c.tipo === 'ricerca' && c.multipla) {
         const ch = arr(c.nome);
         conta += ch.length;
-        voci.push({ etichetta: et, valori: ch.map((k) => ({ testo: nome(k), togli: () => metti(c.nome, ch.filter((x) => x !== k)) })) });
+        voci.push({ etichetta: et, valori: ch.map((k) => ({ testo: nome(k), chiave: k, togli: () => metti(c.nome, ch.filter((x) => x !== k)) })) });
         return;
       }
       if (attivo) conta++;

@@ -8,7 +8,7 @@ import { Icona } from './Icona';
 export interface VoceRiepilogo {
   etichetta: string;
   testo?: string; // un valore solo, senza ×
-  valori?: { testo: string; togli?: () => void }[]; // uno o più valori, ognuno con ×
+  valori?: { testo: string; chiave?: string; togli?: () => void }[]; // uno o più valori, ognuno con ×
   vuoto?: string; // cosa dire quando non ce ne sono (predefinito: "tutti")
 }
 
@@ -41,7 +41,7 @@ export function RiepilogoFiltri({ voci, attivi, onAzzera }: { voci: VoceRiepilog
                 {v.valori
                   ? v.valori.length
                     ? v.valori.map((x) => (
-                      <span key={x.testo} className="filtro-voce">{x.testo}
+                      <span key={x.chiave ?? x.testo} className="filtro-voce">{x.testo}
                         {x.togli && <button type="button" className="filtro-voce-togli" aria-label={'Togli ' + x.testo} title="Togli" onClick={() => { setAperto(false); x.togli!(); }}><Icona nome="chiudi" /></button>}
                       </span>))
                     : <span className="testo-tenue">{v.vuoto ?? 'tutti'}</span>

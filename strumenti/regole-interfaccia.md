@@ -115,3 +115,8 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
     evidenzia.
 32. **Conservare la risposta completa del servizio di lettura** (solo sul server) per ricavare
     campi nuovi senza rileggere (D-170).
+
+## Elenchi
+33. **La chiave di una riga è l'id, mai il nome** (Ugo, 25/11/2026): con l'anagrafica di Integra due
+    soggetti possono avere la stessa ragione sociale (`MOTEL ONE FRANKFURT`, `SACCHI GIUSEPPE SPA`).
+    Nome, titolo o etichetta come `key` solo per liste fisse (mesi, colonne, voci di menu).

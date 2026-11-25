@@ -375,7 +375,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
     { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || (x.sede_di ? <>sede di <Link href={x.sede_di_id ? '/soggetti/' + x.sede_di_id : '/soggetti?q=' + encodeURIComponent(x.sede_di)}>{x.sede_di}</Link></> : 'Senza ruolo')}</b><span className="sec-riga">{fiscale(x)}</span></> },
     {
       key: 'ruoli', header: 'Ruoli', sortable: false,
-      cell: (x) => x.ruoli.filter((r) => r.attivo).map((r) => <Stato key={r.tipo} v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato>),
+      cell: (x) => x.ruoli.filter((r) => r.attivo).map((r) => <Stato key={r.id} v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato>),
     },
     { key: 'attivo', header: 'Stato', sortable: false, cell: (x) => (x.attivo ? null : <Stato v="neutro">non attivo</Stato>) },
   ];
@@ -404,7 +404,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
           {puoModificare && <button type="button" className="btn sec piccolo" onClick={() => aggiungiRuolo(det)}><Icona nome="piu" /> Aggiungi ruolo</button>}
         </div>
         <div className="riempi">
-          <DataTable compatta righe={ruoli} chiave={(r) => r.tipo} ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }}
+          <DataTable compatta righe={ruoli} chiave={(r) => r.id} ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }}
             colonne={[
               { key: 'tipo', header: 'Ruolo', cell: (r) => <Stato v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato> },
               { key: 'nome', header: 'Nome', grow: true, cell: (r) => <><Link href={apriRuolo(r)}><b>{r.nome || '—'}</b></Link>{r.attivo ? '' : <> <Stato v="neutro">chiuso</Stato></>}</> },
