@@ -582,8 +582,8 @@ export const GUIDA: Argomento[] = [
       ['Rappresentanza · Distribuzione', 'In testata: la linea. Percentuali, eccezioni e clienti seguiti sono quelli della linea scelta, e gli scaglioni che si creano valgono per quella linea (D-226).'],
       ['Cerca in Integra', 'L’elenco mostra solo i fornitori già in anagrafica: quelli con documenti o legami. Scrivi codice, P.IVA o ragione sociale e premi Cerca: fino a 10 righe di Integra non ancora in anagrafica, ognuna con Importa. La ricerca parte solo al clic: il ponte di Integra è lento.'],
       ['Riga del fornitore', 'Apre la scheda a destra.'],
-      ['Modifica condizioni', 'Giorni attesa conferma, giorno del bollettino, pagamento sul maturato o sul fatturato, giorni per l’incasso dal cliente, spese nella base della provvigione.'],
-      ['Abilitato alla linea', 'Nel dettaglio: spunta la casella per far entrare il fornitore nella gestione della linea scelta. I fornitori non abilitati non compaiono in bollettini, solleciti, liquidazioni, Analisi e Oggi, e i loro documenti non aprono pratiche (D-236).'],
+      ['Modifica condizioni', 'Giorni attesa conferma, giorno del bollettino, pagamento sul maturato o sul fatturato, giorni per l’incasso dal cliente, spese nella base della provvigione, abilitazione alla linea (Rappresentanza e Distribuzione).'],
+      ['Abilitato alla linea', 'Nel dettaglio: «Abilitato alla Rappresentanza» e «Abilitato alla Distribuzione» sono parametri della griglia come gli altri (Sì/No) e si cambiano dalla finestra Modifica le regole. I fornitori non abilitati non compaiono in bollettini, solleciti, liquidazioni, Analisi e Oggi, e i loro documenti non aprono pratiche (D-236).'],
       ['Abilitati · Non abilitati', 'Nell’elenco: il segmento mostra solo i fornitori abilitati alla linea (il predefinito) o solo gli altri; i numeri contano con la ricerca (D-23).'],
       ['Schede Percentuali · Clienti seguiti', 'Percentuali per versione: quella in vigore in alto, poi le future e le passate, con le eccezioni personali sotto la percentuale al subagente; clienti seguiti per quel fornitore (si modificano dal cliente), con filtro a scelta multipla per subagente.'],
       ['Informazioni sulle percentuali', 'Il pulsante con la «i», in alto a destra della scheda Percentuali, apre la finestra che spiega Dal fornitore, di cui al subagente, Margine Decobrands, Clienti e date di validità. La tabella sta nella larghezza (niente scorrimento orizzontale): scorrono solo le righe.'],
@@ -607,6 +607,7 @@ export const GUIDA: Argomento[] = [
           ['Pagamento provvigioni', 'Maturato o fatturato.'],
           ['Giorni per l’incasso dal cliente', 'Sul maturato: dopo questi giorni dalla fattura non ancora riconosciuta, l’incasso è da verificare (iniziale 60).'],
           ['Spese nella base della provvigione', 'Le spese in fattura (trasporto, imballo, «Fracht»): di norma escluse dalla base; spunta la casella se l’accordo col fornitore le include.'],
+          ['Abilitato alla Rappresentanza · Distribuzione', 'Due caselle che fanno entrare il fornitore nella gestione della linea; si cambiano insieme alle altre regole.'],
         ],
         azioni: [
           ['Salva condizioni', 'Applica subito.'],

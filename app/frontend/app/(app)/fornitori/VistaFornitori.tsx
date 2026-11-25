@@ -154,6 +154,8 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
           { nome: 'raggruppamento', etichetta: 'Raggruppamento per lo scaglione', tipo: 'select', valore: x.raggruppamento, opzioni: [{ value: 'documento', label: 'Sconto medio del documento' }, { value: 'riga', label: 'Per sconto di riga' }], largo: true },
           { nome: 'scaglioni_esatti', etichetta: 'Scaglioni', tipo: 'select', valore: x.scaglioni_esatti ? 'esatti' : 'fascia', opzioni: [{ value: 'fascia', label: 'A fascia (da soglia in su)' }, { value: 'esatti', label: 'Solo sconti esatti (±0,05)' }], largo: true },
           { nome: 'primo_documento_conferma', etichetta: 'Il primo documento è già la conferma', tipo: 'casella', valore: x.primo_documento_conferma, largo: true },
+          { nome: 'abilitato_rappresentanza', etichetta: 'Abilitato alla Rappresentanza', tipo: 'casella', valore: x.abilitato_rappresentanza, largo: true },
+          { nome: 'abilitato_distribuzione', etichetta: 'Abilitato alla Distribuzione', tipo: 'casella', valore: x.abilitato_distribuzione, largo: true },
           { nome: 'note', etichetta: 'Note', tipo: 'testo', valore: x.note ?? '', largo: true },
         ]}
         onChiudi={chiudi}
@@ -167,6 +169,8 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
           // la casella non compare nel corpo quando non è spuntata (D-183: esclusa è il predefinito)
           corpo.spese_base_provvigione = v.spese_base_provvigione === 'on';
           corpo.primo_documento_conferma = v.primo_documento_conferma === 'on';
+          corpo.abilitato_rappresentanza = v.abilitato_rappresentanza === 'on';
+          corpo.abilitato_distribuzione = v.abilitato_distribuzione === 'on';
           if (v.raggruppamento !== undefined) corpo.raggruppamento = v.raggruppamento;
           if (v.scaglioni_esatti !== undefined) corpo.scaglioni_esatti = v.scaglioni_esatti === 'esatti';
           const r = await api<Dettaglio>('fornitori/' + x.id, corpo, 'PUT');
@@ -178,16 +182,6 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
         }}
       />,
     );
-  }
-
-  // D-236 §19: abilita/disabilita il fornitore alla linea scelta (stesso permesso della modifica delle regole)
-  async function abilita(x: Dettaglio, si: boolean) {
-    const campo = linea === 'rappresentanza' ? 'abilitato_rappresentanza' : 'abilitato_distribuzione';
-    const r = await api<Dettaglio>('fornitori/' + x.id, { [campo]: si }, 'PUT');
-    if (!r.ok) { avviso(r.messaggio, true); return; }
-    avviso(si ? 'Fornitore abilitato alla ' + (linea === 'rappresentanza' ? 'Rappresentanza' : 'Distribuzione') : 'Fornitore disabilitato per la ' + (linea === 'rappresentanza' ? 'Rappresentanza' : 'Distribuzione'));
-    await carica();
-    await caricaDettaglio(x.id);
   }
 
   // D-168: un solo scaglione alla volta; la data (editable) decide se entra nella versione esistente
@@ -343,12 +337,10 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
               { etichetta: 'Raggruppamento', valore: u.raggruppamento === 'riga' ? 'Per sconto di riga' : 'Sconto medio del documento' },
               { etichetta: 'Scaglioni', valore: u.scaglioni_esatti ? 'Solo sconti esatti (±0,05)' : 'A fascia (da soglia in su)' },
               { etichetta: 'Primo documento', valore: u.primo_documento_conferma ? 'È già la conferma' : 'Attende la conferma' },
+              { etichetta: 'Abilitato alla Rappresentanza', valore: u.abilitato_rappresentanza ? 'Sì' : 'No' },
+              { etichetta: 'Abilitato alla Distribuzione', valore: u.abilitato_distribuzione ? 'Sì' : 'No' },
               { etichetta: 'Note', valore: u.note ?? '—' },
             ]} />
-            <div className="campo campo-casella abilitazione">
-              <input id={'abilita-' + u.id} type="checkbox" disabled={!puoModificare} checked={linea === 'rappresentanza' ? u.abilitato_rappresentanza : u.abilitato_distribuzione} onChange={(e) => void abilita(u, e.target.checked)} />
-              <label htmlFor={'abilita-' + u.id}>{'Abilitato alla ' + (linea === 'rappresentanza' ? 'Rappresentanza' : 'Distribuzione')}</label>
-            </div>
             <Schede riempi memoria={schedaParam ? undefined : 'fornitori'} attiva={schedaParam ?? undefined} schede={[
               {
                 id: 'percentuali', etichetta: 'Percentuali', info: <Informazioni titolo="Informazioni sulle percentuali">

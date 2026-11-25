@@ -67,6 +67,10 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
 21. **Riepiloghi a tendina chiusi di default** con la freccia (▸/▾); vuoti non occupano spazio.
 22. **Icona «Copia»** accanto agli identificativi che servono per dialogare con altri (numeri di
     documento, ordine, P.IVA, codici): copia negli appunti e mostra «Copiato» (D-173).
+22b. **Ogni parametro di una scheda si mostra nella griglia e si modifica dalla stessa finestra degli
+     altri** (Ugo, 25/11/2026): niente caselle o interruttori sparsi fuori dalla griglia. Un parametro
+     sì/no sta nella griglia come «Sì/No» e si cambia nella finestra di modifica con lo stesso componente
+     degli altri campi (es. l'abilitazione alla linea del fornitore, D-236).
 
 ## Barra dei filtri
 0. **Barra filtri su una riga; segmenti in tendina quando non ci stanno** (15/11/2026): a 1440 px la
