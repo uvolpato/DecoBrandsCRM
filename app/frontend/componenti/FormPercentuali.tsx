@@ -48,6 +48,7 @@ interface ScaglioneInvio { sconto_min: number; pct_agente: number; pct_subagente
 export interface FormPercentualiProps {
   idFornitore: string;
   ragioneSociale: string | null;
+  linea?: string; // D-226 §19: le percentuali sono per linea; senza, vale Rappresentanza
   scaglione?: ScaglioneVersione | null; // presente = modifica questo scaglione
   validoDal?: string; // proposta per «Valide dal» (default oggi)
   validoDalFisso?: boolean; // modifica o da Apri la pratica: la data non si cambia
@@ -57,7 +58,7 @@ export interface FormPercentualiProps {
   onChiudi: () => void;
 }
 
-export function FormPercentuali({ idFornitore, ragioneSociale, scaglione = null, validoDal, validoDalFisso = false, sconto = null, scontoFisso = false, onSalvata, onChiudi }: FormPercentualiProps) {
+export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione = null, validoDal, validoDalFisso = false, sconto = null, scontoFisso = false, onSalvata, onChiudi }: FormPercentualiProps) {
   const id = useId();
   const [percentuali, setPercentuali] = useState<Percentuali | null>(null);
   const [dal, setDal] = useState(scaglione ? scaglione.valido_dal : validoDal ?? oggi());
@@ -69,13 +70,13 @@ export function FormPercentuali({ idFornitore, ragioneSociale, scaglione = null,
 
   useEffect(() => {
     let vivo = true;
-    void api<Percentuali>('fornitori/' + idFornitore + '/percentuali').then((r) => {
+    void api<Percentuali>('fornitori/' + idFornitore + '/percentuali' + (linea ? '?linea=' + linea : '')).then((r) => {
       if (!vivo) return;
       if (!r.ok) { setErrore(r.messaggio); return; }
       setPercentuali(r.dati);
     });
     return () => { vivo = false; };
-  }, [idFornitore]);
+  }, [idFornitore, linea]);
 
   const titolo = (scaglione ? 'Modifica lo scaglione di ' : 'Nuovo scaglione di ') + (ragioneSociale ?? '');
   const sagome = useSagome(!percentuali);
@@ -102,8 +103,8 @@ export function FormPercentuali({ idFornitore, ragioneSociale, scaglione = null,
     const i = scaglioni.findIndex((s) => s.sconto_min === nuovo.sconto_min);
     if ((scaglione || !versione) && i >= 0) scaglioni[i] = nuovo; else scaglioni.push(nuovo);
     const r = versione
-      ? await api<Percentuali>('fornitori/' + idFornitore + '/percentuali/' + versione.valido_dal, { scaglioni }, 'PUT')
-      : await api<Percentuali>('fornitori/' + idFornitore + '/percentuali', { valido_dal: dal, scaglioni });
+      ? await api<Percentuali>('fornitori/' + idFornitore + '/percentuali/' + versione.valido_dal, { scaglioni, linea }, 'PUT')
+      : await api<Percentuali>('fornitori/' + idFornitore + '/percentuali', { valido_dal: dal, scaglioni, linea });
     setAttesa(false);
     if (!r.ok) { setErrore(r.messaggio); return; }
     avviso(scaglione ? 'Scaglione modificato' : 'Scaglione salvato');

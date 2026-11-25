@@ -4,6 +4,7 @@ import { Aggiornamenti } from '@/componenti/Aggiornamenti';
 import { Campo } from '@/componenti/Campo';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { Caricamento, Matrice } from '@/componenti/Flussi';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Modale } from '@/componenti/Modale';
 import { Pagina, Pannello } from '@/componenti/Pagina';
 import { mpiu, PeriodoMesi } from '@/componenti/PeriodoMesi';
@@ -39,6 +40,7 @@ const BADGE: Record<string, { testo: string; v: Variante }> = {
 
 export function VistaBollettini() {
   const puo = usePuo();
+  const [linea, setLinea] = useLinea();
   const puoModifica = puo('provvigioni.modifica');
   const [valori, setValori] = useMemoria<Valori>('filtri', { fornitori: [], vista: 'tutti' });
   const [periodo, setPeriodo] = useMemoria<{ da: string; a: string }>('periodo', { da: '', a: '' });
@@ -57,6 +59,7 @@ export function VistaBollettini() {
 
   const parametri = () => {
     const p = new URLSearchParams();
+    p.set('linea', linea);
     if (periodo.a) p.set('al', periodo.a);
     const scelte = (valori.fornitori as string[] | undefined) ?? [];
     if (scelte.length) p.set('fornitori', scelte.join(','));
@@ -77,8 +80,8 @@ export function VistaBollettini() {
       } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (valori, periodo, versione)
-  }, [valori, periodo, versione]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (linea, valori, periodo, versione)
+  }, [linea, valori, periodo, versione]);
 
   // aggiornamenti dal server (F4-A6, D-23): contatori subito, matrice ferma; se è cambiata compare la barra
   useEffect(() => {
@@ -92,8 +95,8 @@ export function VistaBollettini() {
       setInAttesa(JSON.stringify(dati.fornitori) === JSON.stringify(r.dati.fornitori) ? null : r.dati);
     });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i filtri di adesso
-  }, [vEventi]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i filtri e la linea di adesso
+  }, [vEventi, linea]);
 
   const applica = () => {
     if (!inAttesa) return;
@@ -128,7 +131,7 @@ export function VistaBollettini() {
   };
 
   return (
-    <Pagina titolo="Bollettini" sottotitolo="Ogni mese ogni fornitore ci comunica le provvigioni che ci riconosce. Qui vedi quali sono arrivati e quali vanno ancora verificati."
+    <Pagina titolo="Bollettini" testa={<SelettoreLinea valore={linea} onChange={setLinea} />} sottotitolo="Ogni mese ogni fornitore ci comunica le provvigioni che ci riconosce. Qui vedi quali sono arrivati e quali vanno ancora verificati."
       azioni={puo('provvigioni.modifica') ? [{ etichetta: 'Carica un bollettino', icona: 'carica', onClick: () => setCarica(true) }] : []}>
       <div className="pila" aria-busy={(!dati && sagome) || undefined}>
         <div className="barra-periodo">
@@ -166,7 +169,7 @@ export function VistaBollettini() {
                   righe={dati.fornitori.map((f) => ({ titolo: f.fornitore, sotto: 'paga sul ' + f.maturazione, celle: f.celle.map((c) => cella(c, f.id)) }))} />}
       </div>
 
-      {carica && <FinestraCarica onChiudi={() => setCarica(false)} onCaricato={() => { setCarica(false); setVersione((v) => v + 1); }} />}
+      {carica && <FinestraCarica linea={linea} onChiudi={() => setCarica(false)} onCaricato={() => { setCarica(false); setVersione((v) => v + 1); }} />}
       {sollecito && <SollecitiBollettino fornitoreId={sollecito.fornitoreId} anno={sollecito.anno} mese={sollecito.mese}
         onChiudi={() => setSollecito(null)} onCopiato={() => { setSollecito(null); setVersione((v) => v + 1); }} />}
     </Pagina>
@@ -174,7 +177,7 @@ export function VistaBollettini() {
 }
 
 /** Carica un bollettino (§7.7): il PDF passa prima dal canale comune, poi si lega al fornitore/mese. */
-function FinestraCarica({ onChiudi, onCaricato }: { onChiudi: () => void; onCaricato: () => void }) {
+function FinestraCarica({ linea, onChiudi, onCaricato }: { linea: string; onChiudi: () => void; onCaricato: () => void }) {
   const oggi = new Date();
   const prima = new Date(oggi.getFullYear(), oggi.getMonth() - 1, 1);
   const [errore, setErrore] = useState('');
@@ -200,7 +203,7 @@ function FinestraCarica({ onChiudi, onCaricato }: { onChiudi: () => void; onCari
         id = Number(c.dati.id);
         setArrivo(id);
       }
-      const r = await api('bollettini', { fornitore_id: Number(fornitore), anno: Number(anno), mese: Number(mese), arrivo_id: id });
+      const r = await api('bollettini', { fornitore_id: Number(fornitore), anno: Number(anno), mese: Number(mese), arrivo_id: id, linea });
       if (!r.ok) { setErrore(r.messaggio); return; }
       avviso('Bollettino caricato: va verificato.');
       onCaricato();

@@ -77,11 +77,12 @@ with sync_playwright() as p:
        'elenco: %d righe in pagina, %d soggetti dal server' % (min(25, n_tutti), n_tutti))
     ok(segm.numero(pg, 'Tutti') == n_tutti, 'segmento Tutti: %d dal server' % n_tutti)
     cerca(pg, 'MCL')
-    ok(attesa(pg, '.soggetti-filtri .dt tbody tr:has-text("MCL SRL")') and righe(pg) == 1, 'ricerca per nome: MCL SRL')
-    ok(segm.attendi_numero(pg, 'Tutti', 1) and segm.numero(pg, 'Tutti') == 1,
+    ok(attesa(pg, '.soggetti-filtri .dt tbody tr:has-text("MCL SRL")') and righe(pg) == 4, 'ricerca per nome: MCL SRL con le 3 sedi')
+    ok(segm.attendi_numero(pg, 'Tutti', 4) and segm.numero(pg, 'Tutti') == 4,
        'D-23: il numero del segmento conta con la ricerca')
     cerca(pg, '08943010155')
-    ok(righe(pg) == 1 and 'P.IVA 08943010155' in testo(pg, '.soggetti-filtri .dt tbody'), 'ricerca per P.IVA: MCL')
+    pg.wait_for_function("() => document.querySelectorAll('.soggetti-filtri .dt tbody tr.cliccabile').length === 1", timeout=10000)
+    ok(righe(pg) == 1 and 'P.IVA IT 08943010155' in testo(pg, '.soggetti-filtri .dt tbody'), 'ricerca per P.IVA: MCL')
     cerca(pg, '')
     segm.scegli(pg, 'Clienti')
     ok(attesa(pg, '.soggetti-filtri .dt-piede:has-text("%d elementi")' % n_clienti) and '%d elementi' % n_clienti in testo(pg, '.soggetti-filtri .dt-piede'), 'segmento Clienti: %d dal server' % n_clienti)
@@ -121,7 +122,7 @@ with sync_playwright() as p:
     ok(pg.locator('.schede-barra [role=tab][aria-selected=true]:has-text("Sedi")').count() == 1, 'indietro: stessa scheda')
 
     # ---------- 2. scheda del soggetto: quattro schede con i contatori
-    cerca(pg, 'MCL'); pg.wait_for_selector('.soggetti-filtri .dt tbody tr:has-text("MCL SRL")', timeout=8000)
+    cerca(pg, '08943010155'); pg.wait_for_selector('.soggetti-filtri .dt tbody tr:has-text("MCL SRL")', timeout=8000)
     pg.click('.soggetti-filtri .dt tbody tr:has-text("MCL SRL")'); pg.wait_for_selector('.pannello-testa h2:has-text("MCL SRL")'); attesa_scheda(pg)
     ok('MCL SRL' in testo(pg, '.pannello-testa h2'), 'scheda del soggetto aperta')
     conte = [x.inner_text() for x in pg.locator('.schede-barra .schede-conta').all()]
@@ -150,11 +151,8 @@ with sync_playwright() as p:
 
     # ---------- 3. Nuovo soggetto: i rifiuti del server e la creazione
     pg.click('.testa-azioni button:has-text("Nuovo soggetto")'); finestra(pg).wait_for()
-    pg.fill('#c-piva', 'IT08943010155'); invia(pg)
-    e = errore(pg)
-    ok('MCL SRL' in e and 'C0' in e, 'P.IVA doppia rifiutata con codice e nome dell’esistente')
     pg.fill('#c-piva', '123456789'); invia(pg)
-    ok('scarto' in errore(pg), 'P.IVA corta rifiutata (§7.4)')
+    ok('non è valida' in errore(pg), 'P.IVA corta rifiutata (§7.4)')
     pg.fill('#c-piva', ''); invia(pg)
     ok('almeno P.IVA o codice fiscale' in errore(pg), 'senza P.IVA e senza codice fiscale rifiutato')
     pg.fill('#c-piva', PIVA); invia(pg)
@@ -191,20 +189,19 @@ with sync_playwright() as p:
     ok(CLIENTE in testo(pg, '.pannello-testa h2'), 'la riga del ruolo apre il cliente %s' % CLIENTE)
     pg.go_back(); attesa_scheda(pg)
 
-    # ---------- 5. Sedi: una sola predefinita per tipo
+    # ---------- 5. Sedi: due sedi legali sul soggetto nuovo
     scheda(pg, 'Sedi'); pg.wait_for_timeout(300)
     def nuova_sede(indirizzo, citta):
         pg.click('button:has-text("Nuova sede")'); finestra(pg).wait_for()
         pg.select_option('#c-tipo', 'legale'); pg.fill('#c-insegna', 'Sede A8 ' + citta)
         pg.fill('#c-indirizzo', indirizzo); pg.fill('#c-citta', citta)
-        pg.check('#c-predefinita'); invia(pg)
+        invia(pg)
         finestra(pg).wait_for(state='detached'); attesa_scheda(pg)
         scheda(pg, 'Sedi'); pg.wait_for_timeout(300)
     nuova_sede('Via Uno 1', 'Milano')
-    ok(pg.locator('.schede-corpo .dt tbody tr').count() == 1 and 'Predefinita' in testo(pg, '.schede-corpo'), 'sede creata e predefinita')
+    ok(pg.locator('.schede-corpo .dt tbody tr').count() == 1 and 'Sede A8 Milano' in testo(pg, '.schede-corpo'), 'sede creata')
     nuova_sede('Via Due 2', 'Torino')
-    ok(pg.locator('.schede-corpo .dt tbody tr').count() == 2 and pg.locator('.schede-corpo .dt tbody tr:has-text("Predefinita")').count() == 1,
-       'due sedi legali, una sola predefinita (l’altra si è spenta)')
+    ok(pg.locator('.schede-corpo .dt tbody tr').count() == 2 and 'Sede A8 Torino' in testo(pg, '.schede-corpo'), 'due sedi legali')
 
     # ---------- 6. Recapiti: email sbagliata, duplicato, allegato a sede, disattivazione
     scheda(pg, 'Recapiti'); pg.wait_for_timeout(300)

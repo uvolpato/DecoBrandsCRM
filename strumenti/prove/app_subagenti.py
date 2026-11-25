@@ -1,16 +1,17 @@
-# Prova della pagina Subagenti dell'app (F1-A2), con Playwright: elenco, ricerca e segmenti, scheda, nuovo subagente,
-# codice doppio, modifica, disattiva e riattiva, eliminazione (rifiutata se ha agenzie), memoria della schermata, 768 px,
-# operatore senza comandi. Il subagente creato (codice P<numero>) viene eliminato alla fine.
-# Servono backend e frontend accesi (base: terzo argomento) e gli utenti di prova <s>-ammi, <s>-oper, <s>-lett
-# (password-di-prova, da utenti_prova.js crea <s>). Nel database di prova c'è SUB01 Bastasin con agenzie.
+# Prova della pagina Subagenti dell'app (F1-A2, D-225), con Playwright: elenco in sola lettura (gli agenti
+# vengono da Integra), ricerca e segmenti, scheda Dati con «Dati da Integra», Eccezioni personali (aggiunta,
+# periodo sovrapposto, modifica, eliminazione), memoria della schermata, 768 px, permessi. Niente creazione,
+# modifica, disattivazione o eliminazione a mano: i dati anagrafici si correggono in Integra.
+# Servono backend e frontend accesi (base: terzo argomento) e gli utenti di prova <s>-ammi, <s>-oper,
+# <s>-lett (password-di-prova, da utenti_prova.js crea <s>). Nel database di prova c'è SUB01 Bastasin con
+# l'eccezione su Gries.
 # Uso: python strumenti/prove/app_subagenti.py <suffisso> <cartella schermate> [base]
 import sys, pathlib, time
 from playwright.sync_api import sync_playwright
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
 BASE = sys.argv[3] if len(sys.argv) > 3 else 'http://localhost:8011'
-PW, RUN = 'password-di-prova', str(int(time.time()))[-6:]
-COD = 'P' + RUN
+PW = 'password-di-prova'
 USCITA.mkdir(parents=True, exist_ok=True)
 esiti, errori = [], []
 def ok(c, t): esiti.append(('OK ' if c else 'KO ') + t)
@@ -41,22 +42,22 @@ with sync_playwright() as p:
     cerca = lambda pg, t: (pg.fill('.filtri input[type=search]', t), pg.wait_for_timeout(300))
     def vai(pg, voce):  # voce del menu: navigazione dentro l'app, senza ricaricare
         pg.click('.barra a.voce:has-text("%s")' % voce); pg.wait_for_function("location.pathname.startsWith('/%s')" % voce.lower()); pg.wait_for_load_state('networkidle')
-    def modulo(pg, **v):
-        for k, x in v.items(): pg.fill('#c-' + k, x)
-    def invia(pg): pg.click('.modale-piede button[type=submit]')
-    def avviso(pg): pg.evaluate("document.querySelector('.avviso')?.remove()"); pg.wait_for_selector('.avviso'); return pg.locator('.avviso').inner_text()
 
     pg = entra(S + '-ammi')
     ok('Subagenti' in testo(pg, '.testa h1'), 'titolo della pagina')
     n_tutti = int(seg(pg, 'Tutti').locator('.n').inner_text())
     ok(n_tutti >= 4, 'elenco: %d subagenti' % n_tutti)
     seg(pg, 'Tutti').click(); pg.wait_for_timeout(200)
-    cerca(pg, 'Nista')
-    ok(righe(pg) == 1 and seg(pg, 'Tutti').locator('.n').inner_text() == '1', 'ricerca per cognome: una riga, il numero del segmento segue (D-23)')
+    cerca(pg, 'Bastasin')
+    ok(righe(pg) == 1, 'ricerca per cognome: una riga')
     cerca(pg, 'zzzz-nessuno'); ok(righe(pg) == 0, 'ricerca senza risultati: elenco vuoto')
     cerca(pg, '')
     pg.click('.dt tbody tr.cliccabile:has-text("Bastasin")'); pg.wait_for_function("/^\\/subagenti\\/\\d+/.test(location.pathname)"); pg.wait_for_timeout(400)
-    ok('Bastasin' in testo(pg, '.pannello-testa h2') and 'SUB01' in testo(pg, '.dettagli') and pg.locator('.dt tbody tr.selezionata').count() == 1, 'scheda Dati del subagente: codice, riga evidenziata')
+    ok('Bastasin' in testo(pg, '.pannello-testa h2') and 'SUB01' in testo(pg, '.dettagli') and pg.locator('.dt tbody tr.selezionata').count() == 1, 'scheda Dati del subagente: codice Integra, riga evidenziata')
+    ok('Dati da Integra' in testo(pg, '.pannello'), 'D-225: la scheda Dati è in sola lettura, dati da Integra')
+    ok(pg.locator('.pannello-testa button').count() == 0 and pg.locator('.testa-azioni button:has-text("Nuovo subagente")').count() == 0
+       and pg.locator('.testa-azioni button:has-text("Elimina")').count() == 0,
+       'D-225: nessun comando di creazione, modifica o eliminazione')
     pg.screenshot(path=str(USCITA / 'app-subagenti-1440.png'))
 
     # Eccezioni personali (D-51): elenco con periodo, aggiunta, periodo sovrapposto, modifica, eliminazione
@@ -87,69 +88,26 @@ with sync_playwright() as p:
     ok(pg.locator('.elenco li:has-text("Gasper")').count() == 0, 'eccezione eliminata')
     pg.click('.schede-barra [role=tab]:has-text("Dati")'); pg.wait_for_timeout(300)
 
-    # eliminare chi ha agenzie: rifiutato
-    pg.click('.testa-azioni button:has-text("Elimina"), .pannello-testa button:has-text("Elimina")'); pg.wait_for_selector('.velo .modale')
-    pg.click('.velo .casella-grave input')
-    pg.click('.velo .modale button.pericolo, .velo .modale button:has-text("Elimina")')
-    m = avviso(pg)
-    ok('abbinamenti' in m and righe(pg) >= 4 and 'Bastasin' in testo(pg, '.pannello-testa h2'), 'elimina chi ha agenzie: rifiutato col messaggio («%s»)' % m)
-
-    # nuovo subagente: campi mancanti, codice doppio, poi creazione
-    pg.click('.testa-azioni button:has-text("Nuovo subagente")'); finestra(pg).wait_for()
-    # il campo mostra il nome dell'agente quando le voci arrivano dal server (D-161: mai l'id)
-    pg.wait_for_function("document.querySelector('#c-agente_id') && document.querySelector('#c-agente_id').value !== ''", timeout=5000)
-    ok(pg.input_value('#c-agente_id') != '', 'nuovo: l’agente è già proposto')
-    invia(pg); pg.wait_for_selector('.modulo-errore:not([hidden])')
-    ok(finestra(pg).count() == 1 and 'Scrivi' in testo(pg, '.modulo-errore'), 'nuovo senza dati: messaggio del server, finestra aperta')
-    modulo(pg, codice='SUB01', nome='Prova', cognome='Creato' + RUN, email=S + '-sub' + RUN + '@prova-e2e.it'); invia(pg)
-    pg.wait_for_function("document.querySelector('.modulo-errore') && !document.querySelector('.modulo-errore').hidden && document.querySelector('.modulo-errore').textContent.includes('già')")
-    ok(finestra(pg).count() == 1, 'codice già usato: messaggio «%s»' % testo(pg, '.modulo-errore'))
-    modulo(pg, codice=COD); invia(pg); finestra(pg).wait_for(state='detached')
-    pg.wait_for_selector('.pannello-testa h2:has-text("Creato%s")' % RUN)
-    ok(COD in testo(pg, '.dettagli') and 'non attivo' not in testo(pg, '.dettagli').lower() and ('/subagenti/' in pg.url), 'creato: scheda aperta, codice %s, attivo' % COD)
-    # modifica
-    pg.click('.testa-azioni button:has-text("Modifica"), .pannello-testa button:has-text("Modifica")'); finestra(pg).wait_for()
-    ok(pg.input_value('#c-codice') == COD, 'modifica: il modulo parte dai valori attuali')
-    modulo(pg, nome='Modificato'); invia(pg); finestra(pg).wait_for(state='detached'); pg.wait_for_timeout(500)
-    ok('Modificato' in testo(pg, '.pannello-testa h2'), 'modificato: nome aggiornato')
-    pg.reload(); pg.wait_for_selector('.dettagli'); pg.wait_for_timeout(300)
-    ok('Modificato' in testo(pg, '.dettagli'), 'dopo il ricaricamento la modifica resta')
-    # disattiva e riattiva
-    pg.click('.pannello-testa button:has-text("Disattiva")'); pg.wait_for_selector('.pannello-testa button:has-text("Riattiva")')
-    ok('non attivo' in testo(pg, '.dettagli').lower(), 'disattivato: stato Non attivo')
-    seg(pg, 'Disattivati').click(); pg.wait_for_selector('.dt tbody tr.cliccabile:has-text("%s")' % COD)
-    ok(pg.locator('.dt tbody tr.cliccabile:has-text("%s")' % COD).count() == 1, 'segmento Disattivati: compare il subagente')
-    pg.click('.pannello-testa button:has-text("Riattiva")'); pg.wait_for_selector('.pannello-testa button:has-text("Disattiva")')
-    ok('non attivo' not in testo(pg, '.dettagli').lower(), 'riattivato')
-
     # memoria della schermata: subagente e ricerca si ritrovano tornando indietro
-    seg(pg, 'Tutti').click(); cerca(pg, COD)
+    cerca(pg, 'Nista'); pg.wait_for_timeout(300)
     pg.click('.dt tbody tr.cliccabile'); pg.wait_for_timeout(300)
     url = pg.url
     vai(pg, 'Fornitori'); ok('/fornitori' in pg.url, 'vado a Fornitori')
     pg.go_back(); pg.wait_for_selector('.dt tbody tr.cliccabile'); pg.wait_for_timeout(500)
-    ok(pg.url == url and pg.input_value('.filtri input[type=search]') == COD and seg(pg, 'Tutti').get_attribute('aria-selected') == 'true',
-       'indietro: stesso subagente, ricerca e segmento ricordati')
-    # elimina quello creato (non ha agenzie)
-    pg.click('.pannello-testa button:has-text("Elimina")'); pg.wait_for_selector('.velo .modale')
-    pg.click('.velo .casella-grave input')
-    pg.click('.velo .modale button.pericolo, .velo .modale button:has-text("Elimina")')
-    pg.wait_for_function("!document.body.innerText.includes('%s')" % COD, timeout=8000)
-    ok(True, 'eliminato il subagente di prova')
-    # 1200 px (pagine a due colonne) e 768 px: niente scorrimento orizzontale
-    pg.set_viewport_size({'width': 1200, 'height': 900}); cerca(pg, ''); pg.click('.dt tbody tr.cliccabile:has-text("Nista")'); pg.wait_for_timeout(400)
-    ok(not sovr(pg) and not pg.evaluate("() => [...document.querySelectorAll('.dt-scorri')].some((e) => e.scrollWidth > e.clientWidth + 1)"),
-       '1200 px: due colonne, nessuno scorrimento orizzontale')
-    pg.screenshot(path=str(USCITA / 'app-subagenti-1200.png'))
-    # 768 px
+    ok(pg.url == url and pg.input_value('.filtri input[type=search]') == 'Nista', 'indietro: stesso subagente e ricerca ricordati')
+
+    # 768 px: nessuno scorrimento orizzontale
     pg.set_viewport_size({'width': 768, 'height': 1024}); pg.wait_for_timeout(400)
     ok(not sovr(pg), '768 px: nessuno scorrimento orizzontale della pagina')
     pg.screenshot(path=str(USCITA / 'app-subagenti-768.png'), full_page=True)
     pg.close()
-    for u, atteso in (('oper', 1), ('lett', 0)):  # l'operatore può modificare i subagenti (dati.modifica), la lettura no
+
+    # permessi: niente comandi di creazione/modifica; le eccezioni servono dati.condizioni
+    for u in ('oper', 'lett'):
         pg = entra(S + '-' + u); pg.wait_for_timeout(600)
-        ok(pg.locator('.testa-azioni button:has-text("Nuovo subagente")').count() == atteso and pg.locator('.pannello-testa button:has-text("Elimina")').count() == atteso,
-           '%s: comandi di modifica %s' % (u, 'presenti' if atteso else 'assenti'))
+        ok(pg.locator('.pannello-testa button').count() == 0 and pg.locator('.testa-azioni button:has-text("Nuovo subagente")').count() == 0
+           and pg.locator('.testa-azioni button:has-text("Elimina")').count() == 0,
+           '%s: niente comandi di creazione o modifica (dati da Integra)' % u)
         pg.click('.schede-barra [role=tab]:has-text("Eccezioni personali")'); pg.wait_for_timeout(400)
         ok(pg.locator('button:has-text("Aggiungi eccezione")').count() == 0, '%s: Aggiungi eccezione assente (serve dati.condizioni)' % u)
         pg.close()

@@ -5,6 +5,7 @@ import { Aggiornamenti } from '@/componenti/Aggiornamenti';
 import { Elenco, GruppiDaFare, Periodi, type GruppoDaFare } from '@/componenti/Flussi';
 import { Icona } from '@/componenti/Icona';
 import { Cifre, KpiRow, type Kpi } from '@/componenti/Kpi';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Pagina, Pannello } from '@/componenti/Pagina';
 import { avviso, Informazioni } from '@/componenti/Piccoli';
 import { Sagoma, SagomaRiquadri, useSagome } from '@/componenti/Sagoma';
@@ -41,6 +42,7 @@ interface Dati {
 
 export function VistaOggi() {
   const puo = usePuo();
+  const [linea, setLinea] = useLinea();
   const [dati, setDati] = useState<Dati | null>(null);
   const [inAttesa, setInAttesa] = useState<Dati | null>(null);
   const [errore, setErrore] = useState('');
@@ -54,13 +56,15 @@ export function VistaOggi() {
 
   useEffect(() => {
     let vivo = true;
-    void api<Dati>('oggi').then((r) => {
+    setCaricando(true);
+    setDati(null); // al cambio di linea non si mostrano i numeri della linea precedente
+    void api<Dati>('oggi?linea=' + linea).then((r) => {
       if (!vivo) return;
       setCaricando(false);
       if (r.ok) { setDati(r.dati); setErrore(''); } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-  }, []);
+  }, [linea]);
 
   // D-23: riquadri, scadenze, operazioni e trimestre subito; i gruppi restano finché non si clicca
   useEffect(() => {
@@ -68,7 +72,7 @@ export function VistaOggi() {
     vVista.current = vEventi;
     if (!dati) return;
     let vivo = true;
-    void api<Dati>('oggi', undefined, undefined, { automatico: true }).then((r) => {
+    void api<Dati>('oggi?linea=' + linea, undefined, undefined, { automatico: true }).then((r) => {
       if (!vivo || !r.ok) return;
       setDati((d) => d && {
         ...d, riquadri: r.dati.riquadri, scadenze: r.dati.scadenze, operazioni: r.dati.operazioni,
@@ -78,8 +82,8 @@ export function VistaOggi() {
       setInAttesa(JSON.stringify(dati.gruppi) === JSON.stringify(r.dati.gruppi) ? null : r.dati);
     });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i dati di adesso
-  }, [vEventi]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i dati e la linea di adesso
+  }, [vEventi, linea]);
 
   const applica = () => {
     if (!inAttesa) return;
@@ -105,7 +109,7 @@ export function VistaOggi() {
 
   if (!dati) {
     return (
-      <Pagina titolo="Oggi" pieno>
+      <Pagina titolo="Oggi" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}>
         {errore
           ? <Pannello><div className="vuoto"><b>Oggi non caricato</b>{errore} <button type="button" className="btn sec piccolo" onClick={() => location.reload()}>Riprova</button></div></Pannello>
           : sagome && (
@@ -130,7 +134,7 @@ export function VistaOggi() {
 
   const t = dati.trimestre;
   return (
-    <Pagina titolo="Oggi" pieno sottotitolo={dati.sottotitolo}>
+    <Pagina titolo="Oggi" pieno sottotitolo={dati.sottotitolo} testa={<SelettoreLinea valore={linea} onChange={setLinea} />}>
       {!dati.lettura_configurata && (
         <div className="avviso-variazioni" role="status" style={{ marginBottom: 12 }}>
           <Icona nome="avviso" />

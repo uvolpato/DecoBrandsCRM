@@ -6,6 +6,7 @@ import { DataTable, type Colonna } from '@/componenti/DataTable';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { FormModal } from '@/componenti/FormModal';
 import { FormPercentuali, type Percentuali, type Scaglione, type ScaglioneVersione, type Versione } from '@/componenti/FormPercentuali';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
 import { Copiabile } from '@/componenti/Copiabile';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
@@ -64,6 +65,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   const puo = usePuo();
   const router = useRouter();
   const cerca = useSearchParams();
+  const [linea, setLinea] = useLinea();
   // ?scheda=percentuali apre la scheda delle percentuali già selezionata (link diretto, 15/11/2026):
   // senza memoria, così il collegamento vince su una scheda ricordata di una navigazione precedente
   const schedaParam = cerca.get('scheda');
@@ -80,19 +82,19 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   const sagome = useSagome(!fornitori);
 
   const carica = useCallback(async () => {
-    const r = await api<Fornitore[]>('fornitori');
+    const r = await api<Fornitore[]>('fornitori?linea=' + linea);
     if (r.ok) { setFornitori(r.dati); setErrore(''); } else if (!fornitori) setErrore(r.messaggio); else avviso(r.messaggio, true);
-  }, [fornitori]);
+  }, [fornitori, linea]);
 
   const caricaDettaglio = useCallback(async (id: string) => {
-    const r = await api<Dettaglio>('fornitori/' + id);
+    const r = await api<Dettaglio>('fornitori/' + id + '?linea=' + linea);
     if (r.ok) setDettaglio(r.dati); else avviso(r.messaggio, true);
-  }, []);
+  }, [linea]);
 
   useEffect(() => {
     void carica();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si rilegge al cambio di linea
+  }, [linea]);
 
   useEffect(() => {
     if (!fornitori || fornitori.length === 0) return;
@@ -108,12 +110,12 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
     setErrorePercentuali(false);
     if (!id) return;
     let vivo = true;
-    void api<Percentuali>('fornitori/' + id + '/percentuali').then((r) => {
+    void api<Percentuali>('fornitori/' + id + '/percentuali?linea=' + linea).then((r) => {
       if (!vivo) return;
       if (r.ok) setPercentuali(r.dati); else { setErrorePercentuali(true); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-  }, [dettaglio?.id]);
+  }, [dettaglio?.id, linea]);
 
   const cercati = useMemo(() => {
     const q = String(valori.q ?? '').toLowerCase();
@@ -184,7 +186,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
       ['Lo scaglione sparisce dalla versione dal ' + dataIt(v.valido_dal) + '.', 'Se è usato da un’eccezione personale o da un periodo chiuso il server rifiuta.'],
       'Elimina'))) return;
     const scaglioni = v.scaglioni.filter((x) => x.id !== s.id).map((x) => ({ sconto_min: x.sconto_min, pct_agente: x.pct_agente, pct_subagente: x.pct_subagente }));
-    const r = await api<Percentuali>('fornitori/' + u.id + '/percentuali/' + v.valido_dal, { scaglioni }, 'PUT');
+    const r = await api<Percentuali>('fornitori/' + u.id + '/percentuali/' + v.valido_dal, { scaglioni, linea }, 'PUT');
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso('Scaglione eliminato');
     setPercentuali(r.dati);
@@ -195,10 +197,10 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
     if (!(await chiediGrave('Eliminare le percentuali dal ' + dataIt(v.valido_dal) + '?',
       ['La versione sparisce in modo definitivo.', 'I documenti da quel giorno tornano alle percentuali della versione precedente.'],
       'Elimina'))) return;
-    const r = await api('fornitori/' + u.id + '/percentuali/' + v.valido_dal, undefined, 'DELETE');
+    const r = await api('fornitori/' + u.id + '/percentuali/' + v.valido_dal + '?linea=' + linea, undefined, 'DELETE');
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso('Versione eliminata');
-    const p = await api<Percentuali>('fornitori/' + u.id + '/percentuali');
+    const p = await api<Percentuali>('fornitori/' + u.id + '/percentuali?linea=' + linea);
     if (p.ok) setPercentuali(p.dati); else avviso(p.messaggio, true);
   }
 
@@ -261,12 +263,12 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   ];
 
   const pagina = (corpo?: ReactNode) => (
-    <Pagina titolo="Fornitori" pieno
+    <Pagina titolo="Fornitori" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
       sottotitolo="Anagrafica da Integra (sola lettura). Qui si modificano solo le regole del CRM: giorni di attesa della conferma, bollettino, tipo di provvigione, giorni per l’incasso, note.">
       {corpo}
       {finestra}
       {formPct && u && (
-        <FormPercentuali idFornitore={u.id} ragioneSociale={u.ragione_sociale}
+        <FormPercentuali idFornitore={u.id} ragioneSociale={u.ragione_sociale} linea={linea}
           scaglione={formPct.scaglione ?? null}
           validoDal={formPct.validoDal}
           validoDalFisso={!!formPct.scaglione}

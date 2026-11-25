@@ -10,7 +10,8 @@ import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
 import { Copiabile } from '@/componenti/Copiabile';
 import { Icona } from '@/componenti/Icona';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
-import { Pagina, Pannello, type Azione } from '@/componenti/Pagina';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
+import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, quando, Stato } from '@/componenti/Piccoli';
 import { SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
@@ -55,10 +56,28 @@ interface Dettaglio {
   provincia: string | null;
   email: string | null;
   codice_integra: string | null;
+  soggetto_id: string | null;
   soggetto_codice: string | null;
   attivo: boolean;
   agenzie: Agenzia[];
 }
+
+interface Sede {
+  id: string;
+  tipo: string;
+  ragione_sociale: string | null;
+  indirizzo: string | null;
+  cap: string | null;
+  citta: string | null;
+  provincia: string | null;
+  abituale: boolean;
+  spedizione: boolean;
+}
+
+const TITOLO_SEDE: Record<string, string> = {
+  SP: 'Spedizione', DL: 'Destinazione', SA: 'Sede', legale: 'Sede legale', operativa: 'Sede operativa',
+  punto_vendita: 'Punto vendita', magazzino: 'Magazzino', fatturazione: 'Sede di fatturazione',
+};
 
 // D-171: azioni di riga a icone in colonne fisse; l'ordine è fisso, lo slot vuoto se manca
 const AZIONI_AGENZIA: AzioneRiga[] = [
@@ -72,10 +91,12 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   const puo = usePuo();
   const router = useRouter();
   const cerca = useSearchParams();
+  const [linea, setLinea] = useLinea();
   // ?scheda=agenzie apre la scheda Agenzie già selezionata (link diretto, 15/11/2026)
   const schedaParam = cerca.get('scheda');
   const [clienti, setClienti] = useState<Cliente[] | null>(null);
   const [dettaglio, setDettaglio] = useState<Dettaglio | null>(null);
+  const [sedi, setSedi] = useState<Sede[] | null>(null);
   const [pratiche, setPratiche] = useState<Pratica[] | null>(null);
   const [valori, setValori] = useMemoria<Valori>('filtri', { vista: 'tutti', q: '', fornitori: [], subagenti: [] });
   const [valoriAg, setValoriAg] = useMemoria<Valori>('filtri-agenzie', { fornitori: [], subagenti: [], da_confermare: 'tutte' });
@@ -90,11 +111,17 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
 
   const caricaDettaglio = useCallback(async (id: string) => {
     setPratiche(null);
+    setSedi(null);
     const r = await api<Dettaglio>('clienti/' + id);
     if (r.ok) setDettaglio(r.dati);
     else avviso(r.messaggio, true);
-    const p = await api<Pratica[]>('clienti/' + id + '/pratiche');
+    // D-224: l'indirizzo di una sede sta sul suo soggetto; le pratiche e le sedi non dipendono fra loro
+    const [p, s] = await Promise.all([
+      api<Pratica[]>('clienti/' + id + '/pratiche'),
+      r.ok && r.dati.soggetto_id ? api<{ sedi: Sede[] }>('soggetti/' + r.dati.soggetto_id) : Promise.resolve(null),
+    ]);
     setPratiche(p.ok ? p.dati : []);
+    setSedi(s?.ok ? s.dati.sedi : []);
   }, []);
 
   useEffect(() => { void carica(); }, []);
@@ -122,10 +149,10 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   const agenzieFiltrate = useMemo(() => {
     const fs = valoriAg.fornitori as string[], ss = valoriAg.subagenti as string[];
     const dc = valoriAg.da_confermare === 'da_confermare';
-    return (dettaglio?.agenzie ?? []).filter((a) => (!fs.length || fs.includes(a.fornitore_id)) && (!ss.length || (a.subagente_id != null && ss.includes(a.subagente_id))) && (!dc || a.da_confermare));
-  }, [dettaglio, valoriAg.fornitori, valoriAg.subagenti, valoriAg.da_confermare]);
+    return (dettaglio?.agenzie ?? []).filter((a) => (a.linea ?? 'rappresentanza') === linea && (!fs.length || fs.includes(a.fornitore_id)) && (!ss.length || (a.subagente_id != null && ss.includes(a.subagente_id))) && (!dc || a.da_confermare));
+  }, [dettaglio, valoriAg.fornitori, valoriAg.subagenti, valoriAg.da_confermare, linea]);
   // D-159: il filtro «Da confermare» compare solo se c'è almeno un'agenzia da confermare
-  const nDaConfermare = useMemo(() => (dettaglio?.agenzie ?? []).filter((a) => a.da_confermare).length, [dettaglio]);
+  const nDaConfermare = useMemo(() => (dettaglio?.agenzie ?? []).filter((a) => (a.linea ?? 'rappresentanza') === linea && a.da_confermare).length, [dettaglio, linea]);
 
   const u = dettaglio;
   const chiudi = () => setFinestra(null);
@@ -162,6 +189,16 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   // 17/11/2026: due colonne essenziali, i dettagli in seconda riga tenue (niente scorrimento di lato)
   const regolaAgenzia = (a: Agenzia) => (a.regola_mensile === 'prima' ? 'una fattura: la prima' : a.regola_mensile === 'piu_alta' ? 'una fattura: la più alta' : 'ogni fattura');
   const periodoAgenzia = (a: Agenzia) => (a.valido_dal === '2000-01-01' ? 'da sempre' : data(a.valido_dal)) + (a.valido_al ? ' → ' + data(a.valido_al) : ''); // D-158: 2000-01-01 = «da sempre» (import dal vecchio CRM)
+  const colonneSedi: Colonna<Sede>[] = [
+    { key: 'tipo', header: 'Tipo', cell: (x) => <Stato v={x.spedizione ? 'attesa' : 'neutro'}>{TITOLO_SEDE[x.tipo] ?? x.tipo}</Stato> },
+    {
+      key: 'indirizzo', header: 'Sede', grow: true,
+      cell: (x) => <><b>{x.ragione_sociale || '—'}</b><span className="sec-riga">{[x.indirizzo, x.cap, x.citta, x.provincia].filter(Boolean).join(', ')}</span></>,
+    },
+    { key: 'spedizione', header: 'Spedizione', align: 'center', cell: (x) => (x.spedizione ? <Stato v="ok">Sì</Stato> : null) },
+    { key: 'abituale', header: '', sortable: false, cell: (x) => (x.abituale ? <Stato v="ok">Abituale</Stato> : null) },
+  ];
+
   const colonneAgenzie: Colonna<Agenzia>[] = [
     {
       key: 'fornitore', header: 'Fornitore', grow: true, cell: (a) => <>
@@ -203,7 +240,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   }, [pratiche, valoriPr]);
 
   const pagina = (corpo?: ReactNode) => (
-    <Pagina titolo="Clienti" pieno azioni={[]} sottotitolo="Anagrafica da Integra (sola lettura). Qui si gestiscono le agenzie (interscambio) del cliente.">
+    <Pagina titolo="Clienti" pieno azioni={[]} testa={<SelettoreLinea valore={linea} onChange={setLinea} />} sottotitolo="Anagrafica da Integra (sola lettura). Qui si gestiscono le agenzie (interscambio) del cliente per la linea scelta.">
       {corpo}
       {finestra}
     </Pagina>
@@ -250,6 +287,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
               { etichetta: 'Codice soggetto', valore: u.soggetto_codice ?? '—' },
               { etichetta: 'Codice Integra', valore: u.codice_integra ?? '—' },
             ]} />
+            <Nota>Dati da Integra: l’anagrafica del cliente si corregge in Integra. Qui restano in sola lettura le agenzie (interscambio) del cliente.</Nota>
             <div className="strumenti-scheda">
               <span className="spazio" />
               <Informazioni titolo="Informazioni sul cliente">
@@ -265,7 +303,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                 id: 'agenzie', etichetta: 'Agenzie', contenuto: () => (
                   <div className="pila riempi">
                     {puoModificare && <div className="azioni-riga"><button type="button" className="btn primario piccolo"
-                      onClick={() => setFinestra(<FormAgenzia cliente={{ id: u.id, nome: u.ragione_sociale }} onSalvata={async () => { await carica(); await caricaDettaglio(u.id); }} onChiudi={chiudi} />)}>
+                      onClick={() => setFinestra(<FormAgenzia cliente={{ id: u.id, nome: u.ragione_sociale }} linea={linea} onSalvata={async () => { await carica(); await caricaDettaglio(u.id); }} onChiudi={chiudi} />)}>
                       <Icona nome="piu" /> Aggiungi agenzia</button></div>}
                     <FilterBar valori={valoriAg} onChange={setValoriAg} riepilogo campi={[
                       ...(nDaConfermare > 0 ? [{ nome: 'da_confermare', tipo: 'segmenti' as const, opzioni: [
@@ -282,11 +320,28 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                           <AzioniRiga azioni={AZIONI_AGENZIA} oggetto={'l’agenzia ' + (a.fornitore ?? '')}
                             riga={[
                               ...(a.da_confermare ? [{ nome: 'conferma', onClick: () => void confermaAgenzia(u, a) }] : []),
-                              { nome: 'modifica', onClick: () => setFinestra(<FormAgenzia cliente={{ id: u.id, nome: u.ragione_sociale }} agenzia={a} onSalvata={async () => { await caricaDettaglio(u.id); }} onChiudi={chiudi} />) },
+                              { nome: 'modifica', onClick: () => setFinestra(<FormAgenzia cliente={{ id: u.id, nome: u.ragione_sociale }} agenzia={a} linea={a.linea ?? linea} onSalvata={async () => { await caricaDettaglio(u.id); }} onChiudi={chiudi} />) },
                               { nome: 'elimina', onClick: () => void eliminaAgenzia(u, a) },
                             ]} />
                         ),
                       }] : [])]} chiave={(a) => a.id} emptyText="Nessuna agenzia" memoria="clienti-agenzie" />
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: 'sedi', etichetta: 'Sedi', conta: sedi?.length,
+                contenuto: () => (
+                  <div className="pila riempi">
+                    <div className="strumenti-scheda"><span className="spazio" /><Informazioni titolo="Informazioni sulle sedi">
+                      <ul>
+                        <li>Una sede è un indirizzo di consegna o di fatturazione del cliente; l’indirizzo sta sul soggetto della sede (D-224).</li>
+                        <li>«Spedizione» dice se è un indirizzo dove si consegna la merce.</li>
+                      </ul>
+                    </Informazioni></div>
+                    <div className="riempi">
+                      <DataTable compatta righe={sedi ?? []} colonne={colonneSedi} chiave={(x) => x.id} caricando={!sedi}
+                        ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }} emptyText="Nessuna sede" emptyHint="Il cliente non ha indirizzi di consegna o di fatturazione diversi dalla sede principale." />
                     </div>
                   </div>
                 ),

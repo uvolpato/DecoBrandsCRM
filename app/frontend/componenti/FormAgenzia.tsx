@@ -29,6 +29,7 @@ export interface Agenzia {
   valido_dal: string;
   valido_al: string | null;
   da_confermare: boolean;
+  linea?: string; // D-226 §19: il legame agente × cliente × fornitore vale per una linea
 }
 
 interface Fornitore { id: string; ragione_sociale: string | null; }
@@ -52,6 +53,7 @@ const NOTA_SENZA_SUB = 'Senza subagente la provvigione è tutta di Decobrands.';
 export interface FormAgenziaProps {
   cliente: { id: string; nome: string | null };
   agenzia?: Agenzia | null; // null = nuova
+  linea?: string; // D-226 §19: il legame vale per una linea (Rappresentanza se assente)
   fornitoreFisso?: { id: string; nome: string } | null; // dal documento: il fornitore non si cambia
   iniziali?: { codice_cliente_fornitore?: string | null; valido_dal?: string | null };
   // D-158: campi non modificabili (dal documento); il cliente è già fisso per rotta, il fornitore via fornitoreFisso
@@ -60,7 +62,7 @@ export interface FormAgenziaProps {
   onChiudi: () => void;
 }
 
-export function FormAgenzia({ cliente, agenzia = null, fornitoreFisso = null, iniziali, bloccati, onSalvata, onChiudi }: FormAgenziaProps) {
+export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = null, iniziali, bloccati, onSalvata, onChiudi }: FormAgenziaProps) {
   const resp = usePuo()('dati.condizioni');
   const [fornitori, setFornitori] = useState<Fornitore[] | null>(null);
   const [subagenti, setSubagenti] = useState<Subagente[] | null>(null);
@@ -109,7 +111,7 @@ export function FormAgenzia({ cliente, agenzia = null, fornitoreFisso = null, in
       const [f, s, sc] = await Promise.all([
         api<Fornitore[]>('fornitori'),
         api<Subagente[]>('subagenti'),
-        api<ScontiFornitore[]>('fornitori/sconti-in-vigore'),
+        api<ScontiFornitore[]>('fornitori/sconti-in-vigore' + (linea ? '?linea=' + linea : '')),
       ]);
       if (!vivo) return;
       if (!f.ok || !s.ok || !sc.ok) { setErrore(f.messaggio || s.messaggio || sc.messaggio); return; }
@@ -181,6 +183,7 @@ export function FormAgenzia({ cliente, agenzia = null, fornitoreFisso = null, in
           // D-205 §19: subagente vuoto → null esplicito (si toglie); pct e regola non hanno senso e si azzerano
           const senzaSub = !v.subagente_id;
           const corpo: Record<string, unknown> = {
+            linea: agenzia?.linea ?? linea, // D-226 §19: in modifica la linea è quella della riga
             fornitore_id: Number(fornitoreFisso?.id ?? v.fornitore_id),
             subagente_id: senzaSub ? null : Number(v.subagente_id),
             // D-158: il campo bloccato non è nel form (disabilitato): si riprende il valore iniziale

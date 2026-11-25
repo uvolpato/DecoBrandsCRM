@@ -72,8 +72,15 @@ with sync_playwright() as p:
     # filtro multiplo per fornitore (D-22), riepilogo dei filtri e conteggi che seguono (D-23)
     fb = pg.locator('.filtri').first
     campo = fb.locator('.ricerca.multipla .ricerca-testo').first
-    campo.click(); fb.locator('.ricerca-menu li[role=option]', has_text='Gries').first.click(); pg.keyboard.press('Escape'); pg.wait_for_timeout(1200)
-    n_g = segm.numero(pg, 'Tutte', SEG)
+    campo.click(); fb.locator('.ricerca-menu li[role=option]', has_text='Gries').first.click(); pg.keyboard.press('Escape')
+    # aspetta che il conteggio scenda sotto n: il filtro Gries riduce le pratiche (il server risponde in un attimo)
+    fine = time.time() + 15
+    n_g = n
+    while time.time() < fine:
+        n_g = segm.numero(pg, 'Tutte', SEG) or n
+        if n_g < n:
+            break
+        pg.wait_for_timeout(250)
     ok(1 <= n_g < n and righe(pg) == min(25, n_g) and totali_piede(pg) == n_g and 'Gries' in (campo.get_attribute('placeholder') or ''),
        'filtro Gries: %d pratiche, numeri dei segmenti aggiornati' % n_g)
     pg.locator('.riepilogo-filtri .btn-icona').first.click(); pg.wait_for_timeout(200)

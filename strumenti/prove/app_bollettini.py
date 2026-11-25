@@ -67,7 +67,7 @@ with sync_playwright() as p:
     ok('Bollettini' in testo(pg, '.testa h1'), 'titolo della pagina')
     ok(righe_m(pg) == n_tot and celle_max(pg) == n_tot * 6, 'matrice: %d fornitori x 6 mesi' % n_tot)
     ok(pg.locator('.matrice .m-intest').count() == 7, 'intestazione: fornitore + 6 mesi')
-    ok('Tutti' in testo(pg, '.segmenti') and nseg(pg, 'Tutti') == n_tot, 'segmento Tutti: %d fornitori' % n_tot)
+    ok(seg(pg, 'Tutti').count() == 1 and nseg(pg, 'Tutti') == n_tot, 'segmento Tutti: %d fornitori' % n_tot)
     ok(cella(pg, indice_riga(pg, 'Gasper'), 3).inner_text().startswith('Non arrivato'), 'cella senza bollettino passato il giorno: Non arrivato')
     pg.screenshot(path=str(USCITA / 'app-bollettini-1440.png'))
 

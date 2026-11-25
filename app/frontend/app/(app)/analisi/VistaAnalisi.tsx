@@ -5,6 +5,7 @@ import { DataTable, type Colonna } from '@/componenti/DataTable';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { COLORI_GRAFICI, Grafico, type SerieGrafico } from '@/componenti/Grafico';
 import { KpiRow, type Kpi } from '@/componenti/Kpi';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Modale } from '@/componenti/Modale';
 import { Pagina, Pannello } from '@/componenti/Pagina';
 import { mpiu, PeriodoMesi } from '@/componenti/PeriodoMesi';
@@ -69,6 +70,7 @@ const NOTE: Record<string, string> = {
 };
 
 export function VistaAnalisi() {
+  const [linea, setLinea] = useLinea();
   const [valori, setValori] = useMemoria<Valori>('filtri', { fornitori: [], subagenti: [], clienti: [] });
   const [periodo, setPeriodo] = useMemoria<{ da: string; a: string }>('periodo', { da: '', a: '' });
   const [raggruppa, setRaggruppa] = useMemoria<string>('raggruppa', 'subagente');
@@ -80,6 +82,7 @@ export function VistaAnalisi() {
 
   const parametri = () => {
     const p = new URLSearchParams();
+    p.set('linea', linea);
     if (periodo.da) p.set('dal', periodo.da);
     if (periodo.a) p.set('al', periodo.a);
     for (const d of ['fornitori', 'subagenti', 'clienti'] as const) {
@@ -96,7 +99,9 @@ export function VistaAnalisi() {
     const p = new URLSearchParams(window.location.search);
     const da = p.get('dal'), a = p.get('al');
     const q = (k: string) => (p.get(k) ?? '').split(',').filter(Boolean);
+    const lineaLink = p.get('linea');
     if (da && a) setPeriodo({ da, a });
+    if (lineaLink === 'distribuzione' || lineaLink === 'rappresentanza') setLinea(lineaLink); // D-226: dalla Liquidazione
     // col link arrivano solo i filtri del pulsante: gli altri si tolgono
     if (p.toString()) {
       setValori({ fornitori: q('fornitori'), subagenti: q('subagenti'), clienti: q('clienti') });
@@ -118,8 +123,8 @@ export function VistaAnalisi() {
       if (r.ok) { setDati(r.dati); setErrore(''); } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (valori, periodo, raggruppa); `pronto` fa partire la prima richiesta
-  }, [pronto, valori, periodo, raggruppa]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (linea, valori, periodo, raggruppa); `pronto` fa partire la prima richiesta
+  }, [pronto, linea, valori, periodo, raggruppa]);
 
   const mesi = dati?.periodo.mesi ?? 12;
   const scelteDi = (d: Dimensione) => (valori[d] as string[] | undefined) ?? [];
@@ -198,7 +203,7 @@ export function VistaAnalisi() {
   const periodoTesto = dati ? etichetta(dati.periodo.da) + ' – ' + etichetta(dati.periodo.a) + ' (' + dati.periodo.mesi + ' mesi)' : '';
 
   return (
-    <Pagina titolo="Analisi"
+    <Pagina titolo="Analisi" testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
       sottotitolo="Fatturato dei clienti, provvigioni dai fornitori e ai subagenti, margine Decobrands. Scegli periodo e filtri; un clic su un grafico o su una riga filtra tutta la pagina."
       azioni={[{ etichetta: 'Esporta', icona: 'scarica', variante: 'sec', consentito: true, disabilitato: !dati?.tabella.totale, titolo: dati?.tabella.totale ? '' : 'Nessun documento con questi filtri', onClick: () => setEsporta(true) }]}>
       <div className="pila" aria-busy={(!dati && sagome) || undefined}>

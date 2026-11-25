@@ -114,9 +114,12 @@ with sync_playwright() as p:
        'report: una riga per subagente, Marco Nista primo per provvigione')
     ok('Sul 2° trim.' in report.locator('.dt thead').inner_text(), 'report: colonna della variazione sul 2° trimestre')
     ok('2.492,18' in piatto(report.locator('.dt tfoot').inner_text()), 'report: totale provvigioni 2.492,18 €')
-    link = report.locator('a', has_text='Analisi completa')
-    ok(link.count() == 1 and link.get_attribute('href') == '/analisi?dal=2026-07&al=2026-09',
+    # il link «Analisi completa» è dentro le Informazioni a comparsa: si apre per leggerlo
+    report.locator('button[aria-label="Informazioni sul report subagenti"]').click(); pg.wait_for_selector('.velo .modale')
+    link = pg.locator('.velo .modale a', has_text='Analisi completa')
+    ok(link.count() == 1 and link.get_attribute('href') == '/analisi?dal=2026-07&al=2026-09&linea=rappresentanza',
        'report: link ad Analisi completa con il trimestre')
+    pg.keyboard.press('Escape'); pg.wait_for_function("!document.querySelector('.velo')")
     schede(pg).nth(0).click(); pg.wait_for_selector(destra + '.schede-corpo .dt tbody tr')
 
     # correzione della quota del subagente (F1-A6, D-27): finestra, salvataggio, Cambia la correzione, Togli
@@ -170,7 +173,7 @@ with sync_playwright() as p:
     ok('Tutti i subagenti' not in testo(pg, destra + '.pannello-testa h2'), 'il pannello prende il nome del subagente scelto')
     analisi = pg.locator(destra + '.pannello-destra a', has_text='Analisi completa')
     href = analisi.get_attribute('href')
-    ok(analisi.count() == 1 and href.startswith('/analisi?dal=2026-07&al=2026-09&subagenti='),
+    ok(analisi.count() == 1 and href.startswith('/analisi?dal=2026-07&al=2026-09&linea=rappresentanza&subagenti='),
        'Analisi completa: trimestre e subagente scelto (%s)' % href)
     marco.click(); attesa(pg)
     ok(documenti(pg).count() == 10 and scheda_documenti(pg).locator('.schede-conta').inner_text() == '10', 'di nuovo sul subagente: tornano tutti')
@@ -310,9 +313,11 @@ with sync_playwright() as p:
     elenco = piatto(sub_report.locator('.elenco').inner_text())
     ok('Il Giardino di Sofia srl' in elenco and 'fatturato 12.000,00 €' in elenco and '960,00 €' in elenco,
        'primi clienti: nome, fatturato e provvigione')
-    link = sub_report.locator('a', has_text='Analisi completa di Marco Nista')
-    ok(link.count() == 1 and link.get_attribute('href') == '/analisi?dal=2026-07&al=2026-09&subagenti=2',
+    sub_report.locator('button[aria-label="Informazioni sul report subagenti"]').click(); pg.wait_for_selector('.velo .modale')
+    link = pg.locator('.velo .modale a', has_text='Analisi completa di Marco Nista')
+    ok(link.count() == 1 and link.get_attribute('href') == '/analisi?dal=2026-07&al=2026-09&linea=rappresentanza&subagenti=2',
        'report del subagente: link ad Analisi con periodo e subagente')
+    pg.keyboard.press('Escape'); pg.wait_for_function("!document.querySelector('.velo')")
     pg.screenshot(path=str(USCITA / 'app-liquidazioni-report-1440.png'))
 
     # 768 px: niente scorrimento di lato

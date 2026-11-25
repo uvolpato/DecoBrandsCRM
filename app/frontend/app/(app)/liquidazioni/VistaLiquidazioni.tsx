@@ -8,6 +8,7 @@ import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
 import { Elenco, Periodi } from '@/componenti/Flussi';
 import { COLORI_GRAFICI, Grafico } from '@/componenti/Grafico';
 import { KpiRow } from '@/componenti/Kpi';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Conferma, Modale } from '@/componenti/Modale';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
 import { Pagina, Pannello } from '@/componenti/Pagina';
@@ -65,14 +66,17 @@ const AZIONE_CORREGGI: AzioneRiga[] = [{ nome: 'correggi', icona: 'matita', etic
 export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre: number }) {
   const puo = usePuo();
   const router = useRouter();
+  const [linea, setLinea] = useLinea();
   const [subSel, setSubSel] = useMemoria<string | null>('subagente', null);
   const [anni, setAnni] = useState<number[]>([]);
   const [dati, setDati] = useState<Risposta | null>(null);
+  const [lineaDati, setLineaDati] = useState(linea); // la linea dei dati caricati: al cambio non si mostrano quelli vecchi
   const [errore, setErrore] = useState('');
   const [caricando, setCaricando] = useState(true);
   const [chiedi, setChiedi] = useState(false);
   const [esporta, setEsporta] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
+  const [lineaReport, setLineaReport] = useState(linea);
   const [reportCaricando, setReportCaricando] = useState(true);
   const [reportErrore, setReportErrore] = useState('');
   const [correggiDoc, setCorreggiDoc] = useState<Documento | null>(null);
@@ -83,41 +87,41 @@ export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre
   useEffect(() => {
     let vivo = true;
     setCaricando(true);
-    void api<Risposta>(`liquidazioni?anno=${anno}&trimestre=${trimestre}`).then((r) => {
+    void api<Risposta>(`liquidazioni?anno=${anno}&trimestre=${trimestre}&linea=${linea}`).then((r) => {
       if (!vivo) return;
       setCaricando(false);
-      if (r.ok) { setDati(r.dati); setErrore(''); } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
+      if (r.ok) { setDati(r.dati); setLineaDati(linea); setErrore(''); } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-  }, [anno, trimestre, versione]);
+  }, [anno, trimestre, versione, linea]);
 
   // Report subagenti (F4-A4): si rilegge cambiando trimestre o subagente scelto; numeri dal server (V12)
   useEffect(() => {
-    const d = dati && dati.anno === anno && dati.trimestre === trimestre ? dati : null;
+    const d = dati && lineaDati === linea && dati.anno === anno && dati.trimestre === trimestre ? dati : null;
     if (!d) { setReportCaricando(true); return; }
     const sub = d.subagenti.some((s) => s.id === subSel) ? subSel : null;
     let vivo = true;
     setReportCaricando(true);
     setReportErrore('');
-    const p = new URLSearchParams({ anno: String(anno), trimestre: String(trimestre) });
+    const p = new URLSearchParams({ anno: String(anno), trimestre: String(trimestre), linea });
     if (sub) p.set('subagente', sub);
     void api<Report>('liquidazione/report?' + p.toString()).then((r) => {
       if (!vivo) return;
       setReportCaricando(false);
-      if (r.ok) setReport(r.dati); else { setReport(null); setReportErrore(r.messaggio); }
+      if (r.ok) { setReport(r.dati); setLineaReport(linea); } else { setReport(null); setReportErrore(r.messaggio); }
     });
     return () => { vivo = false; };
-  }, [dati, anno, trimestre, subSel]);
+  }, [dati, anno, trimestre, subSel, linea]);
 
   // tendina dell'anno (§7.8): l'elenco lo dà il server (V12); si carica una volta sola
   useEffect(() => {
-    void api<{ anni: number[] }>('liquidazioni/anni').then((r) => {
+    void api<{ anni: number[] }>('liquidazioni/anni?linea=' + linea).then((r) => {
       if (r.ok && r.dati.anni.length) setAnni(r.dati.anni);
     });
-  }, []);
+  }, [linea]);
 
   // cambio trimestre dall'indirizzo: finché i dati nuovi non arrivano non si mostrano quelli di prima
-  const b = dati && dati.anno === anno && dati.trimestre === trimestre ? dati : null;
+  const b = dati && lineaDati === linea && dati.anno === anno && dati.trimestre === trimestre ? dati : null;
   const tendinaAnno = (
     <select className="filtro-select" aria-label="Anno" value={anno}
       onChange={(e) => router.push(`/liquidazioni/${e.target.value}/${trimestre}`)}>
@@ -126,7 +130,7 @@ export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre
   );
   if (!b) {
     return (
-      <Pagina titolo="Liquidazioni" pieno testa={tendinaAnno} sottotitolo="Provvigioni ai subagenti per trimestre: gennaio–marzo, aprile–giugno, luglio–settembre, ottobre–dicembre.">
+      <Pagina titolo="Liquidazioni" pieno testa={<><SelettoreLinea valore={linea} onChange={setLinea} />{tendinaAnno}</>} sottotitolo="Provvigioni ai subagenti per trimestre: gennaio–marzo, aprile–giugno, luglio–settembre, ottobre–dicembre.">
         {errore ? <Pannello><div className="vuoto"><b>Liquidazione non caricata</b>{errore}</div></Pannello>
           : sagome ? <>
             <Sagoma larghezza="100%" altezza={78} arrotondato={10} />
@@ -142,17 +146,17 @@ export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre
   const q = b.trimestri[trimestre - 1];
   const chiusa = b.stato.chiave === 'chiusa';
   const scelto = b.subagenti.find((s) => s.id === subSel) ?? null;
-  const rep = report && report.anno === anno && report.trimestre === trimestre && (report.subagente?.id ?? null) === (scelto?.id ?? null) ? report : null;
+  const rep = report && lineaReport === linea && report.anno === anno && report.trimestre === trimestre && (report.subagente?.id ?? null) === (scelto?.id ?? null) ? report : null;
   const visibili = scelto ? b.documenti.filter((d) => d.subagente_id === scelto.id) : b.documenti;
   const inAttesa = b.riepilogo?.bloccanti ?? 0;
   const puoChiudere = puo('provvigioni.chiudi');
   const puoEsportare = puo('provvigioni.esporta');
   const puoModifica = puo('provvigioni.modifica');
-  const analisi = '/analisi?dal=' + q.da.slice(0, 7) + '&al=' + q.a.slice(0, 7) + (scelto ? '&subagenti=' + scelto.id : '');
+  const analisi = '/analisi?dal=' + q.da.slice(0, 7) + '&al=' + q.a.slice(0, 7) + '&linea=' + linea + (scelto ? '&subagenti=' + scelto.id : '');
 
   /** Esportazione (§11): il server prepara il file dagli stessi numeri della pagina (V12). */
   const scarica = async (contenuto: string, subagente: string | null, formato: string) => {
-    const p = new URLSearchParams({ anno: String(anno), trimestre: String(trimestre), contenuto, formato });
+    const p = new URLSearchParams({ anno: String(anno), trimestre: String(trimestre), contenuto, formato, linea });
     if (contenuto === 'subagente' && subagente) p.set('subagente', subagente);
     const r = await fetch('/api/liquidazione/export?' + p.toString(), { credentials: 'same-origin' });
     if (!r.ok) {
@@ -173,13 +177,13 @@ export function VistaLiquidazioni({ anno, trimestre }: { anno: number; trimestre
 
   const chiudi = async () => {
     setChiedi(false);
-    const r = await api<Risposta>(`liquidazioni/${anno}/${trimestre}/chiudi`, {});
+    const r = await api<Risposta>(`liquidazioni/${anno}/${trimestre}/chiudi`, { linea });
     if (r.ok) { setDati(r.dati); avviso(`Liquidazione del ${trimestre}° trimestre chiusa`); }
     else avviso(r.messaggio, true);
   };
 
   return (
-    <Pagina titolo="Liquidazioni" pieno testa={tendinaAnno} sottotitolo="Provvigioni ai subagenti per trimestre: gennaio–marzo, aprile–giugno, luglio–settembre, ottobre–dicembre."
+    <Pagina titolo="Liquidazioni" pieno testa={<><SelettoreLinea valore={linea} onChange={setLinea} />{tendinaAnno}</>} sottotitolo="Provvigioni ai subagenti per trimestre: gennaio–marzo, aprile–giugno, luglio–settembre, ottobre–dicembre."
       azioni={[
         {
           etichetta: 'Esporta in Excel', icona: 'scarica', variante: 'sec', consentito: puoEsportare,

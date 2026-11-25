@@ -113,7 +113,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('.dt tbody tr.selezionata', timeout=10000)  # il pannello ha caricato il cliente scelto
     cliente = testo(pg, '.pannello-testa h2'); url_cliente = pg.url
     ok(cliente != 'Cliente' and pg.locator('.dt tbody tr.selezionata').count() == 1 and 'Integra' in testo(pg, '.pannello'), 'scheda del cliente «%s» aperta, riga evidenziata' % cliente)
-    ok(pg.locator('.schede-barra [role=tab]').count() == 2 and pg.locator('.schede-corpo .dt').count() == 1 and 'Nessuna agenzia' in testo(pg, '.schede-corpo'), 'schede Agenzie e Pratiche; senza agenzie')
+    ok(pg.locator('.schede-barra [role=tab]').count() == 3 and pg.locator('.schede-corpo .dt').count() == 1 and 'Nessuna agenzia' in testo(pg, '.schede-corpo'), 'schede Agenzie e Pratiche; senza agenzie')
     pg.screenshot(path=str(USCITA / 'app-clienti-1440.png'))
 
     # nuova agenzia con i campi di ricerca

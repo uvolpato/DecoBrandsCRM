@@ -78,6 +78,7 @@ export const GUIDA: Argomento[] = [
       ['Agisci sulla voce', 'Il pulsante a destra porta dove si risolve: pratica, documento, bollettino.'],
     ],
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea del lavoro. Rappresentanza è l’agenzia di oggi (Decobrands agente dei fornitori); Distribuzione è la vendita diretta. La scelta resta per la pagina (D-226).'],
       ['Riquadri in alto', 'Filtrano la lista Da fare su un solo gruppo; secondo clic per tornare a tutti.'],
       ['Prepara i solleciti', 'Gruppo conferme in ritardo: un testo per ogni fornitore con tutte le sue pratiche in ritardo. Gruppo pagamenti: un testo per ogni cliente con le fatture non pagate.'],
       ['Apri la coda', 'Gruppo documenti: va in Documenti.'],
@@ -214,6 +215,7 @@ export const GUIDA: Argomento[] = [
       ['Controlla le righe se serve', 'Scheda Righe a confronto: il numero rosso nel titolo dice quante righe cambiano.'],
     ],
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. Le pratiche, gli stati e i conteggi sono quelli della linea scelta; la scelta resta per la pagina (D-226).'],
       ['Segmenti di stato', 'Tutte · Conferma in ritardo · Attesa conferma · Attesa fattura · Fatturate · Annullate · Con variazioni. «Tutte» non include le annullate. Con questo filtro la pratica si apre direttamente sulle righe. Nella lista una variazione mostra anche lo scostamento in euro.'],
       ['Tutti i fornitori · clienti · subagenti', 'Filtri standard a selezione multipla; i numeri dei segmenti si ricalcolano subito. Imbuto per il riepilogo, imbuto barrato per toglierli tutti.'],
       ['Cerca', 'Per pratica, cliente, numero d’ordine del fornitore o numero di documento.'],
@@ -334,6 +336,7 @@ export const GUIDA: Argomento[] = [
       ['Chiudi', 'Verificato o contestato. Per chi paga sul maturato si sbloccano le provvigioni dei subagenti.'],
     ],
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. La matrice mostra solo i bollettini della linea scelta; la scelta resta per la pagina (D-226).'],
       ['Carica un bollettino', 'In testata: scegli fornitore, mese e anno e allega il PDF. Un solo bollettino per fornitore e mese: il secondo viene rifiutato.'],
       ['apr 2026 → set 2026', 'Il periodo: sempre 6 mesi. Clic: a sinistra le scorciatoie (Ultimi 6 mesi, semestri), a destra l’anno e i mesi; scegli il mese d’inizio e il periodo si completa da solo (passando col mouse vedi quali mesi prende).'],
       ['‹ · ›', 'Spostano tutto il periodo di un mese.'],
@@ -395,6 +398,7 @@ export const GUIDA: Argomento[] = [
       ['Chiudi il trimestre', 'A trimestre finito e senza documenti in attesa: gli importi si fissano.'],
     ],
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. Trimestri, documenti, report ed esportazione sono quelli della linea scelta; la scelta resta per la pagina (D-226).'],
       ['Riquadri dei trimestri', 'Cambiano trimestre.'],
       ['Documenti · Report subagenti', 'Le due schede del pannello di destra: il dettaglio per controllare, il report per capire come va ogni subagente.'],
       ['Analisi completa', 'Apre la pagina Analisi sul trimestre, filtrata sul subagente scelto.'],
@@ -451,6 +455,7 @@ export const GUIDA: Argomento[] = [
       ['Esporta', 'Excel con i fogli, PDF o CSV, con gli stessi filtri.'],
     ],
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. Numeri, grafici, tabella ed esportazione sono quelli della linea scelta; la scelta resta per la pagina (D-226).'],
       ['Periodo · ‹ ›', 'Sceglie il mese d’inizio o sposta il periodo di un mese.'],
       ['3 mesi · 6 mesi · 12 mesi', 'Durata del periodo; finisce nello stesso mese di prima.'],
       ['Tutti i fornitori · subagenti · clienti', 'Clic nel campo: si apre il menu con in alto le voci già scelte (✓, clic per toglierle, “Togli tutti”) e sotto le altre; scrivi per restringere, clic o Invio per aggiungere. Il menu resta aperto: il filtro si applica quando lo chiudi (Esc o clic fuori). Il campo mostra il nome della voce scelta o “Filtro multiplo (n)”. Propongono solo le voci con documenti nel periodo.'],
@@ -571,6 +576,7 @@ export const GUIDA: Argomento[] = [
   { id: 'fornitori', titolo: 'Fornitori', gruppo: 'Anagrafiche', vai: '/fornitori',
     sintesi: 'Anagrafica da Integra in sola lettura; nel CRM si gestiscono le condizioni e le percentuali di provvigione per sconto, con la data da cui valgono.',
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. Percentuali, eccezioni e clienti seguiti sono quelli della linea scelta, e gli scaglioni che si creano valgono per quella linea (D-226).'],
       ['Cerca in Integra', 'L’elenco mostra solo i fornitori già in anagrafica: quelli con documenti o legami. Scrivi codice, P.IVA o ragione sociale e premi Cerca: fino a 10 righe di Integra non ancora in anagrafica, ognuna con Importa. La ricerca parte solo al clic: il ponte di Integra è lento.'],
       ['Riga del fornitore', 'Apre la scheda a destra.'],
       ['Modifica condizioni', 'Giorni attesa conferma, giorno del bollettino, pagamento sul maturato o sul fatturato, giorni per l’incasso dal cliente, spese nella base della provvigione.'],
@@ -620,6 +626,7 @@ export const GUIDA: Argomento[] = [
   { id: 'subagenti', titolo: 'Subagenti', gruppo: 'Anagrafiche', vai: '/subagenti',
     sintesi: 'Gli agenti di Integra che seguono i clienti per conto di Decobrands. In sola lettura: i dati anagrafici vengono da Integra.',
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. Le eccezioni personali sono quelle della linea scelta; la scelta resta per la pagina (D-226).'],
       ['Vedi la liquidazione', 'Apre la liquidazione filtrata sul subagente.'],
       ['Aggiungi eccezione', 'Una percentuale personale che vale al posto di quella dello scaglione, dal giorno indicato e fino a una fine (la imposta un responsabile).'],
       ['Clic su un’eccezione', 'Apre il periodo e le azioni: Cambia la %, Termina, e Modifica o Elimina quando tutto il periodo è dopo l’ultima chiusura.'],
@@ -651,10 +658,12 @@ export const GUIDA: Argomento[] = [
   { id: 'clienti', titolo: 'Clienti', gruppo: 'Anagrafiche', vai: '/clienti',
     sintesi: 'Anagrafica da Integra in sola lettura. Per ogni cliente le <b>agenzie</b>: i fornitori per cui Decobrands fa da agente, con codice cliente del fornitore, subagente e sconto.',
     pulsanti: [
+      ['Rappresentanza · Distribuzione', 'In testata: la linea. Le agenzie mostrate e quelle che si creano valgono per la linea scelta; la scelta resta per la pagina (D-226).'],
       ['Cerca in Integra', 'L’elenco mostra solo i clienti già in anagrafica: quelli con documenti o legami. Scrivi codice, P.IVA o ragione sociale e premi Cerca: fino a 10 righe di Integra non ancora in anagrafica, ognuna con Importa. La ricerca parte solo al clic: il ponte di Integra è lento.'],
       ['Segmenti e filtri', 'Tutti · Con agenzie · Senza agenzie · Diretta; filtri a scelta multipla per fornitore e subagente (i clienti con un’agenzia così), con riepilogo; i numeri dei segmenti contano con gli altri filtri.'],
       ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
       ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
+      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo e spedizione. L’indirizzo sta sul soggetto della sede (D-224).'],
       ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.'],
     ],
     finestre: [

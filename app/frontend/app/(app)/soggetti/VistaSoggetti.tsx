@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { CampoProps } from '@/componenti/Campo';
@@ -108,6 +108,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
   const io = useUtente();
   const puo = usePuo();
   const router = useRouter();
+  const cerca = useSearchParams();
   const perPagina = io.righe_pagina ?? 25;
   const [valori, setValori] = useMemoria<Valori>('filtri', { vista: 'tutti', q: '' });
   const [ordine, setOrdine] = useMemoria<{ key: string; dir: 'asc' | 'desc' }>('ordine', { key: 'codice', dir: 'asc' });
@@ -126,6 +127,16 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
   const sagomaDet = useSagome(detCaricando && !det); // D-59: niente sagoma sotto i 150 ms, e non dopo un salvataggio
 
   const ricarica = () => setVersione((v) => v + 1);
+
+  // «Sede di …» porta qui con la ricerca già impostata sul soggetto padrone; l'indirizzo torna pulito
+  const qLink = cerca.get('q');
+  useEffect(() => {
+    if (!qLink) return;
+    setValori({ vista: 'tutti', q: qLink });
+    setPagina(0);
+    window.history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- vale quando arriva il collegamento «Sede di …»
+  }, [qLink]);
 
   useEffect(() => {
     let vivo = true;
@@ -360,7 +371,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
 
   const colonne: Colonna<Soggetto>[] = [
     { key: 'codice', header: 'Codice' },
-    { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || (x.sede_di ? `sede di ${x.sede_di}` : 'Senza ruolo')}</b><span className="sec-riga">{fiscale(x)}</span></> },
+    { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || (x.sede_di ? <>sede di <Link href={'/soggetti?q=' + encodeURIComponent(x.sede_di)}>{x.sede_di}</Link></> : 'Senza ruolo')}</b><span className="sec-riga">{fiscale(x)}</span></> },
     {
       key: 'ruoli', header: 'Ruoli', sortable: false,
       cell: (x) => x.ruoli.filter((r) => r.attivo).map((r) => <Stato key={r.tipo} v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato>),
@@ -530,6 +541,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
               { etichetta: 'Paese', valore: det.paese },
               { etichetta: 'Sorgente', valore: SORGENTE[det.sorgente as string] ?? String(det.sorgente ?? '—') },
               { etichetta: 'Stato', valore: det.attivo ? <Stato v="ok">Attivo</Stato> : <Stato v="neutro">Non attivo: i documenti restano appesi ai loro ruoli</Stato> },
+              ...(det.sede_di ? [{ etichetta: 'Sede di', valore: <Link href={'/soggetti?q=' + encodeURIComponent(det.sede_di)}>{det.sede_di}</Link> }] : []),
             ]} />
             {det.da_integra && <Nota>Da Integra: i dati del soggetto si correggono in Integra. Qui restano in sola lettura; ruoli e agenzie si gestiscono come sempre.</Nota>}
             {det.note && <Nota>{det.note}</Nota>}

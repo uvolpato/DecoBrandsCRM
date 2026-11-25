@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Aggiornamenti } from '@/componenti/Aggiornamenti';
 import { DataTable, type Colonna } from '@/componenti/DataTable';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
+import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Pagina, Pannello } from '@/componenti/Pagina';
 import { avviso, Stato } from '@/componenti/Piccoli';
 import { useSagome } from '@/componenti/Sagoma';
@@ -57,6 +58,7 @@ const STATI: { value: string; label: string }[] = [
 
 export function VistaPratiche() {
   const router = useRouter();
+  const [linea, setLinea] = useLinea();
   const [valori, setValori] = useMemoria<Valori>('filtri', { stato: 'tutte', deroga: '', q: '', fornitori: [], clienti: [], subagenti: [] });
   const [ordine, setOrdine] = useMemoria<{ key: string; dir: 'asc' | 'desc' }>('ordine', { key: 'stato', dir: 'asc' });
   const [pagina, setPagina] = useMemoria<number>('pagina', 0);
@@ -73,6 +75,7 @@ export function VistaPratiche() {
 
   const parametri = () => {
     const p = new URLSearchParams();
+    p.set('linea', linea);
     p.set('stato', String(valori.stato ?? 'tutte'));
     if (valori.deroga) p.set('deroga', String(valori.deroga));
     if (valori.q) p.set('q', String(valori.q));
@@ -98,8 +101,8 @@ export function VistaPratiche() {
     }, primaVolta.current ? 0 : 250);
     primaVolta.current = false;
     return () => { vivo = false; clearTimeout(t); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (valori, ordine, pagina)
-  }, [valori, ordine, pagina]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (linea, valori, ordine, pagina)
+  }, [linea, valori, ordine, pagina]);
 
   // aggiornamenti dal server (F4-A6, D-23): contatori subito, righe ferme; se sono cambiate compare la barra
   useEffect(() => {
@@ -113,8 +116,8 @@ export function VistaPratiche() {
       setInAttesa(JSON.stringify(dati.righe) === JSON.stringify(r.dati.righe) ? null : r.dati);
     });
     return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i filtri di adesso
-  }, [vEventi]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i filtri e la linea di adesso
+  }, [vEventi, linea]);
 
   const applica = () => {
     if (!inAttesa) return;
@@ -144,7 +147,7 @@ export function VistaPratiche() {
   ];
 
   return (
-    <Pagina titolo="Pratiche" pieno sottotitolo="Ogni ordine a fornitore con i suoi documenti. Lo stato avanza quando arrivano conferma e fattura.">
+    <Pagina titolo="Pratiche" pieno testa={<SelettoreLinea valore={linea} onChange={(v) => { setLinea(v); setPagina(0); }} />} sottotitolo="Ogni ordine a fornitore con i suoi documenti. Lo stato avanza quando arrivano conferma e fattura.">
       <div className="pila riempi">
         <FilterBar valori={valori} onChange={(v) => { setValori(v); setPagina(0); }} riepilogo caricando={sagome && !dati} campi={[
           { nome: 'stato', tipo: 'segmenti', etichetta: 'Stato', opzioni: STATI.map((s) => ({ ...s, n: dati?.conteggi[s.value] })) },

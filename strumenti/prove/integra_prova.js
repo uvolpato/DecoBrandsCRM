@@ -26,15 +26,10 @@ const VISTA = { cliente: 'integra_v_clienti', fornitore: 'integra_v_fornitori' }
       const { rows } = await c.query("SELECT entita_id FROM codici_esterni WHERE sistema = 'integra' AND tipo = $1 AND codice = $2", [tipo, codice]);
       const id = rows[0]?.entita_id;
       if (id) {
-        const tabella = tipo === 'cliente' ? 'clienti_versioni' : 'fornitori_versioni';
-        const chiave = tipo === 'cliente' ? 'cliente_id' : 'fornitore_id';
+        // D-224 §19: clienti/fornitori sono solo ruolo, senza versioni da cancellare
         await c.query("SET LOCAL decobrands.pulizia_registro = 'si'");
-        await c.query(`ALTER TABLE ${tabella} DISABLE TRIGGER USER`); // D-46: le versioni non si cancellano
         await c.query('DELETE FROM registro WHERE entita = $1 AND entita_id = $2', [tipo, id]);
         await c.query('DELETE FROM codici_esterni WHERE sistema = $1 AND tipo = $2 AND codice = $3', ['integra', tipo, codice]);
-        await c.query(`UPDATE ${tipo === 'cliente' ? 'clienti' : 'fornitori'} SET versione_corrente_id = NULL WHERE id = $1`, [id]);
-        await c.query(`DELETE FROM ${tabella} WHERE ${chiave} = $1`, [id]);
-        await c.query(`ALTER TABLE ${tabella} ENABLE TRIGGER USER`);
         const { rows: [ruolo] } = await c.query(`DELETE FROM ${tipo === 'cliente' ? 'clienti' : 'fornitori'} WHERE id = $1 RETURNING soggetto_id`, [id]);
         if (ruolo?.soggetto_id) {
           const { rows: [resta] } = await c.query('SELECT (SELECT count(*) FROM clienti WHERE soggetto_id = $1) + (SELECT count(*) FROM fornitori WHERE soggetto_id = $1) AS n', [ruolo.soggetto_id]);
