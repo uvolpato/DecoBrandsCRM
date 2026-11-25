@@ -13,6 +13,7 @@ import { configura } from '../src/main';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { cerca, chiudiInterruttore, importa, TEMPO_AUTO_MS } from '../src/anagrafica-integra';
+import { datiFornitore, type Riga } from '../src/integra';
 import { svuota } from './svuota';
 
 let app: NestExpressApplication;
@@ -438,5 +439,23 @@ describe('rotte', () => {
       .send({ tipo: 'fornitore', id_integra: 170, documento_id: Number(doc.id) }).expect(200);
     expect(ok.body.creato).toBe(true);
     expect(String((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id)).toBe(ok.body.id);
+  });
+});
+
+describe('paese della P.IVA quando Integra non lo dà (D-224 §19)', () => {
+  const riga = (r: Partial<Riga>): Riga => ({
+    id_integra: 1, codice: 'F00001', codice_master: null, ragione_sociale: 'Fornitore Prova',
+    piva: null, codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null,
+    paese: null, email: null, pec: null, codice_agente: null, attivo: true, modificato_il: null, ...r,
+  });
+
+  it('undici cifre senza paese: piva_paese IT', () => {
+    expect(datiFornitore(riga({ piva: '12345678901' })))
+      .toMatchObject({ piva_paese: 'IT', piva_numero: '12345678901' });
+  });
+
+  it('nove cifre senza paese: piva_paese resta vuoto', () => {
+    expect(datiFornitore(riga({ piva: '123456789' })))
+      .toMatchObject({ piva_paese: null, piva_numero: '123456789' });
   });
 });

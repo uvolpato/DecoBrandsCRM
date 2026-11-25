@@ -150,6 +150,22 @@ describe('un giro', () => {
     expect(obsoleto.agente_padre_id).not.toBeNull(); // padre risolto per codice '021'
   });
 
+  it('paese della P.IVA dell\'agente: dalla vista, oppure IT se 11 cifre (D-224 §19)', async () => {
+    await ponte.query(
+      `INSERT INTO public.integra_v_agenti (id_integra, codice, codice_master, ragione_sociale, cognome, nome, piva, codice_fiscale, paese, email, codice_agente_padre, attivo, modificato_il)
+       VALUES (9101, '101', 'M101', 'Tedesco', 'Tedesco', null, '123456789', null, 'DE', null, null, true, '2026-09-04T09:00:00Z'),
+              (9102, '102', 'M102', 'Undici Cifre', 'Undici', null, '12345678901', null, null, null, null, true, '2026-09-04T09:00:00Z'),
+              (9103, '103', 'M103', 'Nove Cifre', 'Nove', null, '123456789', null, null, null, null, true, '2026-09-04T09:00:00Z')`,
+    );
+    await sincronizzaGiro(db, ponte, ora);
+    const tedesco = await db.agenti.findUniqueOrThrow({ where: { codice: '101' }, include: { soggetto: true } });
+    expect(tedesco.soggetto).toMatchObject({ piva_paese: 'DE', piva_numero: '123456789' });
+    const undici = await db.agenti.findUniqueOrThrow({ where: { codice: '102' }, include: { soggetto: true } });
+    expect(undici.soggetto).toMatchObject({ piva_paese: 'IT', piva_numero: '12345678901' });
+    const nove = await db.agenti.findUniqueOrThrow({ where: { codice: '103' }, include: { soggetto: true } });
+    expect(nove.soggetto).toMatchObject({ piva_paese: null, piva_numero: '123456789' });
+  });
+
   it('sedi: sede pura → soggetto senza ruolo + riga sedi; senza padrone → segnalata, niente riga (D-228)', async () => {
     await importaCliente({ id_integra: 700, codice: 'C00700', codice_master: 'MA700', piva: '12345678901' });
     await sincronizzaGiro(db, ponte, ora);

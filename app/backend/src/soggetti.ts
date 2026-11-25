@@ -52,7 +52,9 @@ export function pivaDivisa(piva: string | null, paese: string | null): { piva_pa
   const p = (paese ?? '').toUpperCase();
   const prefisso = /^[A-Z]{2}(?=[A-Z0-9]{2,})/.test(s) ? s.slice(0, 2) : null;
   const numero = prefisso ? s.slice(2) : s;
-  return { piva_paese: prefisso ?? (/^[A-Z]{2}$/.test(p) ? p : null), piva_numero: numero || null };
+  const paeseDato = prefisso ?? (/^[A-Z]{2}$/.test(p) ? p : null);
+  // D-224 §19: P.IVA italiana senza stato in Integra
+  return { piva_paese: paeseDato ?? (/^\d{11}$/.test(numero) ? 'IT' : null), piva_numero: numero || null };
 }
 
 /** P.IVA per la visualizzazione: «IT 01234567890» (D-224 §19). */
