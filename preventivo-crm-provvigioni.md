@@ -1,7 +1,7 @@
 # Preventivo — CRM Ordini a Fornitore, Bollettini e Provvigioni (Decobrands)
 
 **Redatto da:** Ugo Volpato — AI Consultant
-**Data:** 04/09/2026 — **aggiornato il 15/11/2026**: versione **0.2.7** in preparazione (versioni 0.2.1 → 0.2.6 consegnate e provate sui documenti veri); variazioni §5 salite a 137 h con V19…V25: documenti in coda e lettura, riconoscimento di fornitore e cliente, anagrafica del vecchio CRM e agenzie, percentuali dal flusso, correzione dei dati letti, sconto di riga e importo calcolato, filtro per stato nell'abbinamento; V18 resta il collaudo delle onde 0–2, fuori dai totali. Il 13/11/2026: versione **0.2.0** consegnata e provata per i documenti veri; collaudo con le onde 0, 0 bis, 1, 2 e i pacchetti scelti (3-01, 3-07, 3-09, 5-01, 5-04, 5-05, 6-01); variazioni §5 a 92 h con F7-A0, F7-A3, F7-A5, F7-A6 e F7-A7. Aggiornato il 19/10/2026 (variazioni da approvare §5: 59 h, con accesso Microsoft 365, registro unico e database ponte; grafica del prototipo ufficiale, margine 18 h, calcoli solo sul backend) e il 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato)
+**Data:** 04/09/2026 — **aggiornato il 25/11/2026**: versione **0.2.20** consegnata (versioni 0.2.1 → 0.2.20 consegnate e provate sui documenti veri); variazioni §5 salite a **368 h** con V26…V48: onde del 15, 16 e 17/11 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore, righe della nota di credito, apertura della pratica dalla ricerca, raggruppamento e scaglioni, quota pagata nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica), una sola sessione per utente e preavviso nel deploy; **anagrafica come Integra** (P0…P8, 73 h) e **Distribuzione** (PD1…PD6, 54 h). **6 h approvate** da Ugo il 25/11/2026 (linee: P5a e P5d), **362 h da approvare**; V18 resta il collaudo delle onde 0–2, fuori dai totali. Il 15/11/2026 la versione **0.2.7** (variazioni 137 h con V19…V25: documenti in coda e lettura, riconoscimento di fornitore e cliente, anagrafica del vecchio CRM e agenzie, percentuali dal flusso, correzione dei dati letti, sconto di riga e importo calcolato, filtro per stato nell'abbinamento). Il 13/11/2026: versione **0.2.0** consegnata e provata per i documenti veri; collaudo con le onde 0, 0 bis, 1, 2 e i pacchetti scelti (3-01, 3-07, 3-09, 5-01, 5-04, 5-05, 6-01); variazioni §5 a 92 h con F7-A0, F7-A3, F7-A5, F7-A6 e F7-A7. Aggiornato il 19/10/2026 (variazioni da approvare §5: 59 h, con accesso Microsoft 365, registro unico e database ponte; grafica del prototipo ufficiale, margine 18 h, calcoli solo sul backend) e il 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato)
 **Cliente:** Decobrands S.r.l. (da confermare)
 **Modalità di sviluppo:** assistita da AI (analisi, generazione e codifica tramite modelli AI)
 
@@ -19,7 +19,7 @@ Web app full-stack con **lo stesso stack del Portale B2B Luis** (**Next.js 16 + 
 
 La **sostituzione della Gestione Ordini** (ordini cliente, CSV Integra) è prevista in una fase successiva, **esclusa** da questo preventivo (spec §17).
 
-Riferimento tecnico: `specifica-crm-provvigioni.md` v5.4 (stack §3.4, §16.3; ingresso documenti §6.5; registro delle decisioni §19) · piano: `piano-lavoro-crm.md` v1.8 · sintesi: `PRD-crm-provvigioni.md` · prototipo ufficiale: `prototipo-alternativo/`.
+Riferimento tecnico: `specifica-crm-provvigioni.md` v9.13 (stack §3.4, §16.3; ingresso documenti §6.5; anagrafica e linee §4.2; registro delle decisioni §19) · piano: `piano-lavoro-crm.md` v2.17 · Distribuzione: `piano-distribuzione.md` · sintesi: `PRD-crm-provvigioni.md` · prototipo ufficiale: `prototipo-alternativo/`.
 
 ## 2. Tariffe applicate (indicative, mercato Italia)
 
@@ -61,12 +61,19 @@ La colonna "Ore (AI)" è la stima con sviluppo assistito; "Ore (senza AI)" è il
 | 12 | **Margine di rischio (25 %)**: imprevisti su lettura documenti, server GPU, accesso e dati reali. Riserva usata solo se necessaria e rendicontata a ore | 18 | 46 | € 990,00 |
 | **Subtotale da svolgere** | | **89** | **228** | **€ 4.895,00** |
 
+**Consegna:** alla data di questo aggiornamento sono state **consegnate e provate sui documenti veri le versioni 0.2.1 → 0.2.20** (ingresso documenti, correzione dei dati letti, pratiche, bollettini, liquidazioni e Analisi, anagrafiche, gestione, collaudo e pubblicazione). Le ore di questa sezione sono la **stima di preventivo** e non cambiano: il lavoro fatto dopo la specifica iniziale, che è la parte più grossa, sta nelle **variazioni §5**, ognuna approvata a parte.
+
 ## 5. Variazioni da approvare (fuori preventivo)
 
 Funzioni nate dal confronto con il cliente dopo la specifica iniziale e già presenti nel
-prototipo ufficiale, più quelle nate dal collaudo sui documenti veri e dal primo uso reale
-(V13…V25). Le voci V19…V25 raggruppano per argomento il lavoro delle versioni 0.2.1 → 0.2.7
-(non una riga per commit). Si sviluppano **solo se approvate**; ognuna è indipendente dalle altre.
+prototipo ufficiale, più quelle nate dal collaudo sui documenti veri e dal primo uso reale, e le
+decisioni del 24 e 25/11/2026 (anagrafica come Integra, linee, Distribuzione). Si sviluppano
+**solo se approvate**; ognuna è indipendente dalle altre.
+
+### 5.1 Fino al 15/11/2026 (V1…V25)
+
+Le voci V19…V25 raggruppano per argomento il lavoro delle versioni 0.2.1 → 0.2.7 (non una riga per
+commit).
 
 | # | Attività (piano) | Perché | Ore (AI) | Importo (AI) |
 |---|---|---|---|---|
@@ -95,10 +102,65 @@ prototipo ufficiale, più quelle nate dal collaudo sui documenti veri e dal prim
 | V23 | **Correzione dei dati letti** (F7-A12): testata su tre righe con cliente e fornitore letto (pulsante ›), somma delle righe con avviso, cliente scelto che resta nel campo, riepilogo dell'affidabilità | l'operatore deve vedere subito cosa ha letto il modello, dove sta nel documento e se le righe sommano all'importo (versione 0.2.2) | 5 | € 275,00 |
 | V24 | **Sconto di riga e importo calcolato o letto** (F7-A13): sconto percentuale nelle righe lette e corrette (D-178); importo di riga calcolato se non letto, con «Usa … €» quando il letto è discorde (D-179) | alcuni fornitori stampano prezzo e sconto separati e l'importo va distinto fra letto (da controllare) e calcolato, che il browser non manda mai (V12, D-178, D-179) | 6 | € 330,00 |
 | V25 | **Filtro per stato nella ricerca delle pratiche** per l'abbinamento, secondo il tipo del documento (D-177) (F7-A14) | un ordine si abbina a una pratica con solo l'ordine, una fattura a una confermata, una nota di credito a una fatturata; il filtro lo applica il server (V12, D-177) | 4 | € 220,00 |
-| | **Totale variazioni** | | **137** | **€ 7.535,00** |
+| | **Totale V1…V25** | | **137** | **€ 7.535,00** |
 
-Sulle variazioni approvate vale lo stesso margine di rischio del 25 % (fino a 34 h, € 1.870,00),
-usato solo se serve e rendicontato a ore.
+### 5.2 Dal 15/11/2026 (V26…V48)
+
+Le voci V26…V31 raggruppano per argomento il lavoro delle onde del 15, 16 e 17/11 (versioni
+0.2.8 → 0.2.13); V32 è l'ora del server; V33…V42 sono i pacchetti dell'**anagrafica come Integra**
+(§10.3 del piano); V43…V48 sono i pacchetti della **Distribuzione** (§10.4). Stato: *approvata* =
+ore confermate da Ugo; *da approvare* = ore stimate, non ancora confermate.
+
+| # | Attività (piano) | Perché | Stato | Ore (AI) | Importo (AI) |
+|---|---|---|---|---|---|
+| V26 | **Sconto medio, spese in fattura e valori congelati** della provvigione (F7-A16) | lo scaglione si sceglie dallo sconto medio letto, le spese non entrano nella base salvo richiesta del fornitore, e i valori si congelano alla chiusura (D-182, D-183, D-194) | da approvare | 14 | € 770,00 |
+| V27 | **Documenti e coda, filtri e ricerca delle pratiche, visualizzatore del PDF** (F7-A18, F7-A19, F7-A20) | importo letto pari a zero su riga che vale = «non letto», tutti gli ordini nella testata della pratica, importi calcolati in blocco, riquadro sul valore nel PDF con zoom, voci più chiare in Oggi, riferimenti giusti nelle email, tendina dell'anno nelle Liquidazioni (D-177…D-196) | da approvare | 20 | € 1.100,00 |
+| V28 | **Righe della nota di credito, raggruppamento per lo scaglione, scaglioni corretti** (F7-A21, F7-A23, F7-A24, F7-A26) | la nota si registra con le sue righe e lo sconto medio si ricalcola sulla differenza; il fornitore può raggruppare per sconto di riga; scaglioni «solo sconti esatti» e «da soglia in su» come nel vecchio CRM (D-197, D-199, D-200, D-202) | da approvare | 31 | € 1.705,00 |
+| V29 | **Apertura della pratica dalla ricerca, in una scheda a parte** (F7-A22) | l'operatore apre la pratica senza perdere il documento che sta correggendo (D-198) | da approvare | 4 | € 220,00 |
+| V30 | **Quota pagata e più righe per la stessa fattura nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica** (F7-A25, F7-A27, F7-A28, F7-A29) | il bollettino può pagare in parte e citare più volte la stessa fattura; un documento «agg.» sostituisce quello registrato; senza subagente la provvigione è tutta di Decobrands; una pratica si annulla o, se non contabilizzata, si elimina (D-201, D-204…D-207) | da approvare | 26 | € 1.430,00 |
+| V31 | **Una sola sessione per utente, uscita automatica al timeout, preavviso di aggiornamento nel deploy** (F7-A30, F7-A31) | due computer non restano collegati insieme e l'app esce da sola a sessione scaduta; chi sta lavorando sa prima quando il CRM si aggiorna (D-216, D-217) | da approvare | 7 | € 385,00 |
+| V32 | **Ora unica del server** nelle date e nelle ore (F7-A17) | le ore scritte e rilette non hanno scarto e «oggi» è uno solo, in ora italiana (D-181) | da approvare | 2 | € 110,00 |
+| V33 | **Primo documento di una pratica già conferma**, predefinito per fornitore (P0) | alcuni fornitori mandano prima la conferma: niente segnalazione falsa «manca l'ordine» (D-223) | da approvare | 5 | € 275,00 |
+| V34 | **Codice del fornitore sul soggetto**, ereditato dal cliente, e **ricerca guidata del cliente** (P7) | il codice vale per tutte le sedi ma si può cambiare sul singolo cliente; il cliente si trova per codice, P.IVA, indirizzo o nome, con la sede giusta (D-227, D-229) | da approvare | 8 | € 440,00 |
+| V35 | **Anagrafica sullo schema di Integra** (P1) | P.IVA divisa in paese e numero, ruoli senza versioni, agenti e subagenti in una tabella, sedi, linea sui dati, fotografia leggera sulla pratica (D-224, D-225, D-226) | da approvare | 8 | € 440,00 |
+| V36 | **Import da Integra e svuotamento controllato** (P2) | si riparte dalla verità di Integra, con copia del database prima e controlli dopo (D-228) | da approvare | 8 | € 440,00 |
+| V37 | **Backend di anagrafica e linee** (P3) | letture e scritture di soggetti, clienti, fornitori, agenti e sedi; la linea entra nei calcoli; il codice 030 non è un subagente da pagare (D-224, D-225, D-226) | da approvare | 12 | € 660,00 |
+| V38 | **Pagine di anagrafica e linee** (P4) | P.IVA divisa, sedi e linea nelle anagrafiche, scelta della linea nelle viste di periodo (D-224, D-226) | da approvare | 10 | € 550,00 |
+| V39 | **Collaudo dell'anagrafica come Integra** (P5) | prove complete, stessi numeri del prototipo, tablet (D-223…D-230) | da approvare | 8 | € 440,00 |
+| V40 | **Linea dove mancava**: solleciti, bollettino di dettaglio e «sede di …» (P5a) | solleciti e bollettino seguono la linea; la scheda del padrone mostra le sue sedi (D-226) | **approvata il 25/11/2026** | 4 | € 220,00 |
+| V41 | **Documentazione delle linee** (P5d) | specifica, guida, piano e pagine allineati alla linea | **approvata il 25/11/2026** | 2 | € 110,00 |
+| V42 | **Allineamento con Integra e storico per campo** (P8) | ogni minuto le modifiche, ogni notte il confronto completo; una riga per campo con autore «Integra», righe sparite mai cancellate, scheda *Storico* e *Allinea ora* (D-230) | da approvare | 8 | € 440,00 |
+| V43 | **Viste di Integra per articoli e giacenze** (PD1) | gli articoli e le giacenze si leggono dal ponte, senza fogli Excel (D-231, D-233) | da approvare | 6 | € 330,00 |
+| V44 | **Anagrafica articoli in sola lettura, alias e kit** (PD2) | l'articolo deve stare in anagrafica per importare un documento di Distribuzione; alias e kit si risolvono alla conferma dell'associazione (D-231, D-232) | da approvare | 10 | € 550,00 |
+| V45 | **Giacenze e impegni** (PD3) | disponibile = giacenza meno impegni, sempre allineato alla vista di Integra (D-233) | da approvare | 8 | € 440,00 |
+| V46 | **Ordini cliente ed esportazione per Integra** (PD4) | pallino verde/rosso per riga, esportazione a 28 colonne con gli impegni (D-231, D-232) | da approvare | 12 | € 660,00 |
+| V47 | **Margine e Analisi della Distribuzione** (PD5) | prezzo meno costo da Integra, indicatori tenuti separati da quelli dell'agenzia (D-222) | da approvare | 10 | € 550,00 |
+| V48 | **Collaudo della Distribuzione** (PD6) | prove complete e stessi numeri del prototipo (D-231…D-233) | da approvare | 8 | € 440,00 |
+| | **Totale V26…V48** | | | **231** | **€ 12.705,00** |
+| | di cui **approvate** (V40, V41) | | | **6** | **€ 330,00** |
+| | di cui **da approvare** | | | **225** | **€ 12.375,00** |
+
+### 5.3 Totale delle variazioni
+
+| Voce | Ore | Importo |
+|---|---|---|
+| V1…V25 (fino al 15/11/2026) | 137 | € 7.535,00 |
+| V26…V48 (dal 15/11/2026) | 231 | € 12.705,00 |
+| di cui approvate (V40, V41) | 6 | € 330,00 |
+| di cui da approvare | 362 | € 19.910,00 |
+| **Totale variazioni** | **368** | **€ 20.240,00** |
+
+Sulle variazioni vale lo stesso margine di rischio del 25 % (fino a 92 h, € 5.060,00), usato solo
+se serve e rendicontato a ore.
+
+**Ore da definire (Ugo), fuori dai totali:** il lavoro consegnato dopo il 15/11 che il piano non
+riporta come attività con ore — posta in uscita configurabile anche dal server (D-209), pagina di
+attesa durante gli aggiornamenti e riavvio dei servizi (D-210…D-215), email con lo stile del portale
+e logo incorporato (D-211, D-214), superutente senza livelli nelle aree (D-208), Guida che cambia
+argomento senza rimontare la pagina (D-218). Come V18 restano fuori dai totali finché Ugo non
+decide le ore.
+
+---
 
 ## 6. Riepilogo economico
 
@@ -107,9 +169,25 @@ usato solo se serve e rendicontato a ore.
 | Attività già svolte | 16 | € 1.280,00 |
 | Attività da svolgere (incluso margine 18 h) | 89 | € 4.895,00 |
 | **Totale del preventivo** | **105** | **€ 6.175,00** |
-| Variazioni da approvare (§5), tutte | 137 | € 7.535,00 |
-| **Totale con tutte le variazioni** | **242** | **€ 13.710,00** |
-| Margine sulle variazioni (riserva, solo se usato) | fino a 34 | fino a € 1.870,00 |
+| Variazioni §5, tutte | 368 | € 20.240,00 |
+| — di cui **approvate** (V40, V41) | 6 | € 330,00 |
+| — di cui **da approvare** | 362 | € 19.910,00 |
+| **Totale con tutte le variazioni** | **473** | **€ 26.415,00** |
+| Margine sulle variazioni (riserva, solo se usato) | fino a 92 | fino a € 5.060,00 |
+
+**Il conto, per controllo.**
+
+| Voce | Conteggio | Importo |
+|---|---|---|
+| Attività già svolte | 16 h × € 80,00 | € 1.280,00 |
+| Attività da svolgere | 71 h × € 55,00 | € 3.905,00 |
+| Margine di rischio di quelle attività | 18 h × € 55,00 | € 990,00 |
+| **Totale del preventivo** | 16 + 71 + 18 = **105 h** | € 1.280,00 + € 4.895,00 = **€ 6.175,00** |
+| Variazioni approvate | 6 h × € 55,00 | € 330,00 |
+| Variazioni da approvare | 362 h × € 55,00 | € 19.910,00 |
+| **Totale variazioni** | 6 + 362 = **368 h** | € 330,00 + € 19.910,00 = **€ 20.240,00** |
+| **Totale con tutte le variazioni** | 105 + 368 = **473 h** | € 6.175,00 + € 20.240,00 = **€ 26.415,00** |
+| Margine sulle variazioni (25 %) | 368 × 0,25 = **92 h** (arrotondate in difetto) | 92 h × € 55,00 = **€ 5.060,00** |
 
 **Riferimento senza AI** — lo sviluppo tradizionale richiederebbe **228 ore** (≈ 2,6× le ore assistite, margine incluso): 228 h × € 70,00 = **€ 15.960,00**, per un totale di **€ 17.240,00** (€ 1.280,00 già svolto + € 15.960,00 sviluppo).
 
@@ -120,7 +198,7 @@ L'approccio assistito da AI consente un **risparmio di € 11.065,00** sul solo 
 - ⚠ **Ogni calcolo e operazione sensibile si esegue sul server, dai dati del database, mai da dati presi dal frontend** (spec V12, D-28): è compreso nelle ore delle attività 4 e 5.
 
 - Le ore della sezione "già svolte" sono una **stima** del tempo impiegato (analisi, specifica, prototipo e iterazioni); da confermare.
-- **Ingresso documenti senza n8n (attività 7)**: sostituisce l'integrazione del modulo ordini cliente (6 h) prevista nella versione precedente; la lettura dei documenti non passa più dalla pipeline n8n + LlamaIndex della Gestione Ordini ma da GLM-OCR in locale: nessun costo per pagina, documenti che non escono dall'azienda, regole nel codice del CRM.
+- **Ingresso documenti senza n8n (attività 7)**: sostituisce l'integrazione del modulo ordini cliente (6 h) prevista nella versione precedente; la lettura dei documenti non passa più dalla pipeline n8n + LlamaIndex della Gestione Ordini ma da un servizio di lettura scelto da un menu, con il **connettore locale GLM-OCR** pronto e acceso quando arriva il server con la scheda grafica: nessun costo per pagina, documenti che non escono dall'azienda, regole nel codice del CRM. Le ore dell'attività non cambiano.
 - **Server GPU** per GLM-OCR: hardware, sistema operativo e driver a carico del cliente; l'attività 7 copre installazione del servizio di lettura e taratura iniziale.
 - **Stack allineato al Portale B2B Luis** (spec §16.3): il riuso di accesso, sicurezza, registro eventi e configurazione di pubblicazione riduce le attività 1, 2 e 9 di **5 ore**, reinvestite nella **prova di lettura dei documenti fornitore** (attività 11), principale rischio tecnico del progetto.
 - **Margine di rischio 25 % (18 h, € 990,00)**: copre gli imprevisti più probabili (formati dei documenti fornitore, casella di posta per le password provvisorie, dati reali diversi dal seed). È una riserva: si consuma solo se serve e viene rendicontata a ore; le ore non usate non vengono fatturate.
@@ -132,7 +210,7 @@ L'approccio assistito da AI consente un **risparmio di € 11.065,00** sul solo 
 - Il costo ridotto dello sviluppo riflette la **velocizzazione dell'AI**, non una riduzione di qualità o delle garanzie.
 - Tariffe indicative e personalizzabili; **IVA esclusa**.
 - Fatture su più ordini e ordini fatturati in più tranche sono **inclusi** (spec §5.9, documenti a ponte).
-- **Esclusa la sostituzione della Gestione Ordini** (ordini cliente, controlli articoli/alias/kit, giacenze, CSV Integra, spegnimento di n8n): fase successiva, da quotare a parte dopo la messa in esercizio del CRM (spec §17).
+- **Esclusa la sostituzione della Gestione Ordini** (spostamento degli ordini cliente dal vecchio programma e spegnimento di n8n): fase successiva, da quotare a parte dopo la messa in esercizio del CRM (spec §17). La **Distribuzione** (articoli, alias e kit, giacenze, ordini cliente, esportazione per Integra, margine) non è più solo un ampliamento: si fa adesso ed è quotata a parte nelle variazioni **V43…V48** (§5.2), dopo i pacchetti dell'anagrafica come Integra.
 - **Esclusioni** (backlog spec §13): riga bollettino con solo totale cliente (B2), **popolamento dei dati storici dagli Excel manuali** (B6). Il consolidamento sconto (B4) è già definito nella specifica.
 - **Percentuali con data di validità (B3) ed eccezioni personali (B1)**: non più escluse, sono la variazione V3 (§5).
 - **Analisi e lavoro di prototipazione dopo il 15/10/2026** (prototipo ufficiale, PRD, regole del subagente, documenti della fase LLM): non conteggiati nelle attività già svolte; da concordare.
