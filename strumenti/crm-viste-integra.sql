@@ -178,6 +178,43 @@ WHERE d.azi_cdazi = '001'
   AND cld.cli_cdcli > 0;
 
 -- ----------------------------------------------------------------------------
+-- Articoli (Distribuzione, PD1, D-219): dal catalogo `prodotti` di Integra, in sola lettura.
+--   codice      = prodotti.pro_cod      (codice anagrafica, la chiave)
+--   codice2     = prodotti.pro_cod2     (EAN / codice esterno; null se vuoto)
+--   descrizione = prodotti.prodescr     (DA VERIFICARE: prodescr o pro_descr)
+--   um          = prodotti.pro_umicod   (unità di misura)
+--   famiglia, fornitore_abituale, attivo = DA VERIFICARE su Integra (v. sotto)
+-- ----------------------------------------------------------------------------
+DROP VIEW IF EXISTS public.integra_v_articoli;
+
+CREATE VIEW public.integra_v_articoli AS
+SELECT p.pro_cod                                     AS codice,
+       NULLIF(trim(p.pro_cod2), '')                  AS codice2,
+       NULLIF(trim(p.prodescr), '')                  AS descrizione,
+       NULLIF(trim(p.pro_umicod), '')                AS um,
+       NULL::varchar(100)                            AS famiglia,           -- DA VERIFICARE: tabella classivoci
+       NULL::varchar(20)                             AS fornitore_abituale, -- DA VERIFICARE: campo su prodotti?
+       NULL::boolean                                 AS attivo              -- DA VERIFICARE: probabile pro_obsoleto = 0
+FROM integra.prodotti p;
+
+-- ----------------------------------------------------------------------------
+-- Giacenze (Distribuzione, PD1, D-219): dal magazzino `maginv`/`maginvt` di Integra, in sola lettura.
+--   NESSUNA colonna è verificata: le sorgenti vanno confermate su Integra (v. sotto).
+--   Riferimento per la verifica: la Gestione Ordini legge le giacenze dall'XLSX
+--   «Esportazione valorizzata magazzino» (colonne `procod`, `wmat_disponibile`/`wmat_esistenza`);
+--   qui NON si inventano i nomi delle colonne delle foreign table maginv/maginvt.
+-- ----------------------------------------------------------------------------
+DROP VIEW IF EXISTS public.integra_v_giacenze;
+
+CREATE VIEW public.integra_v_giacenze AS
+SELECT NULL::varchar(20)                             AS articolo,   -- DA VERIFICARE: codice articolo
+       NULL::varchar(20)                             AS magazzino,  -- DA VERIFICARE: deposito
+       NULL::numeric                                 AS quantita,   -- DA VERIFICARE: disponibile
+       NULL::timestamptz                             AS data        -- DA VERIFICARE: data aggiornamento
+FROM integra.maginv
+WHERE false;
+
+-- ----------------------------------------------------------------------------
 -- Permessi: l'app legge SOLO le viste, in sola lettura (D-100).
 --   crm_lettura  = utente del ponte in esercizio (§4.5), se esiste
 --   decobrands   = utente dell'app (DATABASE_URL); in esercizio è questo
@@ -187,6 +224,6 @@ DO $$
 DECLARE r text;
 BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('crm_lettura', 'decobrands') LOOP
-    EXECUTE format('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni TO %I', r);
+    EXECUTE format('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni, public.integra_v_articoli, public.integra_v_giacenze TO %I', r);
   END LOOP;
 END $$;

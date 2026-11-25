@@ -47,7 +47,7 @@ async function creaRuolo(pool: Pool) {
   }
   try {
     await pool.query('GRANT CONNECT ON DATABASE decobrands_ponte_prova TO crm_lettura');
-    await pool.query('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni TO crm_lettura');
+    await pool.query('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni, public.integra_v_articoli, public.integra_v_giacenze TO crm_lettura');
   } catch {
     console.log('avviso: privilegi non concessi al ruolo crm_lettura (permessi insufficienti)');
     return false;
@@ -59,7 +59,7 @@ async function main() {
   await ammin();
   const pool = new Pool({ connectionString: urlDatabase('decobrands_ponte_prova') });
   try {
-    await pool.query('DROP TABLE IF EXISTS public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti CASCADE');
+    await pool.query('DROP TABLE IF EXISTS public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_articoli, public.integra_v_giacenze CASCADE');
     await pool.query(sql);
     const ruoloOk = await creaRuolo(pool);
 
@@ -122,7 +122,33 @@ async function main() {
       );
     }
 
-    console.log(`ponte-prova: ${clienti.length} clienti, ${fornitori.length} fornitori, ${agenti.length} agenti, ${destinazioni.length} destinazioni in decobrands_ponte_prova (schema public)`);
+    // PD1: articoli e giacenze finti (nessun dato vero), per far lavorare PD2/PD3.
+    const articoli = [
+      { codice: 'ART-0001', codice2: '8000000000017', descrizione: 'Articolo di prova 1', um: 'PZ', famiglia: null, fornitore_abituale: null, attivo: true },
+      { codice: 'ART-0002', codice2: '8000000000024', descrizione: 'Articolo di prova 2', um: 'PZ', famiglia: 'FAM-PROVA', fornitore_abituale: null, attivo: true },
+      { codice: 'ART-0003', codice2: null, descrizione: 'Articolo di prova 3 (senza EAN)', um: 'CF', famiglia: null, fornitore_abituale: 'FOR-PROVA', attivo: false },
+    ];
+    for (const a of articoli) {
+      await pool.query(
+        `INSERT INTO public.integra_v_articoli (codice, codice2, descrizione, um, famiglia, fornitore_abituale, attivo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [a.codice, a.codice2, a.descrizione, a.um, a.famiglia, a.fornitore_abituale, a.attivo],
+      );
+    }
+    const giacenze = [
+      { articolo: 'ART-0001', magazzino: '001', quantita: 100 },
+      { articolo: 'ART-0002', magazzino: '001', quantita: 25.5 },
+      { articolo: 'ART-0003', magazzino: '002', quantita: 0 },
+    ];
+    for (const g of giacenze) {
+      await pool.query(
+        `INSERT INTO public.integra_v_giacenze (articolo, magazzino, quantita, data)
+         VALUES ($1,$2,$3,$4)`,
+        [g.articolo, g.magazzino, g.quantita, '2026-09-04T09:00:00Z'],
+      );
+    }
+
+    console.log(`ponte-prova: ${clienti.length} clienti, ${fornitori.length} fornitori, ${agenti.length} agenti, ${destinazioni.length} destinazioni, ${articoli.length} articoli, ${giacenze.length} giacenze in decobrands_ponte_prova (schema public)`);
     console.log(`ruolo crm_lettura: ${ruoloOk ? 'creato/privilegiati' : 'avviso: controlla permessi'}`);
   } catch (e) {
     console.error('errore:', (e instanceof Error ? e.message : String(e)).replace(/postgres(?:ql)?:\/\/\S+/gi, '[indirizzo rimosso]').replace(/password\s*=\s*\S+/gi, 'password=[rimossa]'));

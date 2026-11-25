@@ -6,6 +6,8 @@ DROP TABLE IF EXISTS public.integra_v_fornitori;
 DROP TABLE IF EXISTS public.integra_v_clienti;
 DROP TABLE IF EXISTS public.integra_v_agenti;
 DROP TABLE IF EXISTS public.integra_v_destinazioni;
+DROP TABLE IF EXISTS public.integra_v_articoli;
+DROP TABLE IF EXISTS public.integra_v_giacenze;
 
 CREATE TABLE public.integra_v_clienti (
   id_integra integer NOT NULL,
@@ -86,3 +88,27 @@ CREATE TABLE public.integra_v_destinazioni (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS integra_v_destinazioni_id_integra_key ON public.integra_v_destinazioni (id_integra);
+
+-- Articoli (PD1, D-219): stesse colonne della vista vera integra_v_articoli (famiglia/fornitore/attivo
+-- come «da verificare», qui popolati a piacere per far lavorare PD2). Nessun dato vero.
+CREATE TABLE public.integra_v_articoli (
+  codice varchar(20) NOT NULL,
+  codice2 varchar(30),
+  descrizione varchar(170),
+  um varchar(10),
+  famiglia varchar(100),
+  fornitore_abituale varchar(20),
+  attivo boolean DEFAULT true
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS integra_v_articoli_codice_key ON public.integra_v_articoli (codice);
+
+-- Giacenze (PD1, D-219): stesse colonne della vista vera integra_v_giacenze. Nessun dato vero.
+CREATE TABLE public.integra_v_giacenze (
+  articolo varchar(20) NOT NULL,
+  magazzino varchar(20),
+  quantita numeric,
+  data timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS integra_v_giacenze_articolo_key ON public.integra_v_giacenze (articolo);

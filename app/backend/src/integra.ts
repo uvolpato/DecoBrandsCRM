@@ -79,6 +79,25 @@ export interface RigaSede {
   modificato_il: Date | null;
 }
 
+/** Riga della vista `integra_v_articoli` (Distribuzione, PD1, D-219): sola lettura, nessuna tabella nel CRM. */
+export interface RigaArticolo {
+  codice: string | null;
+  codice2: string | null;
+  descrizione: string | null;
+  um: string | null;
+  famiglia: string | null;
+  fornitore_abituale: string | null;
+  attivo: boolean | null;
+}
+
+/** Riga della vista `integra_v_giacenze` (Distribuzione, PD1, D-219): sola lettura, nessuna tabella nel CRM. */
+export interface RigaGiacenza {
+  articolo: string | null;
+  magazzino: string | null;
+  quantita: string | null; // numeric dal ponte, arriva come stringa
+  data: Date | null;
+}
+
 // Colonne in un punto solo: col ponte vero si cambia solo qui.
 // ponytail: colonne da confermare col ponte vero, F0-A8
 export const VISTE: Record<Vista, { vista: string; colonne: string[] }> = {
