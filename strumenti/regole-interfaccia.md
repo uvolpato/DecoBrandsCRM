@@ -111,10 +111,17 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
     colore della schermata d'accesso e uno spinner.
 
 ## Documenti (PDF)
-31. **Il PDF si vede tutto e si scorre**; scegliendo un campo si va alla sua pagina e lo si
+31. **Il PDF si vede tutto e si scorre**; scegliendo un campo si va alla sua pagina e lo
     evidenzia.
 32. **Conservare la risposta completa del servizio di lettura** (solo sul server) per ricavare
     campi nuovi senza rileggere (D-170).
+34. **Pallino verde/rosso sulle righe con articoli** (D-232, 25/11/2026): ogni riga di un documento
+    che porta articoli mostra un **pallino verde** se il codice è in anagrafica (o in alias/kit) e
+    **rosso** se non lo è, come la Gestione Ordini (`pall-ok`/`pall-ko`). I rossi si risolvono nel
+    punto in cui si decide dell'ordine — conferma dell'associazione o creazione della pratica (alias
+    verso un codice esistente, kit esploso nei componenti) — non all'esportazione; i codici davvero
+    nuovi si creano in Integra e il CRM li segnala. Vale anche nelle righe lette della finestra di
+    correzione.
 
 ## Elenchi
 33. **La chiave di una riga è l'id, mai il nome** (Ugo, 25/11/2026): con l'anagrafica di Integra due

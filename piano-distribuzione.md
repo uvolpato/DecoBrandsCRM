@@ -1,7 +1,9 @@
 # Piano Distribuzione — cosa serve al CRM per la vendita diretta, rispetto alla Gestione Ordini
 
-**Versione:** 1.0 – 25/11/2026. **Modello:** DeepSeek V4 pro. **Solo analisi e documento**: nessun
-codice, nessuna migrazione.
+**Versione:** 1.1 – 25/11/2026. **Decisioni di Ugo (D-231…D-233):** la Distribuzione si fa adesso
+(supera D-08 per la Distribuzione), pallino verde/rosso per riga e alias/kit alla conferma
+dell'associazione, giacenze dalla vista di Integra. Il resto del §5 resta aperto. **Modello:**
+DeepSeek V4 pro. **Solo analisi e documento**: nessun codice, nessuna migrazione.
 
 **Scopo.** Nella linea **Distribuzione** (D-226) Decobrands compra e rivende: per importare un
 documento di Distribuzione **ogni articolo deve essere in anagrafica**. Serve quindi l'**anagrafica
@@ -229,7 +231,7 @@ Campi minimi attesi (dall'import XLSX che fa oggi la GO, `routes/articoli.js:10`
 | Vista | Campi | Stato |
 |---|---|---|
 | `v_articoli` | `pro_cod` (codice), `prodescr` (descrizione), `pro_cod2` (EAN/codice esterno), `pro_umicod` (UM) + **famiglia** (`classivoci`) | **da creare** (famiglia **da verificare**) |
-| `v_giacenze` | codice, disponibile (`maginv`) | **da creare** (più frequente, 15 s) |
+| `v_giacenze` (`integra_v_giacenze`) | codice, disponibile (`maginv`) | **da creare** (più frequente, 15 s) — **decisione D-233: si legge dalla vista, niente Excel** |
 | UM e conversioni | elenco UM + fattore | **da verificare** |
 | Listini di vendita | articolo, prezzo, validità (`listest`/`listini`) | **da verificare** |
 | Costi di acquisto | articolo, costo (ultimo/medio), validità | **da verificare** |
@@ -244,6 +246,9 @@ Campi minimi attesi (dall'import XLSX che fa oggi la GO, `routes/articoli.js:10`
   codice vecchio.
 - **Kit** = tabella del CRM: `kit_testata`/`kit_dettaglio` (articolo → componenti × quantità),
   applicato quando il disponibile è 0 o assente. Come la GO (`init.js:168/178`) e il prototipo.
+- **Quando si risolvono (D-232):** alias e kit si risolvono **alla conferma dell'associazione (o alla
+  creazione della pratica)**, non all'esportazione: è lì che l'operatore vede i pallini rossi e decide.
+  I codici davvero nuovi si creano in **Integra** (D-219) e il CRM li segnala.
 - **Codice del fornitore per l'articolo**: per gli articoli vale il codice che il documento porta
   (`codice_fornitore` sulla riga); si risolve in anagrafica con `codice`/`codice_esterno`/alias.
   È diverso dal «codice del fornitore per il cliente» (D-227), che riguarda i soggetti, non gli
@@ -260,9 +265,10 @@ Integra le espone.
 - **Cosa fa la GO:** `articoli-check` (`routes/ordini.js:269`) marca la riga; nella lista conta
   `righe_no_anagrafica` (`listaSQL`, `routes/ordini.js:60`). L'operatore corregge il codice a mano,
   senza una procedura guidata; non c'è legame con gli alias.
-- **Cosa si propone per il CRM:** all'import il controllo articoli segna ogni riga
-  *in anagrafica / alias → nuovo / kit / non trovato* (pallino verde/rosso, come già il prototipo
-  `viste-vendita.js:18`). Se non trovato:
+- **Cosa si propone per il CRM (deciso, D-232):** all'import ogni riga porta un **pallino
+  verde/rosso** (verde = articolo in anagrafica/alias/kit, rosso = non trovato), come la GO
+  (`ordine.ejs`, classi `pall-ok`/`pall-ko`) e il prototipo (`viste-vendita.js:18`). Alias e kit si
+  risolvono **alla conferma dell'associazione o alla creazione della pratica**. Se non trovato:
   1. si propone l'**alias** più vicino (codice o EAN simile), che l'operatore conferma e salva
      (`codici_alias`);
   2. se è un codice davvero nuovo, si **segnala** per crearlo in **Integra** (mai nel CRM, D-219/D-100):
@@ -290,10 +296,10 @@ Distribuzione si appoggia su di essi, non li ripete.
 
 | Pacchetto | Scopo | Dipende da | File/tabelle | Modello | Ore* |
 |---|---|---|---|---|---|
-| **PD1** — Viste di Integra per articoli e giacenze | creare nel ponte `v_articoli` (+ famiglia se c'è), `v_giacenze`, UM e (se possibile) listini/costi, con grant a `crm_lettura` | — (serve l'accesso di Ugo a Integra) | `strumenti/crm-viste-integra.sql`, `strumenti/integra-fdw.sql`; foreign table `prodotti`, `classivoci`, `maginv`, `listest`, `listini` | V4 pro | 6 |
-| **PD2** — Anagrafica articoli (sola lettura) + alias + kit | tabelle `articoli`, `codici_alias`, `kit_testata`/`kit_dettaglio`; sincronizzazione da Integra; pagine Articoli (§7.19) e Alias/kit (§7.21) | PD1 | `schema.prisma` + migrazione; `src/articoli.ts`; pagine `app/(app)/articoli/`, `alias-kit/` | V4 pro (migrazione) + Flash (pagine) | 10 |
-| **PD3** — Giacenze e impegni | `giacenze` (da Integra) + `impegni_giacenza`; disponibile = giacenza − impegni; pagina Giacenze (§7.20) | PD1 | `schema.prisma` + migrazione; `src/giacenze.ts`; pagina `app/(app)/giacenze/` | V4 pro | 8 |
-| **PD4** — Ordini cliente + esportazione OC/OF | `ordini_cliente_testata`/`_articoli`/`_esportazioni`; classificazione all'ingresso (§17.2); esportazione con alias/kit/impegni (tracciato 28 colonne); pagina Ordini cliente (§7.18) | PD2, PD3 | `schema.prisma` + migrazione; `src/ordini-cliente.ts`, `src/esporta-integra.ts`; pagina `app/(app)/ordini-cliente/` | V4 pro (export/soldi) + Flash (pagine) | 12 |
+| **PD1** — Viste di Integra per articoli e giacenze | creare nel ponte `v_articoli` (+ famiglia se c'è), `integra_v_giacenze` (D-233), UM e (se possibile) listini/costi, con grant a `crm_lettura` | — (serve l'accesso di Ugo a Integra) | `strumenti/crm-viste-integra.sql`, `strumenti/integra-fdw.sql`; foreign table `prodotti`, `classivoci`, `maginv`, `listest`, `listini` | V4 pro | 6 |
+| **PD2** — Anagrafica articoli (sola lettura) + alias + kit | tabelle `articoli`, `codici_alias`, `kit_testata`/`kit_dettaglio`; sincronizzazione da Integra; pagine Articoli (§7.19) e Alias/kit (§7.21); alias e kit pronti per la **risoluzione alla conferma dell'associazione (o creazione della pratica)**, D-232 | PD1 | `schema.prisma` + migrazione; `src/articoli.ts`; pagine `app/(app)/articoli/`, `alias-kit/` | V4 pro (migrazione) + Flash (pagine) | 10 |
+| **PD3** — Giacenze e impegni | `giacenze` (dalla vista `integra_v_giacenze`, niente Excel, D-233) + `impegni_giacenza`; disponibile = giacenza − impegni; pagina Giacenze (§7.20) | PD1 | `schema.prisma` + migrazione; `src/giacenze.ts`; pagina `app/(app)/giacenze/` | V4 pro | 8 |
+| **PD4** — Ordini cliente + esportazione OC/OF | `ordini_cliente_testata`/`_articoli`/`_esportazioni`; classificazione all'ingresso (§17.2); **pallino verde/rosso per riga e risoluzione di alias/kit alla conferma dell'associazione o creazione dell'ordine (D-232)**; esportazione con impegni (tracciato 28 colonne); pagina Ordini cliente (§7.18) | PD2, PD3 | `schema.prisma` + migrazione; `src/ordini-cliente.ts`, `src/esporta-integra.ts`; pagina `app/(app)/ordini-cliente/` | V4 pro (export/soldi) + Flash (pagine) | 12 |
 | **PD5** — Margine e Analisi della Distribuzione | margine = prezzo − costo da Integra; indicatori separati dall'agenzia (D-222); filtri per articolo/famiglia | PD1 (costi), PD4 | `src/motore/` (margine); `src/analisi.ts`; pagina `app/(app)/analisi/` (sezione vendita) | V4 pro | 10 |
 | **PD6** — Collaudo | prove E2E, confronto numeri sul seed, responsive, migrazione dati dalla GO (a parte) | PD4, PD5 | `strumenti/prove/app_*.py`, test backend | Flash | 8 |
 
@@ -307,29 +313,32 @@ l'ampliamento. I **concetti** si replicano (mai copiare il codice: stack diverso
 
 ---
 
-## 5. Decisioni aperte per Ugo
+## 5. Decisioni di Ugo: prese e ancora aperte
 
-1. **D-08 vendita diretta spenta**: questo piano è **preparatorio** o va subito avviato lo sviluppo?
-   *Raccomandazione:* resta preparatorio; l'attivazione (e il via a PD1) la decidi tu dopo il collaudo
-   dell'agenzia.
+**Prese il 25/11/2026** (registro §19 della spec): la Distribuzione si fa adesso (D-231), pallino
+verde/rosso e alias/kit alla conferma dell'associazione (D-232), giacenze dalla vista di Integra
+(D-233). Le altre restano **aperte**.
+
+1. ~~**D-08 vendita diretta spenta**: preparatorio o avviare subito?~~ **Presa (D-231):** la
+   Distribuzione si fa adesso; supera D-08 per la vendita diretta/Distribuzione. Restano spenti solo
+   i pezzi non ancora sviluppati. Pacchetti PD1…PD6 in `piano-lavoro-crm.md` §10.4.
 2. **D-29 CRM staccato dalla GO**: replicare i concetti (sì) ma la **migrazione dati** dalla GO va
    pianificata a parte. *Raccomandazione:* a parte, solo al momento dell'inglobamento.
 3. **D-100 Integra sola lettura**: le viste articoli/giacenze/listini/costi **non sono ancora nel
    ponte**; serve che tu confermi cosa Integra espone (famiglie, UM con conversioni, listini, costi).
-   *Raccomandazione:* partire da `v_articoli` + `v_giacenze` (campi noti), verificare listini/costi
-   con una prova di fattibilità prima di prometterli (D-06).
+   *Raccomandazione:* partire da `v_articoli` + `integra_v_giacenze` (campi noti), verificare
+   listini/costi con una prova di fattibilità prima di prometterli (D-06).
 4. **Costo del margine** (`specifica-ciclo-decobrands.md`, domanda 8): ultimo, medio o quello della
    fattura di acquisto? *Raccomandazione:* ultimo costo per articolo come primo passo; il margine
    senza costo è segnato come approssimato, non finto.
 5. **Classificazione agenzia / vendita diretta** (§17.2): caselle separate oppure classificazione sul
    contenuto? *Raccomandazione:* due caselle separate (`ordini@` e `documenti@`), più semplici e sicure.
-6. **Articoli non trovati all'import**: solo alias nel CRM, oppure anche una segnalazione per chi
-   gestisce Integra? *Raccomandazione:* entrambe — alias nel CRM per i cambi codice, segnalazione per
-   i codici davvero nuovi (che si creano in Integra, D-219).
+6. ~~**Articoli non trovati all'import**: solo alias, oppure anche una segnalazione?~~ **Presa
+   (D-232):** pallino verde/rosso per riga, alias e kit risolti alla conferma dell'associazione (o
+   creazione della pratica); i codici davvero nuovi si creano in Integra e il CRM li segnala.
 7. **Chiave dell'articolo sull'ordine**: `pro_cod` + `pro_cod2`/EAN + alias bastano, o serve un
    «codice del fornitore per l'articolo» dedicato (come per il cliente, D-227)?
    *Raccomandazione:* bastano codice + EAN + alias; verificare sui documenti reali prima di aggiungere
    una tabella.
-8. **Giacenze**: la GO oggi importa giacenze da XLSX; con D-219 il CRM legge la **vista**. Confermi
-   che `v_giacenze` esiste ed è sufficiente? *Raccomandazione:* vista ponte (non XLSX), frequenza
-   15 s come previsto in `specifica-ciclo-decobrands.md §6.2`.
+8. ~~**Giacenze**: XLSX o vista?~~ **Presa (D-233):** si leggono dalla vista `integra_v_giacenze` del
+   ponte, **niente Excel**; frequenza 15 s come in `specifica-ciclo-decobrands.md §6.2`.
