@@ -5,6 +5,7 @@
 DROP TABLE IF EXISTS public.integra_v_fornitori;
 DROP TABLE IF EXISTS public.integra_v_clienti;
 DROP TABLE IF EXISTS public.integra_v_agenti;
+DROP TABLE IF EXISTS public.integra_v_destinazioni;
 
 CREATE TABLE public.integra_v_clienti (
   id_integra integer NOT NULL,
@@ -64,3 +65,24 @@ CREATE TABLE public.integra_v_agenti (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS integra_v_agenti_id_integra_key ON public.integra_v_agenti (id_integra);
+
+-- Destinazioni (le sedi, D-228): una riga per destinazione. Il padrone si risolve per codice_master.
+CREATE TABLE public.integra_v_destinazioni (
+  id_integra integer NOT NULL,
+  codice_master varchar(20),
+  padrone_codice_master varchar(20),
+  tipo varchar(20),
+  ragione_sociale varchar(170),
+  piva varchar(20),
+  codice_fiscale varchar(20),
+  indirizzo varchar(130),
+  cap varchar(10),
+  citta varchar(100),
+  provincia varchar(5),
+  paese varchar(100),
+  email varchar(100),
+  attivo boolean DEFAULT true,
+  modificato_il timestamptz
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS integra_v_destinazioni_id_integra_key ON public.integra_v_destinazioni (id_integra);

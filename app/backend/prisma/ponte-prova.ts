@@ -47,7 +47,7 @@ async function creaRuolo(pool: Pool) {
   }
   try {
     await pool.query('GRANT CONNECT ON DATABASE decobrands_ponte_prova TO crm_lettura');
-    await pool.query('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti TO crm_lettura');
+    await pool.query('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni TO crm_lettura');
   } catch {
     console.log('avviso: privilegi non concessi al ruolo crm_lettura (permessi insufficienti)');
     return false;
@@ -82,9 +82,9 @@ async function main() {
 
     for (const c of clienti) {
       await pool.query(
-        `INSERT INTO public.integra_v_clienti (id_integra, codice, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, codice_agente, attivo, modificato_il)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [idDaCodice(c.codice_integra), c.codice_integra, c.nome, c.piva, null, c.indirizzo || null, null, c.citta || null, null, 'Italia', null, null, null, true, '2026-09-04T09:00:00Z']
+        `INSERT INTO public.integra_v_clienti (id_integra, codice, codice_master, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, codice_agente, attivo, modificato_il)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [idDaCodice(c.codice_integra), c.codice_integra, `MA${String(idDaCodice(c.codice_integra)).padStart(5, '0')}`, c.nome, c.piva, null, c.indirizzo || null, null, c.citta || null, null, 'Italia', null, null, null, true, '2026-09-04T09:00:00Z']
       );
     }
     for (const f of fornitori) {
@@ -108,7 +108,21 @@ async function main() {
       );
     }
 
-    console.log(`ponte-prova: ${clienti.length} clienti, ${fornitori.length} fornitori, ${agenti.length} agenti in decobrands_ponte_prova (schema public)`);
+    // D-228: le sedi (destinazioni) dal ponte. Una pura, una che è anche cliente, una senza padrone.
+    const destinazioni = [
+      { id: 8001, codice_master: 'MA80001', padrone: 'MA00412', tipo: 'SP', nome: 'Vivaio Verde Azzurro - punto vendita' },
+      { id: 8002, codice_master: 'MA00387', padrone: 'MA00412', tipo: 'DL', nome: 'Giardini & Forme s.r.l.' },
+      { id: 8003, codice_master: 'MA80003', padrone: null, tipo: 'SA', nome: 'Sede senza padrone' },
+    ];
+    for (const d of destinazioni) {
+      await pool.query(
+        `INSERT INTO public.integra_v_destinazioni (id_integra, codice_master, padrone_codice_master, tipo, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, attivo, modificato_il)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [d.id, d.codice_master, d.padrone, d.tipo, d.nome, null, null, null, null, null, null, 'IT', null, true, '2026-09-04T09:00:00Z']
+      );
+    }
+
+    console.log(`ponte-prova: ${clienti.length} clienti, ${fornitori.length} fornitori, ${agenti.length} agenti, ${destinazioni.length} destinazioni in decobrands_ponte_prova (schema public)`);
     console.log(`ruolo crm_lettura: ${ruoloOk ? 'creato/privilegiati' : 'avviso: controlla permessi'}`);
   } catch (e) {
     console.error('errore:', (e instanceof Error ? e.message : String(e)).replace(/postgres(?:ql)?:\/\/\S+/gi, '[indirizzo rimosso]').replace(/password\s*=\s*\S+/gi, 'password=[rimossa]'));

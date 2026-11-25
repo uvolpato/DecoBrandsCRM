@@ -131,6 +131,53 @@ WHERE a.azi_cdazi = '001'
   AND c.cli_cdcli > 0;
 
 -- ----------------------------------------------------------------------------
+-- Destinazioni (le sedi, D-228 §19): una riga per destinazione dell'azienda 001.
+-- La sede è un master `clienti` a sé (dst_clicdcli), collegato al padrone dal
+-- codice del cliente principale (dst_clacod = cliazi.cla_cod di tipo C). I campi
+-- indirizzo non stanno su `destinazioni` (non ci sono): si leggono dal master
+-- della destinazione. Il padrone si risolve con LEFT JOIN (2 destinazioni non
+-- hanno padrone risolto → padrone_codice_master NULL).
+-- ----------------------------------------------------------------------------
+DROP VIEW IF EXISTS public.integra_v_destinazioni;
+
+CREATE VIEW public.integra_v_destinazioni AS
+SELECT cld.cli_cdcli                                        AS id_integra,
+       cld.cli_cdclistr                                     AS codice_master,
+       clp.cli_cdclistr                                     AS padrone_codice_master,
+       d.dst_dsfcod                                         AS tipo,
+       cld.cli_rgsoc                                        AS ragione_sociale,
+       cld.cli_piva                                         AS piva,
+       NULLIF(trim(cld.cli_cfisc), '')                      AS codice_fiscale,
+       cld.cli_indir                                        AS indirizzo,
+       cld.cli_cap                                          AS cap,
+       cld.cli_citta                                        AS citta,
+       cld.cli_prov                                         AS provincia,
+        CASE cld.cli_stacod
+          WHEN '086' THEN 'IT'
+          WHEN '094' THEN 'DE'
+          WHEN '050' THEN 'NL'
+          ELSE NULL
+        END                                                 AS paese,
+       NULLIF(trim(cld.cli_email), '')                      AS email,
+       (cld.cli_obsoleto = 0 AND d.dst_obsoleto = 0)        AS attivo,
+       GREATEST(
+         COALESCE(to_timestamp(EXTRACT(epoch FROM d.dst_dtvar)   + d.dst_oravar   * 3600 + d.dst_minvar   * 60), to_timestamp(0)),
+         COALESCE(to_timestamp(EXTRACT(epoch FROM cld.cli_dtvar) + cld.cli_oravar * 3600 + cld.cli_minvar * 60), to_timestamp(0)),
+         COALESCE(to_timestamp(EXTRACT(epoch FROM d.dst_dtins)   + d.dst_orains   * 3600 + d.dst_minins   * 60), to_timestamp(0))
+       )                                                    AS modificato_il
+FROM integra.destinazioni d
+JOIN integra.clienti cld
+  ON cld.cli_cdcli = d.dst_clicdcli
+LEFT JOIN integra.cliazi a
+  ON a.azi_cdazi = d.azi_cdazi
+ AND a.cla_tipo  = 'C'
+ AND a.cla_cod   = d.dst_clacod
+LEFT JOIN integra.clienti clp
+  ON clp.cli_cdcli = a.cla_clicdcli
+WHERE d.azi_cdazi = '001'
+  AND cld.cli_cdcli > 0;
+
+-- ----------------------------------------------------------------------------
 -- Permessi: l'app legge SOLO le viste, in sola lettura (D-100).
 --   crm_lettura  = utente del ponte in esercizio (§4.5), se esiste
 --   decobrands   = utente dell'app (DATABASE_URL); in esercizio è questo
@@ -140,6 +187,6 @@ DO $$
 DECLARE r text;
 BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('crm_lettura', 'decobrands') LOOP
-    EXECUTE format('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti TO %I', r);
+    EXECUTE format('GRANT SELECT ON public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni TO %I', r);
   END LOOP;
 END $$;

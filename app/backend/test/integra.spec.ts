@@ -31,7 +31,7 @@ async function tabelle() {
 }
 
 async function pulisciPonte() {
-  await ponte.query('TRUNCATE public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti');
+  await ponte.query('TRUNCATE public.integra_v_clienti, public.integra_v_fornitori, public.integra_v_agenti, public.integra_v_destinazioni');
 }
 
 async function mettiCliente(r: Record<string, unknown>) {
@@ -59,6 +59,20 @@ async function mettiFornitore(r: Record<string, unknown>) {
     `INSERT INTO public.integra_v_fornitori (id_integra, codice, codice_master, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, pec, attivo, modificato_il)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [v.id_integra, v.codice, v.codice_master, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.pec, v.attivo, v.modificato_il],
+  );
+}
+
+async function mettiSede(r: Record<string, unknown>) {
+  const base = {
+    id_integra: 8001, codice_master: 'MA801', padrone_codice_master: null, tipo: 'SP', ragione_sociale: 'Sede Uno',
+    piva: '12345678901', codice_fiscale: null, indirizzo: null, cap: null, citta: null, provincia: null, paese: 'IT',
+    email: null, attivo: true, modificato_il: data('2026-09-04T09:00:00Z'),
+  };
+  const v = { ...base, ...r };
+  await ponte.query(
+    `INSERT INTO public.integra_v_destinazioni (id_integra, codice_master, padrone_codice_master, tipo, ragione_sociale, piva, codice_fiscale, indirizzo, cap, citta, provincia, paese, email, attivo, modificato_il)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    [v.id_integra, v.codice_master, v.padrone_codice_master, v.tipo, v.ragione_sociale, v.piva, v.codice_fiscale, v.indirizzo, v.cap, v.citta, v.provincia, v.paese, v.email, v.attivo, v.modificato_il],
   );
 }
 
@@ -134,6 +148,40 @@ describe('un giro', () => {
     const obsoleto = await db.agenti.findUniqueOrThrow({ where: { codice: '004' } });
     expect(obsoleto.attivo).toBe(false); // obsoleto in Integra → non attivo
     expect(obsoleto.agente_padre_id).not.toBeNull(); // padre risolto per codice '021'
+  });
+
+  it('sedi: sede pura → soggetto senza ruolo + riga sedi; senza padrone → segnalata, niente riga (D-228)', async () => {
+    await importaCliente({ id_integra: 700, codice: 'C00700', codice_master: 'MA700', piva: '12345678901' });
+    await sincronizzaGiro(db, ponte, ora);
+    await mettiSede({ id_integra: 8001, codice_master: 'MA801', padrone_codice_master: 'MA700', tipo: 'SP', piva: '12345678901' });
+    await mettiSede({ id_integra: 8002, codice_master: 'MA802', padrone_codice_master: null, tipo: 'SA', piva: '22222222222' });
+    const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(c.sedi.nuovi).toBe(1); // solo la sede con padrone crea la riga
+    expect(c.sedi.scartati).toBe(1); // senza padrone: segnalata
+    // sede pura: soggetto senza ruolo, riga sedi con spedizione
+    const sede = await db.soggetti.findUniqueOrThrow({ where: { codice_master: 'MA801' } });
+    expect(await db.clienti.count({ where: { soggetto_id: sede.id } })).toBe(0);
+    expect(await db.fornitori.count({ where: { soggetto_id: sede.id } })).toBe(0);
+    const riga = await db.sedi.findFirstOrThrow({ where: { sede_soggetto_id: sede.id } });
+    expect(riga).toMatchObject({ tipo: 'SP', spedizione: true });
+    // senza padrone: il soggetto c'è ma nessuna riga sedi, anomalia aperta
+    const senza = await db.soggetti.findUniqueOrThrow({ where: { codice_master: 'MA802' } });
+    expect(await db.sedi.count({ where: { sede_soggetto_id: senza.id } })).toBe(0);
+    expect(await db.registro.count({ where: { codice: 'integra.sede_senza_padrone', stato: 'aperta' } })).toBe(1);
+  });
+
+  it('sede che è anche cliente: stesso soggetto del cliente (D-228)', async () => {
+    await importaCliente({ id_integra: 700, codice: 'C00700', codice_master: 'MA700', piva: '12345678901' });
+    await importaCliente({ id_integra: 701, codice: 'C00701', codice_master: 'MA701', piva: '22222222222' });
+    await sincronizzaGiro(db, ponte, ora);
+    // la sede MA701 è anche il cliente C00701: il soggetto è lo stesso
+    await mettiSede({ id_integra: 8010, codice_master: 'MA701', padrone_codice_master: 'MA700', tipo: 'DL', piva: '22222222222' });
+    const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(c.sedi.nuovi).toBe(1);
+    const cliente = await db.clienti.findFirstOrThrow({ where: { codice: 'C00701' } });
+    const sede = await db.soggetti.findUniqueOrThrow({ where: { codice_master: 'MA701' } });
+    expect(sede.id).toBe(cliente.soggetto_id); // stesso soggetto, nessun doppione
+    expect(await db.soggetti.count()).toBe(2);
   });
 
   it('cliente sconosciuto senza P.IVA valida: ignorato, nessuna anomalia (D-111)', async () => {

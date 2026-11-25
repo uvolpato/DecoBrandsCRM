@@ -30,5 +30,20 @@ Da vedere uno per uno alla fine.
    ricava da `interscambio`). Pagina Subagenti in sola lettura (dati da Integra). `030` = «nessun
    subagente» in un punto solo (`CODICE_DIREZIONE`). Nome del subagente calcolato in due posti (motore e
    SQL di `pratiche.ts`): da tenere allineati.
+6c. **P1c — linee**: colonna `linea` e unicità per linea fatte; Oggi, Analisi e la chiusura delle
+   liquidazioni leggono ancora **tutte** le linee insieme (innocuo finché esiste solo Rappresentanza):
+   va sistemato in P3 insieme al selettore.
+6d. **P2 — quando svuotare `decobrands_db`**: migrazioni P1a+P1b+P1c e import vanno applicati **insieme
+   al rilascio del codice nuovo** (la 8002 di oggi non funziona con lo schema nuovo). Dopo l'import il
+   CRM in produzione è **vuoto** di pratiche, documenti, bollettini, liquidazioni e percentuali (D-228):
+   le percentuali vanno reinserite a mano. Io preparo tutto e provo l'import vero (lettura da Integra)
+   su un database di prova; **il giro su `decobrands_db` aspetta il tuo via**.
+6e. **P2 — fatto sul codice, non sui dati**: vista `integra_v_destinazioni` provata in sola lettura sui
+   dati veri: 253 sedi (tutte col cliente principale, 251 `SP`, 1 senza paese). Le 2 destinazioni senza
+   master di Integra spariscono dalla vista **senza segnalazione** (da decidere se serve). Creare la
+   vista su `decobrands_db` (copia fatta: `../backup-decobrands/decobrands_db-20261125-0936-prima-vista-destinazioni.dump`)
+   è stato **bloccato dai permessi**: serve il tuo via per (a) creare la vista, (b) la prova
+   dell'import vero su un db di prova, (c) il giro vero con il rilascio. `--forza` dell'import non è
+   una fusione: su un db non vuoto può fallire.
 7. **Documentazione**: §19 D-224 dice «251 sedi» (sono 255 righe, 253 soggetti); le sezioni «Da
    documentare» dei resoconti vanno riportate in spec, guida e piano in un pacchetto finale.
