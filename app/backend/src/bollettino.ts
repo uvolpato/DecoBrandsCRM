@@ -65,6 +65,7 @@ export function riconciliazione(S: Dati, id: string) {
         : { tipo: 'verifica', testo: 'Tutte le righe sono quadrate o decise.' };
   return {
     id: b.id, fornitore_id: b.fornitore_id, fornitore: f.nome, maturazione: f.maturazione, mese: b.mese, anno: b.anno,
+    linea: b.linea, // D-226 §19: in testata in sola lettura (il bollettino è di una linea sola)
     stato: b.stato, // da_verificare | verificato | contestato
     badge: aperto ? (r.aperte ? 'da_verificare' : 'pronto') : b.stato,
     ricevuto: b.ricevuto, chiuso_il: b.chiuso_il, modificabile: aperto,

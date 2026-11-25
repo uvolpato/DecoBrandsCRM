@@ -346,7 +346,8 @@ const CTE_ELENCO = Prisma.sql`
       EXISTS (SELECT 1 FROM clienti c WHERE c.soggetto_id = s.id) AS cliente,
       EXISTS (SELECT 1 FROM fornitori f WHERE f.soggetto_id = s.id) AS fornitore,
       EXISTS (SELECT 1 FROM agenti ag WHERE ag.soggetto_id = s.id) AS subagente,
-      (SELECT p.ragione_sociale FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di
+      (SELECT p.ragione_sociale FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di,
+      (SELECT p.id FROM sedi sd JOIN soggetti p ON p.id = sd.soggetto_id WHERE sd.sede_soggetto_id = s.id LIMIT 1) AS sede_di_id
     FROM soggetti s
   )`;
 
@@ -386,9 +387,9 @@ export class SoggettiController {
           count(*) FILTER (WHERE fornitore)::int AS fornitore, count(*) FILTER (WHERE subagente)::int AS subagente,
           count(*) FILTER (WHERE NOT attivo)::int AS nonattivi
         FROM base WHERE ${filtroTesto(q)}`),
-      this.db.$queryRaw<{ id: unknown; codice: string; natura: string; paese: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null; codice_fiscale: string | null; cf_norm: string; attivo: boolean; sede_di: string | null }[]>(Prisma.sql`
+      this.db.$queryRaw<{ id: unknown; codice: string; natura: string; paese: string; ragione_sociale: string; piva_paese: string | null; piva_numero: string | null; codice_fiscale: string | null; cf_norm: string; attivo: boolean; sede_di: string | null; sede_di_id: unknown }[]>(Prisma.sql`
         ${CTE_ELENCO}
-        SELECT id, codice, natura, paese, ragione_sociale, piva_paese, piva_numero, codice_fiscale, cf_norm, attivo, sede_di
+        SELECT id, codice, natura, paese, ragione_sociale, piva_paese, piva_numero, codice_fiscale, cf_norm, attivo, sede_di, sede_di_id
         FROM base WHERE ${filtroTesto(q)} AND ${filtroVista(vista)}
         ORDER BY ${ordina} ${dir}, codice ASC LIMIT ${righe} OFFSET ${salto}`),
     ]);
@@ -402,6 +403,7 @@ export class SoggettiController {
         codice_fiscale: r.codice_fiscale, cf_norm: r.cf_norm, attivo: r.attivo,
         nome: nomeDi(perSoggetto.get(String(r.id)) ?? []),
         sede_di: r.sede_di,
+        sede_di_id: r.sede_di_id === null ? null : String(r.sede_di_id), // D-226: il padrone per aprire la scheda esatta
         ruoli: perSoggetto.get(String(r.id)) ?? [],
       })),
       totale: vista === 'cliente' ? c.cliente : vista === 'fornitore' ? c.fornitore : vista === 'subagente' ? c.subagente : vista === 'nonattivi' ? c.nonattivi : c.tutti,
@@ -426,11 +428,15 @@ export class SoggettiController {
       orderBy: [{ tipo: 'asc' }, { id: 'asc' }],
     });
     const fatturazione = await this.db.fatturazione.findUnique({ where: { soggetto_id: s.id } });
+    // D-226: se il soggetto è una sede, il padrone è quello della riga `sedi` (soggetto_id)
+    const sedeDi = await this.db.sedi.findFirst({ where: { sede_soggetto_id: s.id }, include: { soggetto: { select: { ragione_sociale: true } } } });
     return {
       ...mappaIdentita(s),
       nome: nomeDi(ruoli),
       ruoli,
       da_integra: daIntegra(ruoli), // D-138: il frontend nasconde le modifiche del master
+      sede_di: sedeDi ? (sedeDi.soggetto.ragione_sociale || null) : null,
+      sede_di_id: sedeDi ? String(sedeDi.soggetto_id) : null,
       sedi: sedi.map((x) => ({ ...mappaSede(x), ragione_sociale: x.sede_soggetto.ragione_sociale || null, indirizzo: x.sede_soggetto.indirizzo, cap: x.sede_soggetto.cap, citta: x.sede_soggetto.citta, provincia: x.sede_soggetto.provincia, paese: x.sede_soggetto.paese })),
       recapiti: recapiti.map(mappaRecapito),
       contatti: contatti.map((c) => ({

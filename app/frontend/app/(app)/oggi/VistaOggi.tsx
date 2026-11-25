@@ -99,11 +99,11 @@ export function VistaOggi() {
       extra: v.extra ? <span className="giorni">{v.extra}</span> : undefined,
     })),
     azioni: g.id === 'conferme' && g.conta
-      ? [{ etichetta: 'Prepara i solleciti', icona: 'posta', variante: 'primario', onClick: () => setFinestra(<SollecitiConferme onChiudi={chiudi} />) }]
+      ? [{ etichetta: 'Prepara i solleciti', icona: 'posta', variante: 'primario', onClick: () => setFinestra(<SollecitiConferme linea={linea} onChiudi={chiudi} />) }]
       : g.id === 'documenti' ? [{ etichetta: 'Apri la coda', href: '/documenti' }]
         : g.id === 'bollettini' ? [{ etichetta: 'Apri bollettini', href: '/bollettini' }]
           : g.id === 'pagamenti' && g.conta && puo('provvigioni.modifica')
-            ? [{ etichetta: 'Prepara i solleciti', icona: 'posta', variante: 'primario', onClick: () => setFinestra(<SollecitiPagamento onChiudi={chiudi} />) }]
+            ? [{ etichetta: 'Prepara i solleciti', icona: 'posta', variante: 'primario', onClick: () => setFinestra(<SollecitiPagamento linea={linea} onChiudi={chiudi} />) }]
             : [],
   }));
 

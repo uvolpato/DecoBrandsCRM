@@ -39,6 +39,7 @@ interface Soggetto {
   note?: string | null;
   nome: string;
   sede_di?: string | null;
+  sede_di_id?: string | null;
   ruoli: Ruolo[];
 }
 interface Conteggi { tutti: number; cliente: number; fornitore: number; subagente: number; nonattivi: number }
@@ -371,7 +372,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
 
   const colonne: Colonna<Soggetto>[] = [
     { key: 'codice', header: 'Codice' },
-    { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || (x.sede_di ? <>sede di <Link href={'/soggetti?q=' + encodeURIComponent(x.sede_di)}>{x.sede_di}</Link></> : 'Senza ruolo')}</b><span className="sec-riga">{fiscale(x)}</span></> },
+    { key: 'nome', header: 'Soggetto', grow: true, cell: (x) => <><b>{x.nome || (x.sede_di ? <>sede di <Link href={x.sede_di_id ? '/soggetti/' + x.sede_di_id : '/soggetti?q=' + encodeURIComponent(x.sede_di)}>{x.sede_di}</Link></> : 'Senza ruolo')}</b><span className="sec-riga">{fiscale(x)}</span></> },
     {
       key: 'ruoli', header: 'Ruoli', sortable: false,
       cell: (x) => x.ruoli.filter((r) => r.attivo).map((r) => <Stato key={r.tipo} v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato>),
@@ -541,7 +542,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
               { etichetta: 'Paese', valore: det.paese },
               { etichetta: 'Sorgente', valore: SORGENTE[det.sorgente as string] ?? String(det.sorgente ?? '—') },
               { etichetta: 'Stato', valore: det.attivo ? <Stato v="ok">Attivo</Stato> : <Stato v="neutro">Non attivo: i documenti restano appesi ai loro ruoli</Stato> },
-              ...(det.sede_di ? [{ etichetta: 'Sede di', valore: <Link href={'/soggetti?q=' + encodeURIComponent(det.sede_di)}>{det.sede_di}</Link> }] : []),
+              ...(det.sede_di ? [{ etichetta: 'Sede di', valore: <Link href={det.sede_di_id ? '/soggetti/' + det.sede_di_id : '/soggetti?q=' + encodeURIComponent(det.sede_di)}>{det.sede_di}</Link> }] : []),
             ]} />
             {det.da_integra && <Nota>Da Integra: i dati del soggetto si correggono in Integra. Qui restano in sola lettura; ruoli e agenzie si gestiscono come sempre.</Nota>}
             {det.note && <Nota>{det.note}</Nota>}

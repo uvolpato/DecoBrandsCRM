@@ -170,7 +170,7 @@ export function VistaBollettini() {
       </div>
 
       {carica && <FinestraCarica linea={linea} onChiudi={() => setCarica(false)} onCaricato={() => { setCarica(false); setVersione((v) => v + 1); }} />}
-      {sollecito && <SollecitiBollettino fornitoreId={sollecito.fornitoreId} anno={sollecito.anno} mese={sollecito.mese}
+      {sollecito && <SollecitiBollettino fornitoreId={sollecito.fornitoreId} anno={sollecito.anno} mese={sollecito.mese} linea={linea}
         onChiudi={() => setSollecito(null)} onCopiato={() => { setSollecito(null); setVersione((v) => v + 1); }} />}
     </Pagina>
   );

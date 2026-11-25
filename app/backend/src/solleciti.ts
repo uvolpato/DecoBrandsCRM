@@ -2,9 +2,9 @@ import { Controller, Get, Post, HttpCode, Body, NotFoundException, Query, Req } 
 import type { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsInt, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Richiede, contesto } from './accesso';
-import { type Dati, caricaDati, giornoRoma } from './motore/dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { fiscaliDelMese } from './motore/motore';
 import { confermeInRitardo } from './oggi';
 import { PrismaService } from './prisma.service';
@@ -36,11 +36,16 @@ function testoFornitore(fornitore: string, voci: VoceConRiferimento[]) {
 
 class SollecitoConferme {
   @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: la linea del sollecito, ricontrollata dal server
 }
 class SollecitoBollettino {
   @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
   @Type(() => Number) @IsInt() @Min(2000) @Max(2100) anno!: number;
   @Type(() => Number) @IsInt() @Min(1) @Max(12) mese!: number;
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
+}
+class FiltroSolleciti {
+  @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: la linea delle viste di periodo
 }
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -74,8 +79,8 @@ export class SollecitiController {
    *  importo e data attesa; il nostro numero di pratica in fondo come «nostro rif.». */
   @Get('conferme')
   @Richiede('provvigioni.consulta')
-  async conferme() {
-    const S = await caricaDati(this.db, giornoRoma(new Date()));
+  async conferme(@Query() q: FiltroSolleciti) {
+    const S = await caricaDati(this.db, giornoRoma(new Date()), q.linea ?? LINEA_RAPPRESENTANZA);
     return sollecitiConferme(S, await numeriOrdineFornitore(this.db, S));
   }
 
@@ -83,7 +88,7 @@ export class SollecitiController {
   @Get('bollettini')
   @Richiede('provvigioni.consulta')
   async bollettini(@Query() q: SollecitoBollettino) {
-    return sollecitoBollettino(await caricaDati(this.db, giornoRoma(new Date())), q);
+    return sollecitoBollettino(await caricaDati(this.db, giornoRoma(new Date()), q.linea ?? LINEA_RAPPRESENTANZA), q);
   }
 
   /** Il testo del sollecito del bollettino è stato copiato: resta nel registro. */
@@ -91,7 +96,7 @@ export class SollecitiController {
   @HttpCode(204)
   @Richiede('provvigioni.modifica')
   async copiaBollettino(@Req() req: Request, @Body() b: SollecitoBollettino) {
-    const r = sollecitoBollettino(await caricaDati(this.db, giornoRoma(new Date())), b);
+    const r = sollecitoBollettino(await caricaDati(this.db, giornoRoma(new Date()), b.linea ?? LINEA_RAPPRESENTANZA), b);
     await logEvent(this.db, {
       tipo: 'export', azione: 'sollecito', entita: 'fornitore', entita_id: BigInt(b.fornitore_id), esito: 'successo',
       dettaglio: { etichetta: `${r.fornitore} · ${MESI[b.mese - 1]} ${b.anno}`, pratiche: r.numeri },
@@ -104,7 +109,7 @@ export class SollecitiController {
   @HttpCode(204)
   @Richiede('provvigioni.modifica')
   async copia(@Req() req: Request, @Body() b: SollecitoConferme) {
-    const S = await caricaDati(this.db, giornoRoma(new Date()));
+    const S = await caricaDati(this.db, giornoRoma(new Date()), b.linea ?? LINEA_RAPPRESENTANZA);
     const f = sollecitiConferme(S).per_fornitore.find((x) => x.fornitore_id === String(b.fornitore_id));
     if (!f) throw new NotFoundException('Nessuna conferma in ritardo per questo fornitore');
     await logEvent(this.db, {

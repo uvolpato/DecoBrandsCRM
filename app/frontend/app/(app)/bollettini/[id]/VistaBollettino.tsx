@@ -8,6 +8,7 @@ import { FormModal } from '@/componenti/FormModal';
 import { Modale } from '@/componenti/Modale';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
 import { Icona } from '@/componenti/Icona';
+import { LINEE } from '@/componenti/Linea';
 import { Nota, Pagina, Pannello } from '@/componenti/Pagina';
 import { PdfEvidenziato } from '@/componenti/PdfEvidenziato';
 import { avviso, Dettagli, Stato, type Variante } from '@/componenti/Piccoli';
@@ -56,6 +57,7 @@ interface Riga {
 }
 interface Dettaglio {
   id: string; fornitore_id: string; fornitore: string; maturazione: string; mese: number; anno: number;
+  linea: string; // D-226 §19: il bollettino è di una linea sola, mostrata in sola lettura
   stato: string; badge: string; ricevuto: string; chiuso_il: string | null; chiuso_da: string | null; note: string | null;
   file: { arrivo_id: string; nome: string } | null; modificabile: boolean;
   righe_fornitore: number; // le righe vere del bollettino (dal PDF o inserite), non quelle del confronto
@@ -374,7 +376,7 @@ export function VistaBollettino({ id }: { id: string }) {
   return (
     <Pagina pieno titolo={`${d.fornitore} · ${MESI[d.mese - 1]} ${d.anno}`} badge={<Stato v={badge.v}>{badge.t}</Stato>}
       sottotitolo={<>
-        <Link href={'/fornitori/' + d.fornitore_id}>{d.fornitore}</Link> · ricevuto il {data(d.ricevuto)} · {d.file ? d.file.nome : 'nessun file allegato'} · paga sul {d.maturazione}
+        <Link href={'/fornitori/' + d.fornitore_id}>{d.fornitore}</Link> · linea {LINEE.find((l) => l.value === d.linea)?.label ?? d.linea} · ricevuto il {data(d.ricevuto)} · {d.file ? d.file.nome : 'nessun file allegato'} · paga sul {d.maturazione}
         {d.maturazione === 'maturato' ? ': verificando il bollettino si sbloccano le provvigioni dei subagenti su queste fatture.' : '.'}
       </>}>
       <div className="pila" style={{ flex: '1 1 auto', minHeight: 0 }}>

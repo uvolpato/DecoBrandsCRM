@@ -63,12 +63,12 @@ interface Pagamenti {
 }
 
 /** Solleciti di pagamento ai clienti (§5.14): un testo per cliente; copiandolo il server registra il sollecito. */
-export function SollecitiPagamento({ clienteId, onChiudi, onCopiato }: { clienteId?: string; onChiudi: () => void; onCopiato?: () => void }) {
+export function SollecitiPagamento({ clienteId, linea = 'rappresentanza', onChiudi, onCopiato }: { clienteId?: string; linea?: string; onChiudi: () => void; onCopiato?: () => void }) {
   const [dati, setDati] = useState<Pagamenti | null>(null);
   const [errore, setErrore] = useState('');
   useEffect(() => {
-    void api<Pagamenti>('pagamenti/solleciti').then((r) => (r.ok ? setDati(r.dati) : setErrore(r.messaggio)));
-  }, []);
+    void api<Pagamenti>('pagamenti/solleciti?linea=' + linea).then((r) => (r.ok ? setDati(r.dati) : setErrore(r.messaggio)));
+  }, [linea]);
 
   if (!dati) {
     return <Modale titolo="Solleciti di pagamento" onChiudi={onChiudi}>
@@ -85,7 +85,7 @@ export function SollecitiPagamento({ clienteId, onChiudi, onCopiato }: { cliente
         ? `${fatture} ${fatture === 1 ? 'fattura non pagata' : 'fatture non pagate'}, ${schede.length} ${schede.length === 1 ? 'cliente' : 'clienti'}: un testo per cliente da copiare e inviare. Il fornitore incassa, Decobrands sollecita.`
         : 'Nessuna fattura da sollecitare per questo cliente.'}
       schede={schede}
-      onCopia={(id) => { void api('pagamenti/solleciti', { cliente_id: Number(id) }).then((r) => { if (!r.ok) avviso(r.messaggio, true); else onCopiato?.(); }); }}
+      onCopia={(id) => { void api('pagamenti/solleciti', { cliente_id: Number(id), linea }).then((r) => { if (!r.ok) avviso(r.messaggio, true); else onCopiato?.(); }); }}
       onChiudi={onChiudi}
     />
   );
@@ -98,16 +98,16 @@ interface Conferme {
 
 /** Sollecito del bollettino di un mese (§7.7): un testo per fornitore, composto dal server sui
  *  documenti del mese; copiandolo il server scrive l'evento. */
-export function SollecitiBollettino({ fornitoreId, anno, mese, onChiudi, onCopiato }: {
-  fornitoreId: string; anno: number; mese: number; onChiudi: () => void; onCopiato?: () => void;
+export function SollecitiBollettino({ fornitoreId, anno, mese, linea = 'rappresentanza', onChiudi, onCopiato }: {
+  fornitoreId: string; anno: number; mese: number; linea?: string; onChiudi: () => void; onCopiato?: () => void;
 }) {
   const [dati, setDati] = useState<{ fornitore: string; documenti: number; testo: string } | null>(null);
   const [errore, setErrore] = useState('');
   useEffect(() => {
     void api<{ fornitore: string; documenti: number; testo: string }>(
-      `solleciti/bollettini?fornitore_id=${fornitoreId}&anno=${anno}&mese=${mese}`,
+      `solleciti/bollettini?fornitore_id=${fornitoreId}&anno=${anno}&mese=${mese}&linea=${linea}`,
     ).then((r) => (r.ok ? setDati(r.dati) : setErrore(r.messaggio)));
-  }, [fornitoreId, anno, mese]);
+  }, [fornitoreId, anno, mese, linea]);
   if (!dati) {
     return <Modale titolo="Sollecito del bollettino" onChiudi={onChiudi}>
       <p className={errore ? 'modulo-errore' : 'testo-tenue'}>{errore || 'Carico il testo.'}</p>
@@ -118,19 +118,19 @@ export function SollecitiBollettino({ fornitoreId, anno, mese, onChiudi, onCopia
       titolo="Sollecito del bollettino"
       testo={`${dati.documenti} ${dati.documenti === 1 ? 'documento del mese' : 'documenti del mese'}: il testo è pronto da copiare e inviare al fornitore.`}
       schede={[{ id: fornitoreId, titolo: dati.fornitore, testo: dati.testo, conta: dati.documenti }]}
-      onCopia={() => { void api('solleciti/bollettini', { fornitore_id: Number(fornitoreId), anno, mese }).then((r) => {
+      onCopia={() => { void api('solleciti/bollettini', { fornitore_id: Number(fornitoreId), anno, mese, linea }).then((r) => {
         if (!r.ok) avviso(r.messaggio, true); else onCopiato?.();
       }); }}
       onChiudi={onChiudi}
     />
   );
 }
-export function SollecitiConferme({ onChiudi }: { onChiudi: () => void }) {
+export function SollecitiConferme({ linea = 'rappresentanza', onChiudi }: { linea?: string; onChiudi: () => void }) {
   const [dati, setDati] = useState<Conferme | null>(null);
   const [errore, setErrore] = useState('');
   useEffect(() => {
-    void api<Conferme>('solleciti/conferme').then((r) => (r.ok ? setDati(r.dati) : setErrore(r.messaggio)));
-  }, []);
+    void api<Conferme>('solleciti/conferme?linea=' + linea).then((r) => (r.ok ? setDati(r.dati) : setErrore(r.messaggio)));
+  }, [linea]);
 
   if (!dati) {
     return <Modale titolo="Solleciti di conferma" onChiudi={onChiudi}>
@@ -145,7 +145,7 @@ export function SollecitiConferme({ onChiudi }: { onChiudi: () => void }) {
         ? `${dati.totale} ${dati.totale === 1 ? 'pratica in ritardo' : 'pratiche in ritardo'}, ${schede.length} ${schede.length === 1 ? 'fornitore' : 'fornitori'}: un testo per fornitore da copiare e inviare.`
         : 'Nessuna conferma in ritardo.'}
       schede={schede}
-      onCopia={(id) => { void api('solleciti/conferme', { fornitore_id: Number(id) }).then((r) => { if (!r.ok) avviso(r.messaggio, true); }); }}
+      onCopia={(id) => { void api('solleciti/conferme', { fornitore_id: Number(id), linea }).then((r) => { if (!r.ok) avviso(r.messaggio, true); }); }}
       onChiudi={onChiudi}
     />
   );
