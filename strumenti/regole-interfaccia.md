@@ -135,3 +135,8 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
 33. **La chiave di una riga è l'id, mai il nome** (Ugo, 25/11/2026): con l'anagrafica di Integra due
     soggetti possono avere la stessa ragione sociale (`MOTEL ONE FRANKFURT`, `SACCHI GIUSEPPE SPA`).
     Nome, titolo o etichetta come `key` solo per liste fisse (mesi, colonne, voci di menu).
+
+## Griglie di dettaglio
+34. **Etichette a capo nelle griglie a colonne** (p5d, 26/11/2026): in `.dettagli.in-colonne` le etichette
+    (`dt`) vanno a capo dentro la loro colonna a ogni larghezza; con `nowrap` le lunghe («Abilitato alla
+    Rappresentanza») si sovrapponevano alla colonna accanto.

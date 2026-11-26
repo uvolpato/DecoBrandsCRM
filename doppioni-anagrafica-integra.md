@@ -115,7 +115,76 @@ Sono la stessa persona/azienda su due master: uno con il ruolo agente, l'altro c
 
 ---
 
-## 6. Le query usate
+## 6. Sedi senza descrizione
+
+**Cosa si vede nel CRM.** Nel segmento **«Sedi»** (D-235) ogni riga si chiama **«sede di …»** col nome del
+cliente padrone: il soggetto-sede non ha ruoli e il suo nome in elenco è vuoto (`soggetti.ts:247`, `nomeDi`).
+Nella scheda **Sedi** del cliente la colonna **Insegna** mostra la ragione sociale della sede: quando è
+vuota o **ripete il nome del cliente**, più sedi dello stesso cliente sono uguali a vista (si distinguono
+solo dal codice `C0…`).
+
+**Cosa deve fare Matteo in Integra.** Sul **master della sede** (non sul cliente) compilare la
+**descrizione / ragione sociale** con la località o il nome del punto vendita (es. «Filiale di Merano»,
+«Punto vendita Bolzano»), lasciando com'è il collegamento sede → cliente.
+
+**Conteggi** (26/11/2026, `decobrands_db`; le cifre cambiano con la sincronizzazione da Integra):
+
+| | N |
+|---|---|
+| Sedi pure (destinazioni in `sedi` senza ruolo; 2 destinazioni su 253 hanno anche un ruolo e restano fuori) | **251** |
+| Con nome vuoto | 0 |
+| **Con nome uguale al cliente** → da compilare in Integra | **114** |
+| Con un nome proprio (già distinto) | 137 |
+| Clienti con almeno una sede senza descrizione | 91 |
+| **Clienti con più di una sede senza descrizione** | **12** (5 con 2, 4 con 3, 2 con 4, 1 con 5) |
+
+Tutti i 114 legami sono di tipo `SP`.
+
+```sql
+-- sedi pure senza descrizione: nome vuoto o uguale al cliente padrone
+with pura as (
+  select s.id, s.codice, s.ragione_sociale, s.citta
+  from soggetti s
+  where exists (select 1 from sedi sd where sd.sede_soggetto_id = s.id)
+    and not exists (select 1 from clienti c where c.soggetto_id = s.id)
+    and not exists (select 1 from fornitori f where f.soggetto_id = s.id)
+    and not exists (select 1 from agenti a where a.soggetto_id = s.id)
+)
+select pa.codice as codice_cliente, p.codice as codice_sede,
+       pa.ragione_sociale as cliente, coalesce(p.ragione_sociale, '') as sede, p.citta as localita
+from sedi sd
+join pura p on p.id = sd.sede_soggetto_id
+join soggetti pa on pa.id = sd.soggetto_id
+where btrim(coalesce(p.ragione_sociale, '')) = ''
+   or lower(btrim(p.ragione_sociale)) = lower(btrim(pa.ragione_sociale))
+order by pa.codice, p.codice;
+```
+
+```sql
+-- clienti con più di una sede senza descrizione
+with pura as (
+  select s.id, s.ragione_sociale
+  from soggetti s
+  where exists (select 1 from sedi sd where sd.sede_soggetto_id = s.id)
+    and not exists (select 1 from clienti c where c.soggetto_id = s.id)
+    and not exists (select 1 from fornitori f where f.soggetto_id = s.id)
+    and not exists (select 1 from agenti a where a.soggetto_id = s.id)
+), x as (
+  select sd.soggetto_id, sd.sede_soggetto_id
+  from sedi sd
+  join pura p on p.id = sd.sede_soggetto_id
+  join soggetti pa on pa.id = sd.soggetto_id
+  where btrim(coalesce(p.ragione_sociale, '')) = ''
+     or lower(btrim(p.ragione_sociale)) = lower(btrim(pa.ragione_sociale))
+)
+select count(*) as clienti_con_almeno_una,
+       count(*) filter (where n > 1) as clienti_con_piu_di_una
+from (select soggetto_id, count(distinct sede_soggetto_id) n from x group by soggetto_id) t;
+```
+
+---
+
+## 7. Le query usate
 
 ```sql
 -- stesse P.IVA su master diversi (le viste espongono codice_master)
