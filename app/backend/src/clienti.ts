@@ -15,6 +15,7 @@ import { normalizzaNome } from './proposta';
 import { logEvent } from './registro';
 import { pivaTesto } from './soggetti';
 import { normalizzaPiva, segnaUsata } from './storico';
+import { scriviCodiceCliente, codiceClienteFornitore } from './codici-fornitore';
 
 // Clienti (sola lettura, da Integra) e agenzie (interscambio) (F1-A3, §7.6, §8.1, §15.2.3).
 
@@ -35,8 +36,8 @@ class DatiAgenzia {
   @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
 }
 
-/** D-234 §19: codice del fornitore per una sede; `codice` vuoto/null annulla (torna a ereditare). */
-class CodiceSede {
+/** D-227/D-234 §19: codice del fornitore per un cliente o una sede; `codice` vuoto/null annulla (torna a ereditare). */
+class CodiceFornitore {
   @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
   @IsOptional() @IsString() @MaxLength(50) codice?: string | null;
 }
@@ -136,6 +137,21 @@ function mappaAgenzia(a: interscambio & {
   };
 }
 
+/** D-227 §19: il codice del fornitore mostrato con le agenzie arriva dal punto unico (`codici_fornitore`),
+ *  non dall'archivio `interscambio`: qui si sovrascrive quello valido quando c'è una riga propria sul
+ *  soggetto del cliente. L'archivio resta il fallback per i codici non ancora migrati. */
+async function arricchisciCodici(db: Prisma.TransactionClient | PrismaService, clienteId: bigint, agenzie: { fornitore_id: string; codice_cliente_fornitore: string | null }[]) {
+  const c = await db.clienti.findUnique({ where: { id: clienteId }, select: { soggetto_id: true } });
+  if (!c) return agenzie;
+  const propri = await db.codici_fornitore.findMany({ where: { soggetto_id: c.soggetto_id }, select: { fornitore_id: true, codice: true } });
+  const perForn = new Map(propri.map((p) => [String(p.fornitore_id), p.codice]));
+  for (const ag of agenzie) {
+    const proprio = perForn.get(ag.fornitore_id);
+    if (proprio !== undefined) ag.codice_cliente_fornitore = proprio;
+  }
+  return agenzie;
+}
+
 @Controller('clienti')
 export class ClientiController {
   constructor(private readonly db: PrismaService) {}
@@ -161,11 +177,22 @@ export class ClientiController {
     }
     const pratiche = await this.db.ordini_fornitore_testata.groupBy({ by: ['cliente_id'], _count: { _all: true }, where: { stato: { not: 'fatturato' } } });
     const pratichePer = new Map(pratiche.map((p) => [String(p.cliente_id), p._count._all]));
-    // D-157 §19: con fornitore_id la ricerca del cliente porta anche il codice cliente presso quel
-    // fornitore (l'agenzia valida oggi, o l'ultima), per confrontarlo col «Codice cliente» letto.
+    // D-227 §19: con fornitore_id la ricerca del cliente porta anche il codice cliente presso quel
+    // fornitore: quello sul soggetto (`codici_fornitore`, D-227), altrimenti l'agenzia valida oggi o
+    // l'ultima dell'archivio (`interscambio`, D-157). Serve a confrontarlo col «Codice cliente» letto.
     let codiceFornitorePer: Map<string, string | null> | null = null;
     if (fornitore_id !== undefined) {
       const oggi = giornoRoma(new Date());
+      // D-227: il codice sul soggetto vince su quello dell'archivio interscambio
+      const propri = await this.db.codici_fornitore.findMany({
+        where: { fornitore_id: BigInt(fornitore_id) },
+        select: { soggetto_id: true, codice: true },
+      });
+      const proprioPer = new Map<string, string>();
+      for (const p of propri) {
+        const c = clienti.find((x) => x.soggetto && String(x.soggetto.id) === String(p.soggetto_id));
+        if (c) proprioPer.set(String(c.id), p.codice);
+      }
       const ag = await this.db.interscambio.findMany({
         where: { fornitore_id: BigInt(fornitore_id) },
         select: { cliente_id: true, codice_cliente_fornitore: true, valido_dal: true, valido_al: true },
@@ -178,7 +205,11 @@ export class ClientiController {
         const arr = perCliente.get(k); if (arr) arr.push(v); else perCliente.set(k, [v]);
       }
       codiceFornitorePer = new Map();
-      for (const [k, arr] of perCliente) {
+      for (const c of clienti) {
+        const k = String(c.id);
+        if (proprioPer.has(k)) { codiceFornitorePer.set(k, proprioPer.get(k)!); continue; }
+        const arr = perCliente.get(k);
+        if (!arr) { codiceFornitorePer.set(k, null); continue; }
         const valida = arr.find((a) => a.dal <= oggi && (a.al == null || a.al > oggi));
         const scelta = valida ?? arr.reduce((m, a) => (a.dal > m.dal ? a : m));
         codiceFornitorePer.set(k, scelta.codice);
@@ -201,6 +232,59 @@ export class ClientiController {
     }));
   }
 
+  /** D-229 §19: ricerca guidata del cliente dal documento. Un solo campo su ragione sociale, P.IVA,
+   *  codice cliente, città, CAP e nome della sede; ogni voce è un cliente con le sue sedi (indirizzo)
+   *  e l'agente. Il codice del fornitore (D-227) e l'agente aiutano la scelta; la scelta si ricorda. */
+  @Get('ricerca')
+  @Richiede('dati.consulta')
+  async ricerca(@Query('fornitore_id', new ParseIntPipe({ optional: true })) fornitore_id?: number) {
+    const clienti = await this.db.clienti.findMany({
+      include: { soggetto: { select: { id: true, ragione_sociale: true, piva_paese: true, piva_numero: true, citta: true, cap: true } } },
+      orderBy: { id: 'asc' },
+    });
+    const soggetti = clienti.map((c) => c.soggetto_id);
+    const [sedi, codici, agenzie] = await Promise.all([
+      this.db.sedi.findMany({
+        where: { soggetto_id: { in: soggetti } },
+        include: { sede_soggetto: { select: { ragione_sociale: true, indirizzo: true, cap: true, citta: true } } },
+        orderBy: [{ tipo: 'asc' }, { id: 'asc' }],
+      }),
+      fornitore_id !== undefined
+        ? this.db.codici_fornitore.findMany({ where: { fornitore_id: BigInt(fornitore_id) }, select: { soggetto_id: true, codice: true } })
+        : Promise.resolve([] as { soggetto_id: bigint; codice: string }[]),
+      fornitore_id !== undefined
+        ? this.db.interscambio.findMany({ where: { fornitore_id: BigInt(fornitore_id) }, select: { cliente_id: true, subagente_id: true } })
+        : Promise.resolve([] as { cliente_id: bigint; subagente_id: bigint | null }[]),
+    ]);
+    const codicePer = new Map(codici.map((x) => [String(x.soggetto_id), x.codice]));
+    const subPer = new Map(agenzie.filter((a) => a.subagente_id != null).map((a) => [String(a.cliente_id), String(a.subagente_id)]));
+    const agenti = subPer.size
+      ? await this.db.agenti.findMany({ where: { id: { in: [...new Set(subPer.values())].map((x) => BigInt(x)) } }, include: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } })
+      : [];
+    const agentePer = new Map(agenti.map((a) => [String(a.id), nomeAgente(a.soggetto)]));
+    const sediPer = new Map<string, typeof sedi>();
+    for (const s of sedi) {
+      const arr = sediPer.get(String(s.soggetto_id)) ?? [];
+      arr.push(s);
+      sediPer.set(String(s.soggetto_id), arr);
+    }
+    return clienti.map((c) => ({
+      id: String(c.id),
+      nome: c.soggetto?.ragione_sociale ?? null,
+      piva: pivaTesto(c.soggetto?.piva_paese ?? null, c.soggetto?.piva_numero ?? null),
+      citta: c.soggetto?.citta ?? null,
+      cap: c.soggetto?.cap ?? null,
+      codice_fornitore: codicePer.get(String(c.soggetto_id)) ?? null,
+      agente: agentePer.get(subPer.get(String(c.id)) ?? '') ?? null,
+      sedi: (sediPer.get(String(c.soggetto_id)) ?? []).map((s) => ({
+        id: String(s.sede_soggetto_id),
+        nome: s.sede_soggetto.ragione_sociale || null,
+        indirizzo: s.sede_soggetto.indirizzo, cap: s.sede_soggetto.cap, citta: s.sede_soggetto.citta,
+        codice_fornitore: codicePer.get(String(s.sede_soggetto_id)) ?? null,
+      })),
+    }));
+  }
+
   @Get(':id')
   @Richiede('dati.consulta')
   async dettaglio(@Param('id', ParseIntPipe) id: number) {
@@ -220,7 +304,7 @@ export class ClientiController {
     if (!c) throw new NotFoundException('Cliente non trovato');
     return {
       ...mappaCliente(c as never, c.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella clienti
-      agenzie: c.agenzie.map((a) => mappaAgenzia(a as never)),
+      agenzie: await arricchisciCodici(this.db, c.id, c.agenzie.map((a) => mappaAgenzia(a as never))),
     };
   }
 
@@ -236,13 +320,18 @@ export class ClientiController {
       include: { sede_soggetto: { select: { ragione_sociale: true, indirizzo: true, cap: true, citta: true, provincia: true } } },
       orderBy: [{ tipo: 'asc' }, { id: 'asc' }],
     });
-    const [agenzie, propri] = await Promise.all([
+    const [agenzie, propri, propriCliente] = await Promise.all([
       this.db.interscambio.findMany({
         where: { cliente_id: BigInt(id) },
         include: { fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } } },
       }),
       this.db.codici_fornitore.findMany({
         where: { soggetto_id: { in: sedi.map((s) => s.sede_soggetto_id) } },
+        include: { fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } } },
+      }),
+      // D-227: il codice del cliente ora sta sul suo soggetto (codici_fornitore), non solo nell'archivio
+      this.db.codici_fornitore.findMany({
+        where: { soggetto_id: c.soggetto_id },
         include: { fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } } },
       }),
     ]);
@@ -255,8 +344,15 @@ export class ClientiController {
       nomiForn.set(f, p.fornitore.soggetto?.ragione_sociale ?? '');
     }
     const ereditati = new Map<string, { codice: string | null; nome: string }>(); // fornitore_id → codice del cliente
+    // D-227: il codice proprio del soggetto del cliente vince sull'archivio interscambio
+    for (const p of propriCliente) {
+      ereditati.set(String(p.fornitore_id), { codice: p.codice, nome: p.fornitore.soggetto?.ragione_sociale ?? '' });
+      nomiForn.set(String(p.fornitore_id), p.fornitore.soggetto?.ragione_sociale ?? '');
+    }
     for (const a of agenzie) {
-      ereditati.set(String(a.fornitore_id), { codice: a.codice_cliente_fornitore, nome: a.fornitore.soggetto?.ragione_sociale ?? '' });
+      if (!ereditati.has(String(a.fornitore_id))) {
+        ereditati.set(String(a.fornitore_id), { codice: a.codice_cliente_fornitore, nome: a.fornitore.soggetto?.ragione_sociale ?? '' });
+      }
       nomiForn.set(String(a.fornitore_id), a.fornitore.soggetto?.ragione_sociale ?? '');
     }
     const codiciDi = (sedeSoggettoId: bigint) => {
@@ -289,7 +385,7 @@ export class ClientiController {
    *  la sede torna a ereditare il codice del cliente). Permessi come il codice del cliente. */
   @Put(':id/sedi/:sid/codice-fornitore')
   @Richiede('dati.modifica')
-  async codiceFornitoreSede(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('sid', ParseIntPipe) sid: number, @Body() b: CodiceSede) {
+  async codiceFornitoreSede(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('sid', ParseIntPipe) sid: number, @Body() b: CodiceFornitore) {
     return unico(() => this.db.$transaction(async (tx) => {
       const c = await tx.clienti.findUnique({ where: { id: BigInt(id) } });
       if (!c) throw new NotFoundException('Cliente non trovato');
@@ -321,6 +417,23 @@ export class ClientiController {
         },
       }, contesto(req));
       return { id: String(sede.id), codice, stato };
+    }));
+  }
+
+  /** D-227 §19, V13: scrive o annulla il codice del fornitore per un cliente (sul suo soggetto, in
+   *  `codici_fornitore`). Storico in `modifiche` (D-230) e registro (D-31), dal punto unico. */
+  @Put(':id/codice-fornitore')
+  @Richiede('dati.modifica')
+  async codiceFornitoreCliente(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: CodiceFornitore) {
+    return unico(() => this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM clienti WHERE id = ${BigInt(id)} FOR UPDATE`;
+      const c = await tx.clienti.findUnique({ where: { id: BigInt(id) } });
+      if (!c) throw new NotFoundException('Cliente non trovato');
+      const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(b.fornitore_id) }, select: { id: true } });
+      if (!fornitore) throw new NotFoundException('Fornitore non trovato');
+      const codice = b.codice ? b.codice.trim() : null;
+      const { stato } = await scriviCodiceCliente(tx, fornitore.id, c.id, codice, contesto(req));
+      return { id: String(c.id), codice, stato };
     }));
   }
 
@@ -368,7 +481,7 @@ export class ClientiController {
       },
       orderBy: { id: 'asc' },
     });
-    return ag.map((a) => mappaAgenzia(a as never));
+    return arricchisciCodici(this.db, c.id, ag.map((a) => mappaAgenzia(a as never)));
   }
 
   /** D-158: per il pulsante «Aggiungi l'agenzia» in Apri la pratica restituisce i nomi della coppia
@@ -430,7 +543,6 @@ export class ClientiController {
           subagente_id: b.subagente_id ? BigInt(b.subagente_id) : null,
           fornitore_id: BigInt(b.fornitore_id!),
           linea, // D-226 §19
-          codice_cliente_fornitore: b.codice_cliente_fornitore ? b.codice_cliente_fornitore.trim() : null,
           sconto: b.sconto ?? 0,
           pct_subagente: b.pct_subagente === undefined ? null : b.pct_subagente,
           regola_mensile: b.regola_mensile ?? null,
@@ -442,6 +554,8 @@ export class ClientiController {
           fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
         },
       });
+      // D-227 §19: il codice del fornitore non sta più sull'interscambio (archivio): si scrive dal punto unico
+      if (b.codice_cliente_fornitore) await scriviCodiceCliente(tx, BigInt(b.fornitore_id!), BigInt(id), b.codice_cliente_fornitore.trim(), contesto(req));
       await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'interscambio', entita_id: creato.id, esito: 'successo',
         dettaglio: {
@@ -449,14 +563,15 @@ export class ClientiController {
           subagente_id: creato.subagente_id === null ? null : String(creato.subagente_id),
           cliente_id: String(creato.cliente_id),
           fornitore_id: String(creato.fornitore_id),
-          codice_cliente_fornitore: creato.codice_cliente_fornitore,
           sconto: Number(creato.sconto),
           ...(legame ? { storico_id: String(legame.id) } : {}),
         },
       }, contesto(req));
       if (legame) await segnaUsata(tx, legame.id, creato.id, 'Agenzia creata dal CRM'); // D-112, stessa transazione
       await ricalcolaDocumentiAperti(tx, creato.fornitore_id); // D-183: agenzia nuova → ricalcola gli aperti del fornitore
-      return mappaAgenzia(creato as never);
+      const agenzia = mappaAgenzia(creato as never);
+      await arricchisciCodici(tx, BigInt(id), [agenzia]); // D-227: il codice nella risposta viene dal punto unico
+      return agenzia;
     }));
   }
 
@@ -488,15 +603,20 @@ export class ClientiController {
       const dopoData = {
         subagente_id: b.subagente_id !== undefined ? (b.subagente_id === null ? null : BigInt(b.subagente_id)) : prima.subagente_id,
         fornitore_id: b.fornitore_id !== undefined ? BigInt(b.fornitore_id) : prima.fornitore_id,
-        codice_cliente_fornitore: b.codice_cliente_fornitore !== undefined
-          ? (b.codice_cliente_fornitore ? b.codice_cliente_fornitore.trim() : null)
-          : prima.codice_cliente_fornitore,
         sconto: b.sconto !== undefined ? b.sconto : Number(prima.sconto),
         pct_subagente: b.pct_subagente !== undefined ? b.pct_subagente : (prima.pct_subagente === null ? null : Number(prima.pct_subagente)),
         regola_mensile: b.regola_mensile !== undefined ? b.regola_mensile : prima.regola_mensile,
         valido_dal: b.valido_dal !== undefined ? new Date(b.valido_dal) : prima.valido_dal,
         valido_al: b.valido_al !== undefined ? (b.valido_al ? new Date(b.valido_al) : null) : prima.valido_al,
       };
+      // D-227 §19: il codice del fornitore si scrive dal punto unico (codici_fornitore), non sull'interscambio
+      if (b.codice_cliente_fornitore !== undefined) {
+        const nuovo = b.codice_cliente_fornitore ? b.codice_cliente_fornitore.trim() : null;
+        const attuale = await codiceClienteFornitore(tx, dopoData.fornitore_id, prima.cliente_id, new Date());
+        if ((attuale ?? null) !== (nuovo ?? null)) {
+          await scriviCodiceCliente(tx, dopoData.fornitore_id, prima.cliente_id, nuovo, contesto(req));
+        }
+      }
       if (dopoData.valido_al && dopoData.valido_al <= dopoData.valido_dal) throw new BadRequestException('La data di fine deve essere dopo la data di inizio');
       // senza subagente la provvigione è tutta di Decobrands: percentuale e regola del subagente non hanno senso
       if (dopoData.subagente_id == null && (dopoData.pct_subagente != null || dopoData.regola_mensile != null)) {
@@ -504,7 +624,7 @@ export class ClientiController {
       }
       // D-166 §19: la % del subagente non supera la % che il fornitore riconosce a Decobrands
       if (dopoData.pct_subagente != null) await controllaQuotaSubagente(tx, dopoData.fornitore_id, dopoData.sconto, iso(dopoData.valido_dal)!, dopoData.pct_subagente, prima.linea);
-      const campi = ['subagente_id', 'fornitore_id', 'codice_cliente_fornitore', 'sconto', 'pct_subagente', 'regola_mensile', 'valido_dal', 'valido_al'] as const;
+      const campi = ['subagente_id', 'fornitore_id', 'sconto', 'pct_subagente', 'regola_mensile', 'valido_dal', 'valido_al'] as const;
       const primaDiff: Record<string, unknown> = {};
       const dopoDiff: Record<string, unknown> = {};
       for (const c of campi) {
@@ -539,7 +659,9 @@ export class ClientiController {
             fornitore: { include: { soggetto: { select: { ragione_sociale: true } } } },
           },
         });
-        return mappaAgenzia(ag as never);
+        const agenzia = mappaAgenzia(ag as never);
+        await arricchisciCodici(tx, prima.cliente_id, [agenzia]); // D-227: il codice nella risposta viene dal punto unico
+        return agenzia;
       }
       // D-114 §19: nel periodo chiuso del fornitore l'agenzia non cambia i campi che spostano i soldi
       const cambiaFornitore = dopoData.fornitore_id !== prima.fornitore_id;
@@ -562,7 +684,6 @@ export class ClientiController {
         data: {
           subagente_id: dopoData.subagente_id,
           fornitore_id: dopoData.fornitore_id,
-          codice_cliente_fornitore: dopoData.codice_cliente_fornitore,
           sconto: dopoData.sconto,
           pct_subagente: dopoData.pct_subagente,
           regola_mensile: dopoData.regola_mensile,
@@ -586,7 +707,9 @@ export class ClientiController {
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, prima.fornitore_id); // D-183: agenzia cambiata → ricalcola gli aperti
       if (cambiaFornitore) await ricalcolaDocumentiAperti(tx, dopoData.fornitore_id); // e quelli del fornitore nuovo
-      return mappaAgenzia(dopo as never);
+      const agenzia = mappaAgenzia(dopo as never);
+      await arricchisciCodici(tx, prima.cliente_id, [agenzia]); // D-227: il codice nella risposta viene dal punto unico
+      return agenzia;
     }));
   }
 
@@ -605,7 +728,11 @@ export class ClientiController {
         },
       });
       if (!prima || prima.cliente_id !== BigInt(id)) throw new NotFoundException('Agenzia non trovata');
-      if (!prima.da_confermare) return mappaAgenzia(prima as never);
+      if (!prima.da_confermare) {
+        const agenzia = mappaAgenzia(prima as never);
+        await arricchisciCodici(tx, prima.cliente_id, [agenzia]); // D-227
+        return agenzia;
+      }
       const dopo = await tx.interscambio.update({
         where: { id: prima.id },
         data: { da_confermare: false },
@@ -622,7 +749,9 @@ export class ClientiController {
           dopo: { da_confermare: false },
         },
       }, contesto(req));
-      return mappaAgenzia(dopo as never);
+      const agenzia = mappaAgenzia(dopo as never);
+      await arricchisciCodici(tx, prima.cliente_id, [agenzia]); // D-227
+      return agenzia;
     });
   }
 

@@ -669,7 +669,7 @@ export const GUIDA: Argomento[] = [
       ['Segmenti e filtri', 'Tutti · Con agenzie · Senza agenzie · Diretta; filtri a scelta multipla per fornitore e subagente (i clienti con un’agenzia così), con riepilogo; i numeri dei segmenti contano con gli altri filtri.'],
       ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
       ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
-      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo, spedizione e il <b>codice per fornitore</b> (proprio o «ereditato dal cliente»). L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone. Il codice si cambia con l’azione sulla riga: vuoto = torna a ereditare (D-234).'],
+      ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo, spedizione e il <b>codice per fornitore</b> (proprio o «ereditato dal cliente»). L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone. Il codice della sede si cambia con l’azione sulla riga: vuoto = torna a ereditare quello del cliente (D-234). Il codice del cliente sta ora sul suo soggetto (D-227), uno per fornitore: quando si cambia, tutte le sedi che lo ereditano lo seguono.'],
       ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.'],
     ],
     finestre: [
@@ -684,7 +684,7 @@ export const GUIDA: Argomento[] = [
       { nome: 'Agenzia', da: 'Aggiungi agenzia · clic su una riga', cosa: 'Il cliente è fisso.',
         campi: [
           ['Fornitore', 'Campo con ricerca.'],
-          ['Codice cliente del fornitore', 'Come il fornitore chiama il cliente: serve ad abbinare i documenti in automatico.'],
+          ['Codice cliente del fornitore', 'Come il fornitore chiama il cliente: serve ad abbinare i documenti in automatico. Da qui si imposta anche sul soggetto del cliente (D-227), così le sedi lo ereditano.'],
           ['Seguito da', 'Subagente, campo con ricerca. Si precompila solo se il vecchio CRM indica un subagente che in anagrafica è uno solo; se il campo resta vuoto scegli tu. Senza subagente la provvigione è tutta di Decobrands: i campi della percentuale e della regola si spengono.'],
           ['Sconto al cliente', 'Sotto il campo compaiono gli sconti degli scaglioni in vigore dei fornitori; un altro valore va bene lo stesso. Gli sconti si leggono a ogni apertura dal server: se li hai appena cambiati in Fornitori, qui sono già aggiornati.'],
           ['Al subagente per questo cliente % · Provvigione al subagente', 'Riservati al responsabile: per l’operatore sono spenti (cambiano i soldi del subagente); senza subagente sono spenti per tutti.'],

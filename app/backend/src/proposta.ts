@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import { sediPerCodice } from './codici-fornitore';
+import { soggettiPerCodice } from './codici-fornitore';
 import { letturaConfig } from './impostazioni';
 import { fiscale, iso, fornitoreAbilitato, LINEA_RAPPRESENTANZA, type Linea } from './motore/dati';
 import { normalizzaPiva as pivaNormalizzata } from './soggetti';
@@ -67,6 +67,8 @@ export interface Letto {
   cliente_id: string | null;
   piva_cliente: string | null;
   piva_fornitore?: string | null; // D-154: campo letto nuovo, può mancare sui documenti letti prima
+  indirizzo_spedizione?: string | null; // D-229: indirizzo di consegna letto dal documento (disambigua le sedi con lo stesso codice)
+  indirizzo_fatturazione?: string | null; // D-229: indirizzo di fatturazione/sede legale letto dal documento
   importo: number | null; // importo_totale letto (imponibile stampato)
   mese: number | null;
   anno: number | null;
@@ -278,7 +280,7 @@ function componiLetto(tipo: string | null, fornitore_id: bigint | null, m: Map<s
   }
   return {
     tipo, fornitore_id, fornitore: valore('fornitore'),
-    numero: valore('numero'), numero_ordine_fornitore: valore('numero_ordine_fornitore'), data: dataValida(valore('data')), codice_cliente: valore('codice_cliente'), cliente: valore('cliente'), cliente_id: valore('cliente_id'), piva_cliente: valore('piva_cliente'), piva_fornitore: valore('piva_fornitore'),
+    numero: valore('numero'), numero_ordine_fornitore: valore('numero_ordine_fornitore'), data: dataValida(valore('data')), codice_cliente: valore('codice_cliente'), cliente: valore('cliente'), cliente_id: valore('cliente_id'), piva_cliente: valore('piva_cliente'), piva_fornitore: valore('piva_fornitore'), indirizzo_spedizione: valore('indirizzo_spedizione'), indirizzo_fatturazione: valore('indirizzo_fatturazione'),
     importo: num(valore('importo_totale')),
     mese: intero(valore('mese')), anno: intero(valore('anno')), riferimento_fattura: valore('riferimento_fattura'),
     righe,
@@ -428,6 +430,12 @@ async function agenziaPerCodice(db: Db, l: Letto): Promise<{
 } | null> {
   if (l.fornitore_id == null || !l.codice_cliente) return null;
   const giorno = l.data ? new Date(l.data + 'T00:00:00Z') : new Date(); // oggi se manca (§6.5 punto 5)
+  // D-227: il codice si risolve dal punto unico (codici_fornitore + archivio interscambio)
+  const soggetti = await soggettiPerCodice(db, l.fornitore_id, l.codice_cliente);
+  const padroni = [...new Set(soggetti.map((s) => s.cliente_id))];
+  if (padroni.length !== 1) return null;
+  const cliente = await db.clienti.findUnique({ where: { id: padroni[0] }, select: { soggetto: { select: { ragione_sociale: true } } } });
+  // da_confermare e il codice canonico vengono dall'archivio interscambio, se c'è una riga valida alla data
   const a = await db.interscambio.findFirst({
     where: {
       fornitore_id: l.fornitore_id,
@@ -435,36 +443,53 @@ async function agenziaPerCodice(db: Db, l: Letto): Promise<{
       valido_dal: { lte: giorno },
       OR: [{ valido_al: null }, { valido_al: { gt: giorno } }],
     },
-    select: {
-      cliente_id: true, codice_cliente_fornitore: true, da_confermare: true,
-      cliente: { select: { soggetto: { select: { ragione_sociale: true } } } },
-      fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } },
-    },
+    select: { codice_cliente_fornitore: true, da_confermare: true, fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } } },
   });
-  if (!a) return null;
   return {
-    cliente_id: a.cliente_id,
-    cliente: a.cliente.soggetto?.ragione_sociale ?? null,
-    codice: a.codice_cliente_fornitore ?? l.codice_cliente,
-    da_confermare: a.da_confermare,
-    fornitore: a.fornitore.soggetto?.ragione_sociale ?? null,
+    cliente_id: padroni[0],
+    cliente: cliente?.soggetto?.ragione_sociale ?? null,
+    codice: a?.codice_cliente_fornitore ?? l.codice_cliente,
+    da_confermare: a?.da_confermare ?? false,
+    fornitore: a?.fornitore.soggetto?.ragione_sociale ?? null,
   };
 }
 
-async function abbinamentoPerCodice(db: Db, l: Letto): Promise<Abbinamento | null> {
-  const a = await agenziaPerCodice(db, l);
-  if (a) return { cliente_id: a.cliente_id, cliente: a.cliente, codice: a.codice };
-  // D-234 §19: il codice può essere quello proprio di una sede (codici_fornitore): porta al cliente
-  // padrone. Più sedi di padroni diversi con lo stesso codice restano ambigue (confronto indirizzo D-229).
-  if (l.fornitore_id != null && l.codice_cliente) {
-    const sedi = await sediPerCodice(db, l.fornitore_id, l.codice_cliente);
-    const padroni = [...new Set(sedi.map((s) => s.cliente_id))];
-    if (padroni.length === 1) {
-      const cliente = await db.clienti.findUnique({ where: { id: sedi[0].cliente_id }, include: { soggetto: { select: { ragione_sociale: true } } } });
-      return { cliente_id: sedi[0].cliente_id, cliente: cliente?.soggetto?.ragione_sociale ?? null, codice: l.codice_cliente };
-    }
+/** D-229: con più clienti che condividono lo stesso codice, decide l'indirizzo di spedizione letto dal
+ *  documento: si confronta con l'indirizzo della sede (via + CAP + città, ripulito come i nomi D-71/D-92).
+ *  Un solo cliente con una sede che combacia → quello; altrimenti resta ambiguo. */
+async function disambiguaPerIndirizzo(
+  db: Db, soggetti: { cliente_id: bigint; sede_soggetto_id: bigint | null }[], indirizzo_letto: string | null | undefined,
+): Promise<{ cliente_id: bigint } | null> {
+  const t = normalizzaNome(indirizzo_letto ?? '');
+  if (!t) return null;
+  const candidati: bigint[] = [];
+  for (const s of soggetti) {
+    if (s.sede_soggetto_id == null) continue;
+    const sog = await db.soggetti.findUnique({
+      where: { id: s.sede_soggetto_id },
+      select: { indirizzo: true, cap: true, citta: true, provincia: true },
+    });
+    const ind = normalizzaNome([sog?.indirizzo, sog?.cap, sog?.citta, sog?.provincia].filter(Boolean).join(' '));
+    if (!ind) continue;
+    if (ind === t || ind.includes(t) || t.includes(ind)) candidati.push(s.cliente_id);
   }
-  return null;
+  const unici = [...new Set(candidati)];
+  return unici.length === 1 ? { cliente_id: unici[0] } : null;
+}
+
+/** Codice del fornitore letto → cliente (D-227/D-229): il punto unico `soggettiPerCodice` porta al
+ *  cliente (o alla sede, poi al cliente padrone). Un solo cliente → abbinamento automatico; più clienti
+ *  con lo stesso codice → decide l'indirizzo di spedizione, altrimenti resta ambiguo (si chiede). */
+async function abbinamentoPerCodice(db: Db, l: Letto): Promise<Abbinamento | null> {
+  if (l.fornitore_id == null || !l.codice_cliente) return null;
+  const soggetti = await soggettiPerCodice(db, l.fornitore_id, l.codice_cliente);
+  const padroni = [...new Set(soggetti.map((s) => s.cliente_id))];
+  const scelto = padroni.length === 1 ? { cliente_id: padroni[0] }
+    : padroni.length > 1 ? await disambiguaPerIndirizzo(db, soggetti, l.indirizzo_spedizione)
+    : null;
+  if (!scelto) return null;
+  const cliente = await db.clienti.findUnique({ where: { id: scelto.cliente_id }, include: { soggetto: { select: { ragione_sociale: true } } } });
+  return { cliente_id: scelto.cliente_id, cliente: cliente?.soggetto?.ragione_sociale ?? null, codice: l.codice_cliente };
 }
 
 /* ---------- Corrispondenza codice cliente ↔ cliente associato (D-175) ---------- */

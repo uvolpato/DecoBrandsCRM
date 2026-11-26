@@ -24,6 +24,7 @@ import { cercaLegame } from './storico';
 import { type ClienteConCorrente, annullataPerOrdine, candidatiDoppio, controlliFissi, esitoCodiceCliente, fattoreSconto, filtroDalTipo, lettoDaCampi, mancaAgenziaRighe, mancaRappresentanzaRighe, normalizzaNome, normalizzaPiva, propostaDocumento, ricordaAlias, riconosciClienteDai, risolviFornitore, ruoloConferma, soglieLettura, STATI_PRATICHE, superatiConferma, valutaLettura, type Contesto as ContestoProposta, type FiltroPratiche, type Letto, type RigaStorico } from './proposta';
 import { PrismaService } from './prisma.service';
 import { pivaDivisa } from './soggetti';
+import { scriviCodiceCliente } from './codici-fornitore';
 import { type Contesto, apriAnomalia, chiudiAnomalia, logEvent } from './registro';
 
 // Documenti fiscali della pratica e canale comune di ingresso dei file (F2-A3, §4.2.7.1, §5.3, §6.5, §8.1).
@@ -618,6 +619,8 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
       codice_cliente: letto.codice_cliente, cliente: letto.cliente, cliente_id: letto.cliente_id,
       piva_cliente: letto.piva_cliente,
       piva_fornitore: letto.piva_fornitore,
+      indirizzo_spedizione: letto.indirizzo_spedizione,
+      indirizzo_fatturazione: letto.indirizzo_fatturazione,
       fornitore: letto.fornitore, importo: letto.importo,
       mese: letto.mese, anno: letto.anno, riferimento_fattura: letto.riferimento_fattura,
     },
@@ -744,6 +747,8 @@ const TESTATA_CAMPI: Record<string, { campo: string; tipo: 'testo' | 'data' | 'n
   cliente_id: { campo: 'cliente_id', tipo: 'testo' },
   piva_cliente: { campo: 'piva_cliente', tipo: 'testo' },
   piva_fornitore: { campo: 'piva_fornitore', tipo: 'testo' },
+  indirizzo_spedizione: { campo: 'indirizzo_spedizione', tipo: 'testo' },
+  indirizzo_fatturazione: { campo: 'indirizzo_fatturazione', tipo: 'testo' },
   fornitore: { campo: 'fornitore', tipo: 'testo' },
   importo: { campo: 'importo_totale', tipo: 'numero' },
   mese: { campo: 'mese', tipo: 'intero' },
@@ -1254,6 +1259,13 @@ export class DocumentiController {
       await imparaAlias(tx, did, 'fornitore', fornitore_id, ctx.utente_id);
       const cid = 'cliente_id' in testata ? Number(testoO(testata.cliente_id) ?? '') : NaN;
       if (Number.isInteger(cid) && cid > 0) await imparaAlias(tx, did, 'cliente', BigInt(cid), ctx.utente_id);
+      // D-227/D-229: la scelta del cliente si ricorda salvando il codice del fornitore letto (se c'è),
+      // così i documenti successivi dello stesso fornitore/codice si riconoscono da soli.
+      if (Number.isInteger(cid) && cid > 0 && fornitore_id != null) {
+        const campoCodice = giaPerCampo.get('codice_cliente');
+        const codiceLetto = testoO('codice_cliente' in testata ? testata.codice_cliente : (campoCodice?.valore_finale ?? campoCodice?.valore_letto));
+        if (codiceLetto) await scriviCodiceCliente(tx, fornitore_id, BigInt(cid), codiceLetto, ctx);
+      }
       await logEvent(tx, {
         tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
         dettaglio: {

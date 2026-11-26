@@ -75,16 +75,21 @@ export const fornitore: Entita<any> = {
 export const cliente: Entita<any> = {
   titolo: 'Cliente',
   voci: async (ctx) => {
-    // D-157 §19: con fornitore_id le voci portano anche il codice cliente presso quel fornitore
+    // D-229 §19: ricerca guidata — un solo campo su ragione sociale, P.IVA, codice, città, CAP e
+    // nome della sede; ogni voce porta le sedi (indirizzo) e l'agente per mostrare «cliente → sede».
     const q = ctx.fornitore_id ? '?fornitore_id=' + String(ctx.fornitore_id) : '';
-    const r = await api<any[]>('clienti' + q);
+    const r = await api<any[]>('clienti/ricerca' + q);
     if (!r.ok) return [];
-    return r.dati.map((c: any) => ({ id: c.id, nome: c.ragione_sociale ?? c.id, piva: c.piva, codice_fornitore: c.codice_fornitore ?? '' }));
+    return r.dati.map((c: any) => ({
+      id: c.id, nome: c.nome ?? c.id, piva: c.piva, citta: c.citta, cap: c.cap,
+      codice_fornitore: c.codice_fornitore ?? '', agente: c.agente ?? '',
+      sedi: (c.sedi ?? []).map((s: any) => [s.nome, s.indirizzo, s.cap, s.citta, s.codice_fornitore].filter(Boolean).join(' ')).join(' '),
+    }));
   },
   chiave: (r: any) => r.id,
   testo: (r: any) => r.nome ?? '',
-  dettaglio: (r: any) => [r.codice_fornitore ? 'Cod. ' + r.codice_fornitore : '', r.piva ? 'P.IVA ' + r.piva : ''].filter(Boolean).join(' · '),
-  cerca: (r: any) => [r.nome ?? '', r.piva ?? '', r.codice_fornitore ?? ''].join(' '),
+  dettaglio: (r: any) => [r.codice_fornitore ? 'Cod. ' + r.codice_fornitore : '', r.piva ? 'P.IVA ' + r.piva : '', r.agente ? 'agente ' + r.agente : ''].filter(Boolean).join(' · '),
+  cerca: (r: any) => [r.nome ?? '', r.piva ?? '', r.codice_fornitore ?? '', r.citta ?? '', r.cap ?? '', r.sedi ?? ''].join(' '),
   colonne: (ctx) => [
     { key: 'nome', header: 'Cliente', grow: true },
     ...(ctx.fornitore_id ? [{ key: 'codice_fornitore', header: 'Cod. cliente', cell: (r: any) => r.codice_fornitore || '' }] : []),

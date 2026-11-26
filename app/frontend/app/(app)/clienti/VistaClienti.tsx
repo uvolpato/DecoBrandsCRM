@@ -209,6 +209,31 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
     );
   }
 
+  // D-227: codice del fornitore per il cliente (sul suo soggetto), stessa finestra dei codici delle sedi
+  function formCodiceCliente(x: Dettaglio) {
+    const fornitori = new Map<string, string>();
+    for (const a of x.agenzie) fornitori.set(a.fornitore_id, a.fornitore ?? a.fornitore_id);
+    const opzioni = [...fornitori.entries()].map(([value, label]) => ({ value, label: label || value }));
+    const prima = x.agenzie[0];
+    setFinestra(
+      <FormModal titolo={'Codice fornitore · ' + (x.ragione_sociale ?? 'cliente')}
+        conferma="Salva" colonne={1}
+        testo="Vuoto = il cliente torna a usare il codice dell'archivio."
+        campi={[
+          { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'select', valore: prima?.fornitore_id ?? opzioni[0]?.value ?? '', opzioni },
+          { nome: 'codice', etichetta: 'Codice', valore: prima?.codice_cliente_fornitore ?? '' },
+        ]}
+        onChiudi={chiudi}
+        onConferma={async (v) => {
+          const r = await api('clienti/' + x.id + '/codice-fornitore', { fornitore_id: Number(v.fornitore_id), codice: (v.codice || '').trim() || null }, 'PUT');
+          if (!r.ok) return r.messaggio;
+          avviso('Codice salvato');
+          await caricaDettaglio(x.id);
+        }}
+      />,
+    );
+  }
+
   const colonneClienti: Colonna<Cliente>[] = [
     { key: 'ragione_sociale', header: 'Cliente', grow: true, cell: (x) => <><b>{x.ragione_sociale ?? '—'}</b><span className="sec-riga">{[x.soggetto_codice, x.piva, x.codice_integra, x.citta].filter(Boolean).join(' · ')}</span></> },
     { key: 'agenzie', header: 'Agenzie', align: 'center', cell: (x) => String(x.agenzie) },
@@ -375,6 +400,12 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                 </Informazioni>,
                 contenuto: () => (
                   <div className="pila riempi">
+                    {puoModificare && <div className="azioni-riga">
+                      <button type="button" className="btn primario piccolo" onClick={() => formCodiceCliente(u!)}>
+                        <Icona nome="matita" /> Codice del cliente
+                      </button>
+                      <span className="testo-tenue">Vuoto = torna al codice dell'archivio; le sedi senza codice proprio lo ereditano (D-227).</span>
+                    </div>}
                     <div className="riempi">
                       <DataTable compatta righe={sedi ?? []} colonne={[...colonneSedi, ...(puoModificare ? [{
                         key: 'azioni', header: '', align: 'center' as const, sortable: false,
