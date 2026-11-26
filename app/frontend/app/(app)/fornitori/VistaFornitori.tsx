@@ -15,6 +15,7 @@ import { Pagina, Pannello, Pulsante, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni } from '@/componenti/Piccoli';
 import { SagomaCorpo, SagomaElenco, SagomaTabella, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
+import { StoricoTab, type RigaStorico } from '@/componenti/StoricoTab';
 import { usePuo } from '@/componenti/Utente';
 import { api } from '@/lib/api';
 import { subagente } from '@/lib/entita';
@@ -60,6 +61,7 @@ type Dettaglio = Omit<Fornitore, 'scaglioni'> & {
   mancano_scaglioni: boolean; // D-113: nessuna versione delle percentuali in vigore oggi
   scaglioni: Scaglione[];
   clienti_seguiti: ClienteSeguito[];
+  storico: RigaStorico[]; // D-230 §19: modifiche del ruolo e del soggetto, con autore
 };
 
 // Percentuali datate (§4.2.2, §5.11, D-25, D-51): i tipi stanno in FormPercentuali, condiviso
@@ -399,6 +401,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
                   </div>
                 ),
               },
+              { id: 'storico', etichetta: 'Storico', contenuto: () => <StoricoTab righe={u.storico} /> },
             ]} />
           </>
         ) : <SagomaCorpo />}

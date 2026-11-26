@@ -61,6 +61,11 @@ export const SCHEMI: Record<string, string[]> = {
   'integra.piva_doppia': ['piva'],
   'integra.riga': ['vista', 'id_integra', 'errore'],
   'integra.lenta': ['secondi'],
+  // D-230 §19: segnalazioni per i cambi che possono rompere i riferimenti (P.IVA, agente, codice, sparita)
+  'integra.piva_cambiata': ['codice', 'prima', 'dopo'],
+  'integra.agente_cambiato': ['codice', 'prima', 'dopo'],
+  'integra.codice_cambiato': ['codice', 'prima', 'dopo'],
+  'integra.sparita': ['chiave'],
   // casella dei documenti e lettura (§7.14.3): anomalie, non eventi
   'casella.connessione': ['errore'],
   'casella.cartella': ['cartella'],

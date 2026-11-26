@@ -7,6 +7,7 @@ import { KpiRow, type Kpi } from '@/componenti/Kpi';
 import { Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, quando, Stato, type Variante } from '@/componenti/Piccoli';
 import { SagomaRiquadri, useSagome } from '@/componenti/Sagoma';
+import { usePuo } from '@/componenti/Utente';
 import { api } from '@/lib/api';
 import { useMemoria } from '@/lib/memoria';
 
@@ -62,12 +63,14 @@ function useStretto() {
 }
 
 export function VistaSistema() {
+  const puo = usePuo();
   const [valori, setValori] = useMemoria<Valori>('filtri', FILTRI);
   const [servizio, setServizio] = useMemoria<string | null>('servizio', null);
   const [dati, setDati] = useState<Risposta | null>(null);
   const [errore, setErrore] = useState('');
   const [caricando, setCaricando] = useState(true);
   const [controllando, setControllando] = useState(false);
+  const [allineando, setAllineando] = useState(false);
   const [versione, setVersione] = useState(0);
   const [versioneApp, setVersioneApp] = useState<{ numero: string; commit: string | null } | null>(null);
   const sagome = useSagome(caricando && !dati);
@@ -132,8 +135,19 @@ export function VistaSistema() {
     ricarica();
   };
 
+  // D-230 §19: «Allinea ora» è la sincronizzazione a mano, col permesso di amministrazione (sistema.impostazioni)
+  const allinea = async () => {
+    setAllineando(true);
+    const r = await api('integra/sincronizza', {});
+    setAllineando(false);
+    if (!r.ok) { avviso(r.messaggio, true); return; }
+    avviso('Sincronizzazione avviata');
+    ricarica();
+  };
+
   const azioni: Azione[] = [
     { etichetta: controllando ? 'Controllo in corso…' : 'Controlla adesso', icona: 'sistema', variante: 'sec', onClick: () => void controlla(), disabilitato: controllando },
+    ...(puo('sistema.impostazioni') ? [{ etichetta: allineando ? 'Allineamento in corso…' : 'Allinea ora', icona: 'sistema', variante: 'sec' as const, onClick: () => void allinea(), disabilitato: allineando }] : []),
     ...(daVedere ? [{ etichetta: 'Segna tutti come visti', icona: 'spunta', onClick: () => void visti(), conta: daVedere, contaVariante: 'errore' as const }] : []),
   ];
 

@@ -309,6 +309,7 @@
         ['Abilitato alla linea', 'Nel dettaglio: spunta la casella per far entrare il fornitore nella gestione della linea scelta. I non abilitati non compaiono in bollettini, solleciti, liquidazioni, Analisi e Oggi, e i loro documenti non aprono pratiche (D-236).'],
         ['Abilitati · Non abilitati', 'Nell’elenco: il segmento mostra solo gli abilitati alla linea (predefinito) o solo gli altri; i numeri contano con la ricerca (D-23).'],
         ['Schede Percentuali · Clienti seguiti', 'Percentuali per versione: quella in vigore in alto, poi le future e le passate, con le eccezioni personali sotto la percentuale al subagente; clienti seguiti per quel fornitore (si modificano dal cliente), con filtro a scelta multipla per subagente.'],
+        ['Scheda Storico', 'Le modifiche dei campi del fornitore e del suo soggetto, con autore e prima → dopo (D-230).'],
         ['Nuove percentuali', 'Inserisce una nuova versione delle percentuali da una data: le righe partono da quelle più recenti e si possono aggiungere sconti, non togliere.'],
         ['Correggi · Elimina', 'Sulla singola versione. Valgono solo dopo l’ultima chiusura del fornitore (bollettino verificato o contestato, trimestre liquidato); altrimenti il server rifiuta e la finestra lo spiega.']
       ],
@@ -335,7 +336,8 @@
         ['Scheda Agenzie', 'Filtri a scelta multipla per fornitore e subagente; clic su una riga per modificarla; contatore giallo se manca un codice cliente.'],
         ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
         ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo, spedizione e il <b>codice per fornitore</b> (proprio o «ereditato dal cliente»). L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone. Il codice della sede si cambia sulla riga: vuoto = torna a ereditare quello del cliente (D-234). Il codice del cliente sta ora sul suo soggetto (D-227), uno per fornitore.'],
-        ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.']
+        ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.'],
+        ['Scheda Storico', 'Le modifiche dei campi del cliente e del suo soggetto, con autore e prima → dopo (D-230).']
       ],
       finestre: [{ nome: 'Agenzia', da: 'Aggiungi agenzia · clic su una riga', cosa: 'Il cliente è fisso.',
         campi: [['Fornitore', 'Campo con ricerca.'], ['Codice cliente del fornitore', 'Come il fornitore chiama il cliente: serve ad abbinare i documenti in automatico. Si imposta anche sul soggetto del cliente (D-227), così le sedi lo ereditano.'], ['Seguito da', 'Subagente, campo con ricerca.'], ['Sconto al cliente', 'Sotto il campo compaiono gli sconti degli scaglioni in vigore dei fornitori; un altro valore va bene lo stesso.'], ['Al subagente per questo cliente % · Provvigione al subagente', 'Riservati al responsabile: per l’operatore sono spenti (cambiano i soldi del subagente).']],
@@ -356,6 +358,7 @@
         ['Scheda Sedi', 'Le sedi del soggetto: una sola predefinita per tipo; una catena è un soggetto con N punti vendita.'],
         ['Scheda Recapiti', 'Email, PEC, telefoni… allegabili a soggetto, sede o persona referente; Disattiva chiude il singolo recapito.'],
         ['Scheda Fatturazione', 'Dati della fatturazione elettronica del soggetto: codice SDI, PEC, identificativo estero, regime, esigibilità.'],
+        ['Scheda Storico', 'Le modifiche dei campi, una riga per campo con autore («Integra» per la sincronizzazione) e prima → dopo (D-230).'],
         ['Modifica identità · Disattiva', 'Il master non si cancella: attivo = false, e solo senza ruoli attivi.']
       ],
       sapere: ['Una <b>sede</b> mostra «sede di …»: il collegamento apre la scheda esatta del soggetto padrone (D-224). La P.IVA si mostra come «IT …», paese più numero (D-224).',
@@ -385,8 +388,8 @@
       sapere: ['Gli utenti li crea chi amministra: nessuno si registra da solo.', 'Il superutente è uno solo, si crea all’installazione e gestisce gli amministratori; non si modifica da qui.', 'Deve restare almeno un amministratore attivo; non puoi cambiare il tuo ruolo né disattivarti.', 'L’esito dell’ultima email (consegnata o no) è nella scheda dell’utente.'] },
     { id: 'sistema', titolo: 'Stato del sistema', gruppo: 'Gestione', vai: '#/sistema',
       sintesi: 'I servizi che lavorano da soli: casella dei documenti, server di lettura, sincronizzazione da Integra, posta in uscita.',
-      pulsanti: [['Riquadri dei servizi', 'Funziona · Da tenere d’occhio · Problema; fanno da filtro.'], ['Segna come visto', 'Sul problema, dopo averlo letto.'], ['Segna tutti come visti', 'In testata.'], ['Controlla adesso', 'Rilegge subito la casella e verifica i servizi.']],
-      sapere: ['I problemi da vedere hanno il contatore nella barra, sul gruppo Gestione.'] },
+      pulsanti: [['Riquadri dei servizi', 'Funziona · Da tenere d’occhio · Problema; fanno da filtro.'], ['Segna come visto', 'Sul problema, dopo averlo letto.'], ['Segna tutti come visti', 'In testata.'], ['Controlla adesso', 'Rilegge subito la casella e verifica i servizi.'], ['Allinea ora', 'Forza subito la sincronizzazione da Integra: rilegge le anagrafiche dal ponte (serve l’amministrazione).']],
+      sapere: ['I problemi da vedere hanno il contatore nella barra, sul gruppo Gestione.', 'La sincronizzazione da Integra gira ogni minuto e di notte fa un confronto completo: le righe sparite restano segnate «non più in Integra»; P.IVA, agente e codice cambiati aprono una segnalazione; ogni campo cambiato finisce nello storico dell’anagrafica (D-230).'] },
     { id: 'impostazioni', titolo: 'Impostazioni', gruppo: 'Gestione', vai: '#/impostazioni',
       sintesi: 'Parametri validi per tutti: dati dell’azienda, casella dei documenti, server di lettura e soglie, posta in uscita, sincronizzazione da Integra (database ponte), conservazione dei dati.',
       pulsanti: [['Sezioni a sinistra', 'Una per area.'], ['Salva …', 'Salva la sezione.'], ['Prova la connessione', 'Verifica casella, server di lettura, posta o database ponte di Integra.']],

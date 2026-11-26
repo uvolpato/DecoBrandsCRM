@@ -7,6 +7,7 @@ import { IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Max, MaxLength,
 import type { Request } from 'express';
 import { Richiede, contesto, permessiDi } from './accesso';
 import { ForbiddenException } from '@nestjs/common';
+import { modificheDi } from './modifiche';
 import { giornoRoma, nomeAgente, type Linea, LINEE, LINEA_RAPPRESENTANZA } from './motore/dati';
 import { dopoChiusura, controllaQuotaSubagente } from './fornitori';
 import { PrismaService } from './prisma.service';
@@ -305,6 +306,7 @@ export class ClientiController {
     return {
       ...mappaCliente(c as never, c.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella clienti
       agenzie: await arricchisciCodici(this.db, c.id, c.agenzie.map((a) => mappaAgenzia(a as never))),
+      storico: await modificheDi(this.db, [{ entita: 'cliente', entita_id: c.id }, { entita: 'soggetto', entita_id: c.soggetto_id }]),
     };
   }
 

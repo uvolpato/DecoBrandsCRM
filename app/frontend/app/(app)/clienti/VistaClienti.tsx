@@ -16,6 +16,7 @@ import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, quando, Stato } from '@/componenti/Piccoli';
 import { SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
+import { StoricoTab, type RigaStorico } from '@/componenti/StoricoTab';
 import { usePuo, useUtente } from '@/componenti/Utente';
 import { api } from '@/lib/api';
 import { data, euro } from '@/lib/formati';
@@ -61,6 +62,7 @@ interface Dettaglio {
   soggetto_codice: string | null;
   attivo: boolean;
   agenzie: Agenzia[];
+  storico: RigaStorico[]; // D-230 §19: modifiche del ruolo e del soggetto, con autore
 }
 
 interface Sede {
@@ -442,6 +444,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                   </div>
                 ),
               },
+              { id: 'storico', etichetta: 'Storico', contenuto: () => <StoricoTab righe={u.storico} /> },
             ]} />
           </>
         ) : <SagomaCorpo />}

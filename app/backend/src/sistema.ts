@@ -83,6 +83,10 @@ const COSA_FARE: Record<string, string> = {
   'integra.piva_doppia': 'Unire o correggere il doppione in Integra.',
   'integra.lenta': 'Segnalare a chi gestisce Integra il carico del database.',
   'integra.riga': 'Correggere la riga in Integra: entra al giro successivo.',
+  'integra.piva_cambiata': 'Verificare le agenzie e le pratiche del soggetto: la P.IVA è cambiata in Integra.',
+  'integra.agente_cambiato': 'Verificare le agenzie del cliente: l’agente è cambiato in Integra.',
+  'integra.codice_cambiato': 'Verificare i riferimenti al vecchio codice (documenti, agenzie).',
+  'integra.sparita': 'Il soggetto non è più in Integra: verificare se è stato unito o eliminato.',
   'posta.connessione': 'Controllare server, utente e password in Impostazioni → Posta.',
   'posta.respinta': 'Correggere l’email dell’utente o del destinatario.',
 };

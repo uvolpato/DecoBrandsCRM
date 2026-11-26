@@ -9,6 +9,7 @@ import {
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { unico } from './clienti';
+import { modificheDi } from './modifiche';
 import { giornoRoma, iso, nomeAgente, ultimaChiusura, type Linea, LINEE, LINEA_RAPPRESENTANZA } from './motore/dati';
 import { piuGiorni } from './motore/motore';
 import { aggiornaAnomalieFornitore, aggiornaPratica, ricalcolaDocumentiAperti } from './pratiche';
@@ -349,6 +350,7 @@ export class FornitoriController {
     return {
       ...mappaFornitore(f as never, f.codice ?? null), // D-228 §19: il codice di ruolo di Integra sta sulla tabella fornitori
       mancano_scaglioni: !inVigore, // D-113
+      storico: await modificheDi(this.db, [{ entita: 'fornitore', entita_id: f.id }, { entita: 'soggetto', entita_id: f.soggetto_id }]),
       scaglioni: f.scaglioni.map(mappaScaglione),
       clienti_seguiti: f.agenzie.map((a) => ({
         id: String(a.id),

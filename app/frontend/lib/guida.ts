@@ -536,6 +536,7 @@ export const GUIDA: Argomento[] = [
       ['Scheda Sedi', 'Le sedi del soggetto: una sola predefinita per tipo; una catena è un soggetto con N punti vendita.'],
       ['Scheda Recapiti', 'Email, PEC, telefoni, allegabili a soggetto, sede o persona referente; Disattiva chiude il singolo recapito.'],
       ['Scheda Fatturazione', 'Dati della fatturazione elettronica del soggetto: codice SDI, PEC, identificativo estero, regime, esigibilità.'],
+      ['Scheda Storico', 'Le modifiche dei campi di questa anagrafica, una riga per campo con chi e quando (autore «Integra» per la sincronizzazione).'],
       ['Modifica identità · Disattiva', 'Il master non si cancella: attivo = false, e solo senza ruoli attivi.'],
     ],
     finestre: [
@@ -573,6 +574,7 @@ export const GUIDA: Argomento[] = [
       '<b>Se il soggetto arriva da Integra</b> i dati del master non si modificano qui: si correggono in Integra (D-138). Nel CRM si gestiscono ruoli, sedi, recapiti, fatturazione e agenzie.',
       'Il <b>codice di Integra</b> non si digita: arriva solo con <i>Cerca in Integra → Importa</i>. Un codice scritto a mano poteva far sovrascrivere i dati di un’altra azienda (D-138).',
       '<b>Cambiare la P.IVA</b> di un soggetto solo del CRM apre una versione nuova di ogni suo ruolo, con gli altri dati uguali: la storia resta (D-46, D-138).',
+      'La scheda <b>Storico</b> tiene una riga per campo cambiato, con autore («Integra» per la sincronizzazione, l’utente per il CRM) e valore prima → dopo. Le righe sparite da Integra restano segnate «non più in Integra» (mai cancellate).',
     ],
     modifica: 'Operatore o superiore nell’area Dati.',
   },
@@ -625,6 +627,7 @@ export const GUIDA: Argomento[] = [
       'Il codice <b>C000001</b> sotto il nome è quello del soggetto nella pagina <b>Soggetti</b> (anagrafica unica, D-102); il codice Integra è del singolo ruolo, quindi lo stesso soggetto può averne due diversi.',
       'In anagrafica ci sono i soggetti che hanno documenti o legami, non tutti quelli di Integra: uno che manca si cerca con <b>Cerca in Integra</b> (serve il livello operatore in Dati).',
       'Il tipo di provvigione (maturato o fatturato) non si cambia dopo la prima chiusura del fornitore (bollettino verificato o trimestre liquidato): cambierebbe i calcoli dei mesi già chiusi. Giorno del bollettino e giorni per l’incasso restano modificabili.',
+      'La scheda <b>Storico</b> tiene una riga per campo cambiato (del ruolo e del soggetto), con autore «Integra» o l’utente e valore prima → dopo (D-230).',
       'Lo scaglione che vale per una pratica si sceglie dallo <b>sconto medio</b> letto sui suoi documenti (1 − netto/lordo), non dallo sconto dell’agenzia del cliente: qui imposti solo le soglie e le percentuali di ogni scaglione. Vedi «Come si sceglie la percentuale» nella guida della pagina Pratica.',
     ],
     modifica: 'Responsabile nell’area Dati, per condizioni e percentuali; operatore per il resto.',
@@ -671,6 +674,7 @@ export const GUIDA: Argomento[] = [
       ['Aggiungi agenzia', 'Nuovo fornitore per questo cliente.'],
       ['Scheda Sedi', 'Le sedi del cliente con tipo, indirizzo, spedizione e il <b>codice per fornitore</b> (proprio o «ereditato dal cliente»). L’indirizzo sta sul soggetto della sede (D-224); «sede di …» apre la scheda esatta del padrone. Il codice della sede si cambia con l’azione sulla riga: vuoto = torna a ereditare quello del cliente (D-234). Il codice del cliente sta ora sul suo soggetto (D-227), uno per fornitore: quando si cambia, tutte le sedi che lo ereditano lo seguono.'],
       ['Scheda Pratiche', 'Pratiche del cliente con filtro: Aperte · In ritardo · Fatturate · Non pagate · Tutte (numeri calcolati con gli altri filtri), fornitori (filtro standard), numero; imbuto per il riepilogo.'],
+      ['Scheda Storico', 'Le modifiche dei campi del cliente e del suo soggetto, con chi e quando (autore «Integra» per la sincronizzazione).'],
     ],
     finestre: [
       { nome: 'Cerca in Integra', da: 'Cerca in Integra', cosa: 'Cerca un cliente in Integra e lo aggiunge all’anagrafica.',
@@ -762,9 +766,11 @@ export const GUIDA: Argomento[] = [
       ['Segna come visto', 'Sul problema, dopo averlo letto: esce dal contatore ma resta aperto (e continua a colorare il riquadro).'],
       ['Segna tutti come visti', 'In testata, quando ci sono problemi da vedere.'],
       ['Controlla adesso', 'Rilegge subito la casella e verifica i servizi; se qualcosa è lento la pagina non aspetta più di 30 secondi e si aggiorna da sola.'],
+      ['Allinea ora', 'Forza subito la sincronizzazione da Integra: rilegge le anagrafiche dal ponte e ne aggiorna la copia. Si vede solo a chi ha l’amministrazione (Impostazioni).'],
     ],
     sapere: [
       'I problemi da vedere hanno il contatore nella barra, sulla voce e sul gruppo Gestione: giallo se ce n’è uno in errore. Il numero lo dà il server a ogni cambio pagina.',
+      'La sincronizzazione da Integra gira da sola ogni minuto e di notte fa un confronto completo: le righe sparite da Integra restano in anagrafica segnate «non più in Integra» (mai cancellate). P.IVA, agente e codice cambiati aprono una segnalazione qui. Ogni campo cambiato finisce nello storico della scheda dell’anagrafica.',
       'Un servizio non configurato resta verde con la nota «Non configurata»: si imposta nelle Impostazioni. Un servizio fermo (nessun giro da tre cicli) o con gli ultimi tre giri falliti è un problema.',
       'I controlli senza novità sono raggruppati («12 controlli riusciti dalle 09:00»); le anomalie chiuse da sole restano in Tutti con «Risolto il …».',
       'La pagina si aggiorna da sola ogni 30 secondi mentre è aperta.',

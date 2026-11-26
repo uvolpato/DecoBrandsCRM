@@ -12,6 +12,7 @@ import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, Stato, type Variante } from '@/componenti/Piccoli';
 import { SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
+import { StoricoTab, type RigaStorico } from '@/componenti/StoricoTab';
 import { usePuo, useUtente } from '@/componenti/Utente';
 import { api } from '@/lib/api';
 import { domani } from '@/lib/formati';
@@ -90,6 +91,7 @@ interface Dettaglio extends Soggetto {
   recapiti: Recapito[];
   contatti: Contatto[];
   fatturazione: Fatturazione | null;
+  storico: RigaStorico[]; // D-230 §19: le modifiche dei campi, con autore
 }
 
 const TITOLO_SEDE: Record<string, string> = {
@@ -478,6 +480,11 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
     );
   }
 
+  function tabStorico() {
+    if (!det) return null;
+    return <StoricoTab righe={det.storico} />;
+  }
+
   // D-138: il master di un soggetto da Integra non si modifica qui (il server risponde comunque 409)
   const azioni: Azione[] = !det || !puoModificare || det.da_integra ? [] : [
     { etichetta: 'Modifica identità', onClick: () => formSoggetto(det) },
@@ -559,6 +566,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
                   </ul>
                 </Informazioni>,
               },
+              { id: 'storico', etichetta: 'Storico', contenuto: tabStorico },
             ]} />
           </>
         ) : erroreDet ? (

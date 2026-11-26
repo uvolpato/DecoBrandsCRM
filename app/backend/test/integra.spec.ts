@@ -12,7 +12,7 @@ import { AppModule } from '../src/app.module';
 import { configura } from '../src/main';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
-import { creaPonte, IntegraService, pulisci, sincronizzaGiro } from '../src/integra';
+import { confrontoCompleto, creaPonte, IntegraService, pulisci, sincronizzaGiro } from '../src/integra';
 import { cerca, importa } from '../src/anagrafica-integra';
 import { svuota } from './svuota';
 
@@ -356,10 +356,14 @@ describe('un giro', () => {
     expect(prova.body.ok).toBe(true);
     expect(prova.body.clienti).toBe(0);
     expect(JSON.stringify(prova.body)).not.toContain('postgres');
+    // D-230 §19: «Allinea ora» è POST /integra/sincronizza con lo stesso permesso di amministrazione
+    const sincronizza = await agente.post('/api/integra/sincronizza').set('x-csrf-token', csrf).expect(200);
+    expect(sincronizza.body.clienti.letti).toBe(0);
 
     const oper = request.agent(app.getHttpServer());
     const r2 = await oper.post('/api/accesso/entra').send({ utente: 'oper-int', password: PW }).expect(200);
     await oper.post('/api/integra/prova').set('x-csrf-token', r2.body.csrf).expect(403);
+    await oper.post('/api/integra/sincronizza').set('x-csrf-token', r2.body.csrf).expect(403);
   });
 
   it('un giro alla volta: la seconda sincronizzazione dà 409', async () => {
@@ -427,6 +431,81 @@ describe('un giro', () => {
       expect(p).not.toMatch(/192\.168\.1\.5|nome-host|segreta|password=abc/);
     }
     expect(pulisci(new Error('getaddrinfo ENOTFOUND nome-host'))).toBe('getaddrinfo ENOTFOUND [indirizzo rimosso]');
+  });
+});
+
+describe('D-230 allineamento e storico', () => {
+  it('campo cambiato → una riga di storico per campo, autore Integra', async () => {
+    await importaCliente({});
+    await sincronizzaGiro(db, ponte, ora);
+    await ponte.query("UPDATE public.integra_v_clienti SET ragione_sociale = 'Cliente Due', indirizzo = 'Via Nuova 1', modificato_il = now()");
+    const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(c.clienti.versioni).toBe(1);
+    const righe = await db.modifiche.findMany({ where: { entita: 'soggetto' }, orderBy: { campo: 'asc' } });
+    expect(righe.map((r) => r.campo)).toEqual(['indirizzo', 'ragione_sociale']);
+    expect(righe.every((r) => r.autore === 'Integra')).toBe(true);
+    expect(righe.find((r) => r.campo === 'indirizzo')).toMatchObject({ valore_prima: null, valore_dopo: 'Via Nuova 1' });
+  });
+
+  it('P.IVA cambiata → segnalazione integra.piva_cambiata', async () => {
+    await importaCliente({ piva: '12345678901' });
+    await sincronizzaGiro(db, ponte, ora);
+    await ponte.query("UPDATE public.integra_v_clienti SET piva = '22222222222', modificato_il = now()");
+    await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(await db.registro.count({ where: { codice: 'integra.piva_cambiata', stato: 'aperta' } })).toBe(1);
+    expect((await db.soggetti.findFirstOrThrow()).piva_numero).toBe('22222222222');
+  });
+
+  it('codice del ruolo cambiato → si segue per id_integra + segnalazione', async () => {
+    await importaCliente({ codice: 'C00001' });
+    await sincronizzaGiro(db, ponte, ora);
+    await ponte.query("UPDATE public.integra_v_clienti SET codice = 'C00099', modificato_il = now()");
+    await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect((await db.clienti.findFirstOrThrow()).codice).toBe('C00099'); // il ruolo si segue per id_integra, non per codice
+    expect(await db.registro.count({ where: { codice: 'integra.codice_cambiato', stato: 'aperta' } })).toBe(1);
+  });
+
+  it('agente del cliente cambiato → segnalazione integra.agente_cambiato', async () => {
+    await importaCliente({ codice_agente: '021' });
+    await sincronizzaGiro(db, ponte, ora);
+    await ponte.query("UPDATE public.integra_v_clienti SET codice_agente = '022', modificato_il = now()");
+    await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(await db.registro.count({ where: { codice: 'integra.agente_cambiato', stato: 'aperta' } })).toBe(1);
+  });
+
+  it('riga sparita → «non più in Integra» (mai cancellata) + segnalazione', async () => {
+    await importaCliente({ id_integra: 700, codice: 'C00700' });
+    await sincronizzaGiro(db, ponte, ora);
+    await ponte.query('DELETE FROM public.integra_v_clienti');
+    const r = await confrontoCompleto(db, ponte, new Date(ora.getTime() + 60_000));
+    expect(r.sparite).toBe(1);
+    const s = await db.soggetti.findFirstOrThrow();
+    expect(s.fuori_integra_il).not.toBeNull();
+    expect(await db.clienti.count()).toBe(1); // mai cancellata
+    expect(await db.registro.count({ where: { codice: 'integra.sparita', stato: 'aperta' } })).toBe(1);
+  });
+
+  it('giro fallito (ponte giù) → nessun dato cambiato', async () => {
+    await importaCliente({});
+    await sincronizzaGiro(db, ponte, ora);
+    await ponte.query("UPDATE public.integra_v_clienti SET ragione_sociale = 'Cliente Due', modificato_il = now()");
+    const rotto = new Pool({ connectionString: 'postgresql://x:y@127.0.0.1:1/nope', connectionTimeoutMillis: 300, max: 1 });
+    await expect(sincronizzaGiro(db, rotto, new Date(ora.getTime() + 60_000))).rejects.toThrow();
+    await rotto.end();
+    expect((await db.soggetti.findFirstOrThrow()).ragione_sociale).toBe('Cliente Uno'); // non toccata
+    expect(await db.modifiche.count()).toBe(0);
+  });
+
+  it('flag nostri intatti dopo un giro (D-236)', async () => {
+    await importaFornitore({});
+    await sincronizzaGiro(db, ponte, ora);
+    const f = await db.fornitori.findFirstOrThrow();
+    await db.fornitori.update({ where: { id: f.id }, data: { abilitato_rappresentanza: true, abilitato_distribuzione: true, giorni_incasso: 77 } });
+    await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
+    const dopo = await db.fornitori.findUniqueOrThrow({ where: { id: f.id } });
+    expect(dopo.abilitato_rappresentanza).toBe(true);
+    expect(dopo.abilitato_distribuzione).toBe(true);
+    expect(dopo.giorni_incasso).toBe(77);
   });
 });
 

@@ -6,6 +6,7 @@ import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
+import { modificheDi } from './modifiche';
 import { giornoRoma, nomeAgente } from './motore/dati';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
@@ -450,6 +451,7 @@ export class SoggettiController {
         ruolo: c.ruolo, referente: c.referente, valido_dal: iso(c.valido_dal), valido_al: iso(c.valido_al),
       })),
       fatturazione: fatturazione ? mappaFatturazione(fatturazione) : null,
+      storico: await modificheDi(this.db, [{ entita: 'soggetto', entita_id: s.id }]),
     };
   }
 

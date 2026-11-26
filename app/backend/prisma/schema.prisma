@@ -684,6 +684,7 @@ model soggetti {
   creato_il        DateTime  @default(now()) @db.Timestamptz(6)
   modificato_il    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
   sincronizzato_il DateTime? @db.Timestamptz(6)
+  fuori_integra_il DateTime? @db.Timestamptz(6) // sparito da Integra (D-230): mai cancellato, segnato
 
   clienti      clienti[]
   fornitori    fornitori[]
@@ -819,9 +820,11 @@ model modifiche {
   id           BigInt   @id @default(autoincrement())
   entita       String   @db.VarChar(40)
   entita_id    BigInt
+  chiave       String?  @db.VarChar(120) // chiave di Integra (codice o codice_master), D-230 §19
   campo        String   @db.VarChar(60)
   valore_prima String?
   valore_dopo  String?
+  autore       String?  @db.VarChar(40) // «Integra» per la sincronizzazione, D-230 §19
   utente_id    BigInt?
   quando       DateTime @default(now()) @db.Timestamptz(6)
 
