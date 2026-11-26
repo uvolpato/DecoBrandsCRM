@@ -1,10 +1,12 @@
 # Numeri del seed visti dall'app (criterio 6): legge le risposte del server con la sessione del browser.
-# Uso: python strumenti/prove/app_f7_numeri.py <suffisso> [base]
+# Uso: python strumenti/prove/app_f7_numeri.py <suffisso> [cartella] [base]  (come le altre app_*.py di giro.sh)
+#   — oppure, a mano: python strumenti/prove/app_f7_numeri.py <suffisso> [base]
 import json, sys
 from playwright.sync_api import sync_playwright
 
 S = sys.argv[1]
-BASE = sys.argv[2] if len(sys.argv) > 2 else 'http://localhost:8001'
+# giro.sh passa <suffisso> <cartella> <base>; a mano <suffisso> [base]
+BASE = sys.argv[3] if len(sys.argv) > 3 else (sys.argv[2] if len(sys.argv) > 2 else 'http://localhost:8001')
 PW = 'password-di-prova'
 def apri(pg):
     pg.wait_for_selector('.accesso-scena')

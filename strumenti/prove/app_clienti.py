@@ -113,7 +113,8 @@ with sync_playwright() as p:
     pg.wait_for_selector('.dt tbody tr.selezionata', timeout=10000)  # il pannello ha caricato il cliente scelto
     cliente = testo(pg, '.pannello-testa h2'); url_cliente = pg.url
     ok(cliente != 'Cliente' and pg.locator('.dt tbody tr.selezionata').count() == 1 and 'Integra' in testo(pg, '.pannello'), 'scheda del cliente «%s» aperta, riga evidenziata' % cliente)
-    ok(pg.locator('.schede-barra [role=tab]').count() == 3 and pg.locator('.schede-corpo .dt').count() == 1 and 'Nessuna agenzia' in testo(pg, '.schede-corpo'), 'schede Agenzie e Pratiche; senza agenzie')
+    # D-230 (P8): ora ci sono quattro schede (Agenzie, Sedi, Pratiche, Storico)
+    ok(pg.locator('.schede-barra [role=tab]').count() == 4 and pg.locator('.schede-corpo .dt').count() == 1 and 'Nessuna agenzia' in testo(pg, '.schede-corpo'), 'schede Agenzie, Sedi, Pratiche e Storico; senza agenzie')
     pg.screenshot(path=str(USCITA / 'app-clienti-1440.png'))
 
     # nuova agenzia con i campi di ricerca
@@ -245,7 +246,10 @@ with sync_playwright() as p:
     clic_seg(pg, 'Senza agenzie'); pg.wait_for_timeout(200); clic_seg(pg, 'Tutti'); cerca(pg, cliente[:12])
     pg.locator('.dt tbody tr.cliccabile', has_text=cliente).first.click(); pg.wait_for_timeout(600)
     scheda(pg, 'Agenzie'); pg.wait_for_selector('.schede-corpo .dt tbody tr:has-text("T%s")' % RUN)
-    for chi in ('T' + RUN, 'Ravelli'):
+    # D-227: il codice del cliente è uno per fornitore (sul soggetto), quindi compare su entrambe le
+    # agenzie dello stesso fornitore; si elimina prima Ravelli (identificato dal subagente, non dal
+    # codice) così il testo del codice di prova resta solo sulla seconda riga.
+    for chi in ('Ravelli', 'T' + RUN):
         pg.click('.schede-corpo .dt tbody tr:has-text("%s") button[aria-label^="Elimina"]' % chi); pg.wait_for_selector('.velo .modale')
         pg.click('.velo .casella-grave input')
         pg.click('.velo .modale button.pericolo, .velo .modale button:has-text("Elimina")')

@@ -48,6 +48,13 @@ with sync_playwright() as p:
     sovr = lambda pg: pg.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth')
     def vai(pg, voce):  # voce del menu: navigazione dentro l'app, senza ricaricare
         pg.click('.barra a.voce:has-text("%s")' % voce); pg.wait_for_function("location.pathname.startsWith('/%s')" % voce.lower()); pg.wait_for_load_state('networkidle')
+    def seg_forn(pg, t):  # segmento Abilitati/Non abilitati (D-236): bottone [role=tab] o tendina
+        tab = pg.locator('.filtri .segmenti [role=tab]:has-text("%s")' % t)
+        if tab.count():
+            tab.first.click(); return  # «Abilitati» è sotto-stringa di «Non abilitati»: .first
+        sel = pg.locator('.filtri .segmenti-select')
+        for i, txt in enumerate(sel.locator('option').all_inner_texts()):
+            if txt.split(' (')[0] == t: sel.select_option(index=i); return
 
     pg = entra(S + '-ammi')
     ok('Fornitori' in testo(pg, '.testa h1'), 'titolo della pagina')
@@ -59,7 +66,7 @@ with sync_playwright() as p:
     ok(righe(pg) == 1 and 'Gries' in testo(pg, '.dt tbody'), 'ricerca per nome: Gries')
     pg.click('.dt tbody tr.cliccabile'); pg.wait_for_function("/^\\/fornitori\\/\\d+/.test(location.pathname)"); pg.wait_for_timeout(500)
     ok('Gries' in testo(pg, '.pannello-testa h2') and pg.locator('.dt tbody tr.selezionata').count() == 1, 'scheda del fornitore aperta, riga evidenziata')
-    ok(pg.locator('.schede-barra [role=tab]').count() == 2, 'due schede: Percentuali e Clienti seguiti')
+    ok(pg.locator('.schede-barra [role=tab]').count() == 3, 'tre schede: Percentuali, Clienti seguiti e Storico')
     # Percentuali datate (F1-A5): versioni, scaglioni in tabella, Aggiungi scaglione, modifica ed eliminazione
     scheda(pg, 'Percentuali'); pg.wait_for_timeout(300)
     corpo = pg.locator('.schede-corpo')
@@ -165,14 +172,18 @@ with sync_playwright() as p:
     pg.screenshot(path=str(USCITA / 'app-fornitori-cerca-integra-1440.png'))
     bt.click()
     finestra(pg).wait_for(state='detached', timeout=15000)
-    pg.wait_for_selector('.dt tbody tr.cliccabile:has-text("Fornitore Prova Integra")', timeout=10000)
-    ok(righe(pg) == n_prima + 1 and pg.locator('.dt tbody tr.cliccabile:has-text("Fornitore Prova Integra")').count() == 1,
-       'import da Integra: finestra chiusa, elenco ricaricato (%d -> %d righe)' % (n_prima, righe(pg)))
-    # D-135: dopo Importa si apre la scheda del nuovo fornitore
+    # D-236 (F1): il fornitore importato nasce non abilitato: la scheda si apre (D-135), ma nel
+    # segmento predefinito «Abilitati» non c'è; sta in «Non abilitati»
     pg.wait_for_function("/^\\/fornitori\\/\\d+$/.test(location.pathname)")
     pg.wait_for_selector('.pannello-testa h2:has-text("Fornitore Prova Integra")', timeout=10000)
     ok('Fornitore Prova Integra' in testo(pg, '.pannello-testa h2'), 'import da Integra: si apre la scheda del nuovo fornitore (D-135)')
+    ok(pg.locator('.dt tbody tr.cliccabile:has-text("Fornitore Prova Integra")').count() == 0,
+       'D-236: il fornitore importato (non abilitato) non compare fra gli Abilitati')
+    seg_forn(pg, 'Non abilitati'); pg.wait_for_timeout(400)
+    ok(pg.locator('.dt tbody tr.cliccabile:has-text("Fornitore Prova Integra")').count() == 1,
+       'D-236: il fornitore importato sta nel segmento Non abilitati')
     pg.screenshot(path=str(USCITA / 'app-fornitori-importato-1440.png'))
+    seg_forn(pg, 'Abilitati'); pg.wait_for_timeout(300)
     integra('ponte-togli', 'fornitore', COD); integra('pulisci', 'fornitore', COD)
     # 1200 px (pagine a due colonne): niente scorrimento di lato né nella pagina né nelle tabelle
     pg.set_viewport_size({'width': 1200, 'height': 900}); pg.wait_for_timeout(400)

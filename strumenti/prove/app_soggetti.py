@@ -77,9 +77,15 @@ with sync_playwright() as p:
        'elenco: %d righe in pagina, %d soggetti dal server' % (min(25, n_tutti), n_tutti))
     ok(segm.numero(pg, 'Tutti') == n_tutti, 'segmento Tutti: %d dal server' % n_tutti)
     cerca(pg, 'MCL')
-    ok(attesa(pg, '.soggetti-filtri .dt tbody tr:has-text("MCL SRL")') and righe(pg) == 4, 'ricerca per nome: MCL SRL con le 3 sedi')
-    ok(segm.attendi_numero(pg, 'Tutti', 4) and segm.numero(pg, 'Tutti') == 4,
+    # D-235 (S1): le sedi pure (senza ruolo) escono da Tutti e stanno nel segmento «Sedi»
+    ok(attesa(pg, '.soggetti-filtri .dt tbody tr:has-text("MCL SRL")') and righe(pg) == 1, 'ricerca per nome: MCL = solo il master (le sedi stanno nel segmento Sedi)')
+    ok(segm.attendi_numero(pg, 'Tutti', 1) and segm.numero(pg, 'Tutti') == 1,
        'D-23: il numero del segmento conta con la ricerca')
+    segm.scegli(pg, 'Sedi'); pg.wait_for_timeout(800)
+    # D-235: le sedi pure escono da Tutti e stanno qui (3 sedi di MCL, mostrate come «sede di MCL SRL»)
+    ok(righe(pg) == 3 and 'sede di MCL SRL' in testo(pg, '.soggetti-filtri .dt tbody'),
+       'segmento Sedi: le tre sedi di MCL (Brescello, Piacenza, Fornace)')
+    segm.scegli(pg, 'Tutti'); pg.wait_for_timeout(500)
     cerca(pg, '08943010155')
     pg.wait_for_function("() => document.querySelectorAll('.soggetti-filtri .dt tbody tr.cliccabile').length === 1", timeout=10000)
     ok(righe(pg) == 1 and 'P.IVA IT 08943010155' in testo(pg, '.soggetti-filtri .dt tbody'), 'ricerca per P.IVA: MCL')
@@ -130,13 +136,14 @@ with sync_playwright() as p:
     scheda(pg, 'Ruoli'); pg.wait_for_timeout(300)
     corpo = testo(pg, '.schede-corpo')
     ok('C02477' in corpo and 'F90012' in corpo and 'cliente' in corpo and 'fornitore' in corpo, 'D-101: due ruoli e due codici sullo stesso soggetto')
-    ok(pg.locator('.schede-corpo button[aria-label="Informazioni sui ruoli"]').count() == 1, 'scheda Ruoli: pulsante Informazioni, accanto ad Aggiungi ruolo')
+    # ui1: il pulsante «i» sta nella barra delle schede, non più su una riga sua dentro il corpo
+    ok(pg.locator('.schede-barra button[aria-label="Informazioni sui ruoli"]').count() == 1, 'scheda Ruoli: pulsante Informazioni nella barra delle schede')
     pg.screenshot(path=str(USCITA / 'ruoli-1440.png'))
     # D-138: il master arriva da Integra: in sola lettura, con la nota
     ok(pg.locator('.pannello-testa button:has-text("Modifica identità"), .pannello-testa button:has-text("Disattiva")').count() == 0,
        'D-138: soggetto da Integra senza comandi sul master')
     ok('Da Integra' in testo(pg, '.pannello'), 'D-138: la scheda dice che il master si corregge in Integra')
-    scheda(pg, 'Sedi'); pg.wait_for_timeout(300)
+    scheda(pg, 'Sedi'); pg.wait_for_timeout(400)
     ok(pg.locator('.schede-corpo .dt tbody tr').count() == 4 and 'MCL Brescello' in testo(pg, '.schede-corpo'), 'sedi: quattro punti vendita, insegna e indirizzo')
     scheda(pg, 'Recapiti'); pg.wait_for_timeout(300)
     ok('ordini@mclsrl.it' in testo(pg, '.schede-corpo') and 'ordini' in testo(pg, '.schede-corpo'), 'recapiti: email con l’uso')
@@ -287,7 +294,7 @@ with sync_playwright() as p:
     ok(righe(pg) > 0 and pg.locator('.pannello-testa h2').count() == 1, '768 px: elenco e scheda si usano')
     pg.screenshot(path=str(USCITA / 'app-soggetti-768.png'), full_page=True)
     scheda(pg, 'Ruoli'); pg.wait_for_timeout(300)
-    ok(pg.locator('.schede-corpo button[aria-label="Informazioni sui ruoli"]').count() == 1, '768 px: pulsante Informazioni nella scheda Ruoli')
+    ok(pg.locator('.schede-barra button[aria-label="Informazioni sui ruoli"]').count() == 1, '768 px: pulsante Informazioni nella barra delle schede (Ruoli)')
     pg.screenshot(path=str(USCITA / 'ruoli-768.png'), full_page=True)  # impilata: la scheda sta sotto l'elenco
     pg.close()
 

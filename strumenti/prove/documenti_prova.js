@@ -47,13 +47,13 @@ async function pulisci(c, nomi) {
   const tolti = await pulisci(c, nomi);
   if (comando === 'crea') {
     // un'agenzia del seed senza pratiche: la proposta resta "nessuno" e non aggiunge controlli articolo
+    // D-224: il nome del cliente sta sul soggetto, non più su clienti_versioni
     let { rows: [inter] } = await c.query(`
       SELECT i.cliente_id, i.fornitore_id, i.codice_cliente_fornitore AS codice,
-             f.versione_corrente_id AS fv, cv.ragione_sociale AS cliente
+             s.ragione_sociale AS cliente
       FROM interscambio i
-      JOIN fornitori f ON f.id = i.fornitore_id AND f.versione_corrente_id IS NOT NULL
-      JOIN clienti c ON c.id = i.cliente_id AND c.versione_corrente_id IS NOT NULL
-      JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
+      JOIN clienti c ON c.id = i.cliente_id
+      JOIN soggetti s ON s.id = c.soggetto_id
       WHERE i.codice_cliente_fornitore IS NOT NULL AND i.codice_cliente_fornitore <> ''
         AND i.valido_dal <= '2026-09-15' AND (i.valido_al IS NULL OR i.valido_al >= '2026-09-15')
         AND NOT EXISTS (SELECT 1 FROM ordini_fornitore_testata t WHERE t.cliente_id = i.cliente_id AND t.fornitore_id = i.fornitore_id)
@@ -61,11 +61,10 @@ async function pulisci(c, nomi) {
     if (!inter) {
       ({ rows: [inter] } = await c.query(`
         SELECT i.cliente_id, i.fornitore_id, i.codice_cliente_fornitore AS codice,
-               f.versione_corrente_id AS fv, cv.ragione_sociale AS cliente
+               s.ragione_sociale AS cliente
         FROM interscambio i
-        JOIN fornitori f ON f.id = i.fornitore_id AND f.versione_corrente_id IS NOT NULL
-        JOIN clienti c ON c.id = i.cliente_id AND c.versione_corrente_id IS NOT NULL
-        JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
+        JOIN clienti c ON c.id = i.cliente_id
+        JOIN soggetti s ON s.id = c.soggetto_id
         WHERE i.codice_cliente_fornitore IS NOT NULL AND i.codice_cliente_fornitore <> ''
           AND i.valido_dal <= '2026-09-15' AND (i.valido_al IS NULL OR i.valido_al >= '2026-09-15')
         ORDER BY i.id LIMIT 1`));
@@ -94,10 +93,10 @@ async function pulisci(c, nomi) {
 
     const { rows: [doc] } = await c.query(`
       INSERT INTO documenti_in_arrivo
-        (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id, fornitore_versione_id,
+        (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id,
          livello, controlli, ricevuto_il, letto_il)
-      VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'fattura', $4, $5, 'bassa', $6, now(), now())
-      RETURNING id`, [`Prova_${s}.pdf`, hash, percorso, inter.fornitore_id, inter.fv, { falliti: [] }]);
+      VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'fattura', $4, 'bassa', $5, now(), now())
+      RETURNING id`, [`Prova_${s}.pdf`, hash, percorso, inter.fornitore_id, { falliti: [] }]);
     const campi = {
       tipo: ['fattura', 0.95], numero: [numero, 0.95], data: [data, 0.95],
       codice_cliente: [inter.codice, 0.95], cliente: [inter.cliente, 0.95], importo_totale: [importo, 0.95],
@@ -115,12 +114,13 @@ async function pulisci(c, nomi) {
     console.log('creato documento', doc.id, numero, 'su', inter.cliente, '/', inter.fornitore_id, '→', percorso);
   } else if (comando === 'crea-senza') {
     // D-106: ordine di un cliente SENZA agenzia con quel fornitore → proposta manca_agenzia
+    // D-224: nome e P.IVA del cliente stanno sul soggetto, non più su clienti_versioni
     const { rows: [inter] } = await c.query(`
-      SELECT f.id AS fornitore_id, f.versione_corrente_id AS fv, c.id AS cliente_id,
-             cv.ragione_sociale AS cliente, cv.piva AS piva
+      SELECT f.id AS fornitore_id, c.id AS cliente_id,
+             s.ragione_sociale AS cliente, s.piva_numero AS piva
       FROM clienti c
-      JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
-      JOIN fornitori f ON f.versione_corrente_id IS NOT NULL
+      JOIN soggetti s ON s.id = c.soggetto_id
+      CROSS JOIN fornitori f
       WHERE NOT EXISTS (SELECT 1 FROM interscambio i WHERE i.cliente_id = c.id AND i.fornitore_id = f.id)
       ORDER BY c.id, f.id LIMIT 1`);
     if (!inter) throw new Error('Nessuna coppia cliente×fornitore senza agenzia: carica i dati di prova (npm run db:seed)');
@@ -135,10 +135,10 @@ async function pulisci(c, nomi) {
 
     const { rows: [doc] } = await c.query(`
       INSERT INTO documenti_in_arrivo
-        (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id, fornitore_versione_id,
+        (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id,
          livello, controlli, ricevuto_il, letto_il)
-      VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'ordine', $4, $5, 'affidabile', $6, now(), now())
-      RETURNING id`, [`Prova-senza_${s}.pdf`, hash, percorso, inter.fornitore_id, inter.fv, { falliti: [] }]);
+      VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'ordine', $4, 'affidabile', $5, now(), now())
+      RETURNING id`, [`Prova-senza_${s}.pdf`, hash, percorso, inter.fornitore_id, { falliti: [] }]);
     const campi = {
       numero: [numero, 0.95], data: [data, 0.95], codice_cliente: [`SENZA-${s.toUpperCase()}`, 0.95],
       cliente: [inter.cliente, 0.95], piva_cliente: [inter.piva, 0.95],

@@ -400,7 +400,7 @@ export function VistaSoggetti({ idSel }: { idSel?: string }) {
           {puoModificare && <button type="button" className="btn sec piccolo" onClick={() => aggiungiRuolo(det)}><Icona nome="piu" /> Aggiungi ruolo</button>}
         </div>
         <div className="riempi">
-          <DataTable compatta righe={ruoli} chiave={(r) => r.id} ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }}
+          <DataTable compatta righe={ruoli} chiave={(r) => r.tipo + ':' + r.id} ordinamentoIniziale={{ key: 'tipo', dir: 'asc' }}
             colonne={[
               { key: 'tipo', header: 'Ruolo', cell: (r) => <Stato v={VARIANTE_RUOLO[r.tipo]}>{r.tipo}</Stato> },
               { key: 'nome', header: 'Nome', grow: true, cell: (r) => <><Link href={apriRuolo(r)}><b>{r.nome || '—'}</b></Link>{r.attivo ? '' : <> <Stato v="neutro">chiuso</Stato></>}</> },

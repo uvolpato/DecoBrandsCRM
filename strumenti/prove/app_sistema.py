@@ -84,13 +84,13 @@ with sync_playwright() as p:
         pg.wait_for_timeout(800)
         dati = api(pg)
 
-        # riquadri: quattro servizi, spenti, verdi con la nota «Non configurata» (§7.14.2, D-74)
+        # riquadri: quattro servizi; tre spenti (verdi «Non configurata»), la posta viene dal .env (D-209)
         kpi = pg.locator('.kpi-riga .kpi')
         ok(kpi.count() == 4, 'quattro riquadri: %d' % kpi.count())
         nomi = [s['nome'] for s in dati['servizi']]
         ok(all(n in testo(pg, '.kpi-riga') for n in nomi), 'i riquadri mostrano i quattro servizi')
         non_configurate = sum(1 for i in range(kpi.count()) if 'Non configurata' in kpi.nth(i).inner_text())
-        ok(non_configurate == 4, 'i servizi spenti sono verdi con la nota «Non configurata» (%d/4)' % non_configurate)
+        ok(non_configurate == 3, 'i servizi spenti (casella, lettura, integra) sono verdi «Non configurata» (%d/3; la posta è configurata dal .env, D-209)' % non_configurate)
         ok(all(s['stato'] == 'ok' for s in dati['servizi']), 'lo stato dei servizi spenti è «Funziona»')
 
         # problemi: segmenti con i conteggi del server (D-23), tabella con il problema di prova
@@ -133,6 +133,15 @@ with sync_playwright() as p:
         ok(esecuzioni.locator('.dt tbody tr').count() >= 4, 'dopo il controllo ci sono i quattro giri')
         ok('controllo riuscito' in esecuzioni.inner_text(), 'i controlli riusciti sono raggruppati («controlli riusciti dalle …»)')
         ok(all(n in esecuzioni.inner_text() for n in nomi), 'i quattro servizi compaiono fra le esecuzioni')
+
+        # D-230 (P8): «Allinea ora» è la sincronizzazione a mano, col permesso sistema.impostazioni
+        ok(pg.locator('.testa-azioni button:has-text("Allinea ora")').count() == 1,
+           'D-230: pulsante «Allinea ora» per chi amministra')
+        pg.route('**/api/integra/sincronizza', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
+        pg.locator('.testa-azioni button:has-text("Allinea ora")').click()
+        pg.wait_for_selector('.avviso:has-text("Sincronizzazione avviata")', timeout=10000)
+        ok(pg.locator('.avviso:has-text("Sincronizzazione avviata")').count() == 1, 'D-230: Allinea ora avvia la sincronizzazione')
+        pg.unroute('**/api/integra/sincronizza')
 
         pg.screenshot(path=str(USCITA / 'app-sistema-1440.png'), full_page=True)
 

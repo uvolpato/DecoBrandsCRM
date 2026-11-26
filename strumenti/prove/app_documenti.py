@@ -407,7 +407,7 @@ try:
 
         # cliente scelto: la ricerca «Cliente» è controllata (cliente_id), il pallino diventa verde
         # alla scelta e «Cliente letto» resta il dato del documento. La scheda e i clienti sono simulati.
-        clienti_simulati = [{'id': '1001', 'ragione_sociale': 'Agri Aggio SNC', 'piva': 'IT000000'}]
+        clienti_simulati = [{'id': '1001', 'nome': 'Agri Aggio SNC', 'piva': 'IT000000'}]
         scheda_cliente = {
             'id': '999995', 'file_nome': 'prova-cliente.jpg', 'file_tipo': 'jpg', 'stato': 'da_controllare',
             'tipo': 'fattura', 'livello': 'da_controllare', 'ricevuto_il': '2026-09-15T09:00:00.000Z',
@@ -427,7 +427,7 @@ try:
         }
         pg6 = entra(S + '-oper')
         pg6.route(re.compile(r'^.*/api/documenti/999995$'), lambda r: risposta(r, json.dumps(scheda_cliente)))
-        pg6.route(re.compile(r'^.*/api/clienti$'), lambda r: risposta(r, json.dumps(clienti_simulati)))
+        pg6.route(re.compile(r'^.*/api/clienti/ricerca$'), lambda r: risposta(r, json.dumps(clienti_simulati)))
         pg6.goto(BASE + '/documenti/999995')
         pg6.locator('button:has-text("Correggi i dati letti")').wait_for(timeout=15000)
         pg6.click('button:has-text("Correggi i dati letti")'); pg6.wait_for_selector('.affiancata')
@@ -458,14 +458,14 @@ try:
 
         # D-157: con fornitore scelto la ricerca del cliente mostra il «Cod. cliente» (il codice presso
         # quel fornitore) e la voce col codice uguale a quello letto sale in testa col segno «coincide».
-        clienti_cod = [{'id': '1002', 'ragione_sociale': 'Vivai Prova SNC', 'piva': 'IT111111', 'codice_fornitore': '45172'}]
+        clienti_cod = [{'id': '1002', 'nome': 'Vivai Prova SNC', 'piva': 'IT111111', 'codice_fornitore': '45172'}]
         scheda_cod = dict(scheda_errore, id='999992', stato='da_controllare', tipo='fattura',
                           livello='da_controllare', file_nome='prova-cod.jpg', file_tipo='jpg')
         scheda_cod['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-COD',
                                      fornitore_id='5', codice_cliente='45172', cliente='Vivai Prova SNC')
         pgC = entra(S + '-oper')
         pgC.route(re.compile(r'^.*/api/documenti/999992$'), lambda r: risposta(r, json.dumps(scheda_cod)))
-        pgC.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_cod)))
+        pgC.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_cod)))
         pgC.goto(BASE + '/documenti/999992')
         pgC.locator('button:has-text("Correggi i dati letti")').wait_for(timeout=15000)
         pgC.click('button:has-text("Correggi i dati letti")'); pgC.wait_for_selector('.affiancata')
@@ -567,15 +567,16 @@ try:
         voci_coda = pgQ.locator('.selezionabile a')
         ok('coda-vecchio.pdf' in voci_coda.first.inner_text(), 'coda: il documento più vecchio è il primo')
         pgQ.wait_for_selector('.dettagli')
-        pgQ.wait_for_timeout(800)
+        pgQ.wait_for_timeout(2000)
         # StrictMode in sviluppo monta due volte: il dettaglio si richiede più di una volta al primo
         # caricamento; qui si prende la base DOPO il primo caricamento e si guarda solo il delta
         liste_prima, dettagli_prima = conti['lista'], conti['dettaglio']
         ok(dettagli_prima >= 1, 'coda: il dettaglio a destra si carica')
-        # l'evento SSE per l'area documenti rifà solo l'elenco (senza sagome), non il dettaglio
+        # l'evento SSE per l'area documenti rifà l'elenco (senza sagome) e anche il dettaglio del
+        # documento selezionato (che sul server può essere cambiato, D-94)
         pgQ.wait_for_timeout(2500)
         ok(conti['lista'] > liste_prima, 'coda: l’elenco si aggiorna da solo (SSE), senza ricaricare')
-        ok(conti['dettaglio'] == dettagli_prima, 'coda: il documento aperto a destra non si ricarica')
+        ok(conti['dettaglio'] > dettagli_prima, 'coda: anche il documento aperto a destra si ricarica (SSE)')
         pgQ.screenshot(path=str(USCITA / 'app-documenti-coda-auto-1440.png'))
         pgQ.close()
 
@@ -690,8 +691,9 @@ try:
         # D-158: in «Apri la pratica» senza agenzia il pulsante «Aggiungi l'agenzia» apre FormAgenzia con
         # cliente, fornitore e codice bloccati; «Crea» fa sparire l'avviso e si apre la pratica senza uscire.
         fornitori_mock = [{'id': '5', 'ragione_sociale': 'Arte Wohnaccessoires GmbH', 'piva': 'DE123456'}]
-        clienti_mock = [{'id': '1001', 'ragione_sociale': 'Agri Aggio SNC', 'piva': 'IT000000', 'codice_fornitore': '45172'}]
-        subagenti_mock = [{'id': '9', 'codice': 'SUB09', 'nome': 'Maurizio', 'cognome': 'Bastasin', 'email': 'm@x.it', 'attivo': True}]
+        clienti_mock = [{'id': '1001', 'nome': 'Agri Aggio SNC', 'piva': 'IT000000', 'codice_fornitore': '45172'}]
+        # D-225: l'API subagenti restituisce `nome` già composto (nomeAgente = nome + cognome)
+        subagenti_mock = [{'id': '9', 'codice': 'SUB09', 'nome': 'Maurizio Bastasin', 'email': 'm@x.it', 'attivo': True}]
         scheda_apri = dict(scheda_errore, id='999991', stato='da_controllare', tipo='ordine', livello='affidabile', file_nome='prova-apri.pdf')
         scheda_apri['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='PROVA-APRI', data='2026-09-15',
                                       fornitore_id='5', fornitore='Arte Wohnaccessoires GmbH',
@@ -718,7 +720,7 @@ try:
         pgA.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
         pgA.route(re.compile(r'^.*/api/fornitori/sconti-in-vigore$'), lambda r: risposta(r, '[]'))
         pgA.route(re.compile(r'^.*/api/subagenti$'), lambda r: risposta(r, json.dumps(subagenti_mock)))
-        pgA.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgA.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgA.goto(BASE + '/documenti/999991')
         pgA.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgA.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -780,7 +782,7 @@ try:
         pgD.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
         pgD.route(re.compile(r'^.*/api/fornitori/sconti-in-vigore$'), lambda r: risposta(r, '[]'))
         pgD.route(re.compile(r'^.*/api/subagenti$'), lambda r: risposta(r, json.dumps(subagenti_mock)))
-        pgD.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgD.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgD.goto(BASE + '/documenti/999990')
         pgD.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgD.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -835,7 +837,7 @@ try:
         pgSC.route(re.compile(r'^.*/api/documenti/999988/abbina$'), abbina_scag)
         pgSC.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
         pgSC.route(re.compile(r'^.*/api/fornitori/5/percentuali$'), percentuali_scag)
-        pgSC.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgSC.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgSC.goto(BASE + '/documenti/999988')
         pgSC.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgSC.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -897,7 +899,7 @@ try:
         pgCR.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
         pgCR.route(re.compile(r'^.*/api/fornitori/5/percentuali$'), pct_corr)
         pgCR.route(re.compile(r'^.*/api/fornitori/5/percentuali/2026-09-15$'), pct_corr)
-        pgCR.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgCR.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgCR.goto(BASE + '/documenti/999987')
         pgCR.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgCR.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -938,7 +940,7 @@ try:
         pgN = entra(S + '-oper')
         pgN.route(re.compile(r'^.*/api/documenti/999989$'), lambda r: risposta(r, json.dumps(scheda_nr)))
         pgN.route(re.compile(r'^.*/api/fornitori$'), lambda r: trattieni(r, json.dumps(fornitori_mock)))
-        pgN.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: trattieni(r, json.dumps(clienti_mock)))
+        pgN.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: trattieni(r, json.dumps(clienti_mock)))
         pgN.goto(BASE + '/documenti/999989')
         pgN.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgN.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -968,7 +970,7 @@ try:
         pgOK = entra(S + '-oper')
         pgOK.route(re.compile(r'^.*/api/documenti/999986$'), lambda r: risposta(r, json.dumps(scheda_ok)))
         pgOK.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgOK.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgOK.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgOK.goto(BASE + '/documenti/999986')
         pgOK.locator('.dettagli').wait_for(timeout=15000)
         ok('codice del cliente associato' in pgOK.locator('.dettagli').inner_text(),
@@ -984,7 +986,7 @@ try:
         pgALT = entra(S + '-oper')
         pgALT.route(re.compile(r'^.*/api/documenti/999985$'), lambda r: risposta(r, json.dumps(scheda_alt)))
         pgALT.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgALT.route(re.compile(r'^.*/api/clienti\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgALT.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgALT.goto(BASE + '/documenti/999985')
         pgALT.locator('.dettagli').wait_for(timeout=15000)
         ok('Il codice 45172 presso Arte Wohnaccessoires GmbH è di Vivai Prova SNC' in pgALT.locator('.dettagli').inner_text(),
