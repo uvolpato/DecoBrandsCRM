@@ -14,7 +14,7 @@ description: Ruolo di Claude Code in questo progetto - solo orchestrazione e con
    skill `fase`: compito, file ammessi/vietati, regole V12/V13, prove, skill da caricare, resoconto).
 3. **Lancia OpenCode** sul server `http://127.0.0.1:4097` (`opencode-cli.exe run --server http://127.0.0.1:4097 -m <modello>`, vedi `~/.claude/CLAUDE.md` «Server OpenCode 4097»),
    in background, e **dà sempre a Ugo il link della sessione**
-   (`http://127.0.0.1:4097/QzpcUHJvZ2V0dGlcRGVjb2JyYW5kc19DUk0/session/<id>`).
+   (`http://127.0.0.1:4097/server/aHR0cDovLzEyNy4wLjAuMTo0MDk3/session/<id>`).
 3b. **Prima di ogni lancio controlla le sessioni attive** sul server (`opencode-cli.exe session list --server http://127.0.0.1:4097`
    e i titoli in `/session`): Ugo può avere sessioni sue in corso (anche dal desktop). Se una tocca gli
    stessi file, il pacchetto aspetta in coda.
