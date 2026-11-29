@@ -801,10 +801,15 @@ quadrano.
 Risposte di Matteo del **29/11/2026** (D-237…D-240, spec §19): il sollecito lo manda **Decobrands**
 su entrambe le linee; i solleciti dei fornitori arrivano in **forma libera**; l'incasso si registra
 per **modalità di pagamento** (Ri.Ba. alla scadenza dopo il riscontro della banca, il resto alla
-ricezione). Restano aperte:
-- 🔵 L'email del cliente per il sollecito: da Integra non è mai partita un'email, da dove si prende?
-- 🔵 La modalità di pagamento da dove si legge (vista di Integra?) e cosa diventa `giorni_incasso`
-  per cliente.
+ricezione). Risposte di Ugo, stesse date (D-241, D-242): il sollecito va **al cliente** con il
+**subagente in copia**; l'**email del cliente si configura in Integra** e il CRM usa quella; il
+**fornitore abituale dell'articolo** è il classificatore «Fornitori» di Integra e gli articoli a
+magazzino hanno «Gestione» = «Finito». Restano aperte:
+- 🔵 La modalità di pagamento da dove si legge (vista di Integra?) e cosa diventa `giorni_incasso`,
+  oggi per cliente: servono **esempi presi da Integra** da girare a **Laura** (contabilità), quando
+  torna la VPN.
+- 🔵 Le **colonne** di Integra che portano «Gestione» e il classificatore «Fornitori»: candidate e
+  query di verifica in `piano-distribuzione.md` §5 punto 16.
 - 🔵 Serve importare lo storico dagli Excel manuali (B6)? Da quale data?
 - 🔵 Quali sono i valori di partenza delle misure del §6 (tempo, differenze, bollettini controllati)?
 - 🔵 *(Solo per l'ampliamento)* Ordini dell'agenzia e della vendita diretta arrivano allo

@@ -1,6 +1,10 @@
 # Piano Distribuzione — cosa serve al CRM per la vendita diretta, rispetto alla Gestione Ordini
 
-**Versione:** 1.3 – 29/11/2026. **Risposte di Matteo (29/11/2026)** alle sei domande su articoli e
+**Versione:** 1.4 – 29/11/2026. **Risposte di Ugo (29/11/2026, D-242):** il **fornitore abituale**
+dell'articolo è il classificatore **«Fornitori»** di Integra, non `pro_clatipofa`; gli articoli da
+gestire a magazzino hanno **«Gestione» = «Finito»**. Le **colonne del database** non sono note: sono
+elencate le candidate e le **query di verifica** da lanciare quando torna l'accesso a Integra (§5,
+punti 13, 15 e 16). — **Versione:** 1.3 – 29/11/2026. Risposte di Matteo alle sei domande su articoli e
 giacenze (§5, punti 9–14, D-240): `wmar_cimpe` è l'impegnato e un disponibile negativo è una
 **segnalazione**; un solo magazzino `001`; famiglia GRF confermata; il fornitore abituale
 `pro_clatipofa` **non è affidabile** (classificatore «Fornitori» da verificare). Restano aperte la
@@ -328,6 +332,11 @@ verde/rosso e alias/kit alla conferma dell'associazione (D-232), giacenze dalla 
 **Risposte il 29/11/2026** (Matteo, D-240): i punti 9, 12 e 13 sono chiusi, il 10 è ristretto alle
 righe senza magazzino; 11 e 14 restano aperti.
 
+**Stesse date, risposte di Ugo** (D-242): il fornitore abituale è il classificatore
+«Fornitori» (punto 13), gli articoli a magazzino sono quelli con «Gestione» = «Finito» (punto 15).
+Le colonne del database non sono ancora note: le candidate e le query di verifica sono nel punto 16,
+da lanciare quando torna l'accesso a Integra.
+
 1. ~~**D-08 vendita diretta spenta**: preparatorio o avviare subito?~~ **Presa (D-231):** la
    Distribuzione si fa adesso; supera D-08 per la vendita diretta/Distribuzione. Restano spenti solo
    i pezzi non ancora sviluppati. Pacchetti PD1…PD6 in `piano-lavoro-crm.md` §10.4.
@@ -354,7 +363,8 @@ righe senza magazzino; 11 e 14 restano aperti.
 
 **Domande per Matteo/Integra** (poste il 26/11/2026, risposte di **Matteo il 29/11/2026**; le chiede
 Ugo). Fonti: `strumenti/opencode/resoconto-pd1b-viste-articoli-colonne-vere.md` (articoli) e
-`resoconto-pd1c-vista-giacenze-vive.md` (giacenze). Decisione di insieme: **D-240** §19.
+`resoconto-pd1c-vista-giacenze-vive.md` (giacenze). Decisione di insieme: **D-240** §19; risposte di
+Ugo del 29/11/2026 nei punti 13 e 15–16 (**D-242**, colonne da verificare).
 
 9. ~~**Giacenze: `wmar_cimpe` è l'impegnato?**~~ **Presa (D-240):** sì, `wmar_cimpe` è l'impegnato,
    confermato da Matteo. Un **disponibile negativo** vuol dire che l'**esistenza iniziale non era
@@ -362,17 +372,75 @@ Ugo). Fonti: `strumenti/opencode/resoconto-pd1b-viste-articoli-colonne-vere.md` 
 10. **Giacenze: cosa sono le righe di `wmagart` senza magazzino?** Decobrands ha **un solo magazzino,
     `001` – Principale**. Resta aperto: le righe con `wmar_magcod` NULL (441 articoli, 63.233 di
     esistenza su 117.891) vanno **contate nel `001` o scartate**? Da decidere con Ugo: cambia i
-    totali delle giacenze.
+    totali delle giacenze. Si combina con il punto 15: il campo «Gestione» dice **quali articoli**
+    contano, la scelta sulle righe senza magazzino dice **quali righe** di quegli articoli.
 11. **Giacenze: quale data mostrare?** *Nessuna risposta (29/11/2026): resta aperta.* Integra ha la
     data di elaborazione per articolo (`wmar_dtins`, da febbraio a ottobre 2026), non una fotografia
     uniforme: serve una «data giacenza» unica?
 12. ~~**Articoli: la «famiglia» è la classe GRF (linea/marca) o GRM (merceologica)?**~~ **Presa
     (D-240):** resta **GRF**, come fa oggi la vista (5.018 articoli); Matteo segnala che è compilato
     anche il classificatore **«Fornitori»** (utile per il punto 13).
-13. ~~**Articoli: dove sta il fornitore abituale?**~~ **Presa (D-240):** `pro_clatipofa` **non è
-    affidabile** — era stato compilato **solo all'avviamento** (4 articoli). Il dato probabile è il
-    **classificatore «Fornitori»** del punto 12, **da verificare** quando torna l'accesso a Integra;
-    fino ad allora il fornitore abituale non si usa.
+13. ~~**Articoli: dove sta il fornitore abituale?**~~ **Presa (D-240, D-242):** `pro_clatipofa` **non è
+    affidabile** — era stato compilato **solo all'avviamento** (4 articoli). Il fornitore abituale è il
+    **classificatore «Fornitori»** della scheda *Classificazioni* di Integra (esempio: articolo
+    `IFC1806` → «IPURO»). La **colonna** che lo porta non è nota: è fra i candidati del punto 16 e si
+    conferma con le query di verifica. Fino ad allora il fornitore abituale non si usa.
 14. **Articoli: «attivo» = `pro_stato = 'ine'`?** *Resta aperta:* Matteo dice «sentiamoci», da
     discutere con lui. Gli unici valori sono `ine` (in esercizio) e `''` (segnaposto);
     `pro_esistenza` non è «attivo» (i 4 articoli a 0 sono servizi attivi).
+15. **Articoli: quali contano a magazzino?** **Presa (D-242):** un articolo da gestire a magazzino ha
+    in Integra, scheda *Gestione amministrativa*, **«Gestione» = «Finito»**; gli altri valori della
+    «Gestione» non sono noti. Le giacenze di un articolo che non è «Finito» (servizio, raggruppamento
+    prodotti, …) **non si contano**. Si aggiunge come filtro alla vista delle giacenze solo dopo la
+    verifica della colonna (punto 16). *Perché:* la vista delle giacenze oggi non guarda la
+    «Gestione»: senza questo filtro un articolo che non si tiene a magazzino comparirebbe fra le
+    giacenze e i totali mostrati al cliente conterebbero merce che non esiste.
+16. **Colonne candidate di «Gestione» e «Fornitori», e query di verifica.** Non sappiamo a quali colonne
+    del database corrispondono i due campi. Cercate nei file locali (`schema-db-integra.md`,
+    `resoconto-pd1b`, `resoconto-pd1c`, `crm-viste-integra.sql`, ponte di prova): ecco le candidate.
+
+    | Campo di Integra | Colonna candidata | Perché | Certezza |
+    |---|---|---|---|
+    | «Gestione» = «Finito» | `prodotti.pro_tipo` | è l'unica colonna «tipo articolo» nota di `prodotti` (le altre, `pro_clatipo`/`pro_clacod`, sono tutte `-`); il valore «tipologia entità «RAGP – Raggruppamento prodotti»» visto da Matteo sta nello stesso campo | bassa: può essere la *tipologia entità*, non la «Gestione» |
+    | «Gestione» = «Finito» | uno slot di classificazione `prodotti.pro_cldcodNN` + `pro_clvcodNN` → `classivoci`, con classe «Gestione» e voce «Finito» | la scheda *Classificazioni* e la «Gestione amministrativa» possono essere entrambe classi di `classivoci`; gli slot noti sono 01 = GRM, 02 = GRU, 03 = GRF | media, ma il numero dello slot e il codice classe sono ignoti |
+    | classificatore «Fornitori» = «IPURO» | uno slot `prodotti.pro_cldcodNN` + `pro_clvcodNN` → `classivoci`, con classe «Fornitori» e voce = codice del fornitore | un classificatore con un solo valore per articolo è uno slot; `classivoci` ha le voci (`clv_cod`, `clv_descr`) e la classe (`cld_cod`) | media: struttura giusta, slot ignoto |
+    | classificatore «Fornitori» | `prodotti.pro_clatipofa` + `pro_clacodfa` | è già il legame col fornitore, ma vale solo su 4 articoli | **scartata** (Matteo: compilato solo all'avviamento) |
+
+    **Query di verifica** (solo `SELECT`, da lanciare sul ponte quando torna la VPN). La prima dice
+    quali colonne esistono davvero: `prodotti` ha 165 colonne e ne conosciamo una ventina.
+
+    ```sql
+    -- 1. le colonne di prodotti che possono portare «Gestione» o una classificazione
+    --    (`prodotti` è una foreign table: il catalogo `pg_attribute` vale di sicuro)
+    SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute
+    WHERE attrelid = 'integra.prodotti'::regclass AND attnum > 0
+      AND (attname LIKE 'pro\_cl%' OR attname LIKE '%gest%' OR attname = 'pro_tipo')
+    ORDER BY attnum;
+
+    -- 2. le classi di classivoci (per nome) e i valori «Finito»/«IPURO»
+    SELECT cld_cod, count(*) AS voci FROM integra.classivoci GROUP BY 1 ORDER BY 1;
+    SELECT cld_cod, clv_cod, clv_descr FROM integra.classivoci
+    WHERE upper(clv_descr) LIKE '%FINITO%' OR upper(clv_cod) LIKE '%IPURO%'
+       OR upper(clv_descr) LIKE '%IPURO%' OR upper(clv_descr) LIKE '%FORNITOR%'
+    ORDER BY 1, 2;
+
+    -- 3. la scheda dell'articolo di prova: deve dare «Finito» e «IPURO»
+    SELECT pro_cod, pro_descr, pro_tipo, pro_stato, pro_clatipo, pro_clacod,
+           pro_cldcod01, pro_clvcod01, pro_cldcod02, pro_clvcod02,
+           pro_cldcod03, pro_clvcod03
+    FROM integra.prodotti WHERE azi_cdazi = '001' AND pro_cod = 'IFC1806';
+
+    -- 4. quali valori ha pro_tipo (distribuzione): se c'è «Finito» è quello
+    SELECT pro_tipo, count(*) FROM integra.prodotti
+    WHERE azi_cdazi = '001' GROUP BY 1 ORDER BY 2 DESC;
+
+    -- 5. il codice del fornitore «IPURO» in cliazi: deve comparire come voce del classificatore
+    SELECT c.cli_cdclistr, c.cli_rgsoc, ca.cla_tipo, ca.cla_codstr
+    FROM integra.clienti c
+    JOIN integra.cliazi ca ON ca.cla_clicdcli = c.cli_cdcli AND ca.azi_cdazi = '001'
+    WHERE upper(c.cli_rgsoc) LIKE '%IPURO%';
+    ```
+
+    Se la 3 dà «Finito» in `pro_tipo` e «IPURO» in uno slot, la colonna è trovata: si aggiorna
+    `integra_v_articoli` (colonne `fornitore_abituale` e una nuova `gestione`), si corregge il
+    commento «da verificare» nella vista e si aggiunge il punto al resoconto.
