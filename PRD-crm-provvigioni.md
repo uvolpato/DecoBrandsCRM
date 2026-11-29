@@ -798,11 +798,13 @@ quadrano.
 
 ### 10.1 Per Decobrands (spec §5.14, §17.2)
 
-- 🔵 Il sollecito di pagamento al cliente lo manda Decobrands o il subagente che lo segue (in copia)?
-- 🔵 I solleciti dei fornitori arrivano per email in un formato ricorrente? Se sì, possono
-  entrare da Documenti come tipo `sollecito_insoluti`.
-- 🔵 `giorni_incasso` basta per fornitore o dipende dal cliente (termini di pagamento diversi)?
-- 🔵 L'email del cliente per il sollecito arriva da Integra (vista `v_clienti`)?
+Risposte di Matteo del **29/11/2026** (D-237…D-240, spec §19): il sollecito lo manda **Decobrands**
+su entrambe le linee; i solleciti dei fornitori arrivano in **forma libera**; l'incasso si registra
+per **modalità di pagamento** (Ri.Ba. alla scadenza dopo il riscontro della banca, il resto alla
+ricezione). Restano aperte:
+- 🔵 L'email del cliente per il sollecito: da Integra non è mai partita un'email, da dove si prende?
+- 🔵 La modalità di pagamento da dove si legge (vista di Integra?) e cosa diventa `giorni_incasso`
+  per cliente.
 - 🔵 Serve importare lo storico dagli Excel manuali (B6)? Da quale data?
 - 🔵 Quali sono i valori di partenza delle misure del §6 (tempo, differenze, bollettini controllati)?
 - 🔵 *(Solo per l'ampliamento)* Ordini dell'agenzia e della vendita diretta arrivano allo

@@ -140,6 +140,13 @@ solo dal codice `C0…`).
 
 Tutti i 114 legami sono di tipo `SP`.
 
+**Elenco pronto per Matteo (29/11/2026):** `sedi-da-descrivere.xlsx` nella radice del progetto —
+114 righe, una per sede, con codice Integra della sede, codice e ragione sociale del cliente padrone,
+descrizione attuale, indirizzo, CAP, località e provincia, ordinate per cliente. Il foglio «Leggimi»
+dice cosa fare in Integra: compilare sul **master della sede** descrizione o insegna, senza toccare il
+legame sede → cliente. Si rigenera con `node strumenti/integra/sedi-da-descrivere.js` (solo SELECT su
+`decobrands_db`, `DATABASE_URL` nell'ambiente).
+
 ```sql
 -- sedi pure senza descrizione: nome vuoto o uguale al cliente padrone
 with pura as (
