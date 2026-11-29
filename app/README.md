@@ -57,6 +57,12 @@ node ../../strumenti/prove/utenti_prova.js togli      # toglie utenti, eventi e 
 Il registro del backend serve ad `app_accesso.py` per leggere il link di *password dimenticata*
 (in sviluppo la posta va nel registro).
 
+Per le prove del giro a database usa e getta (non il database di sviluppo) servono tre script in
+`strumenti/collaudo/e2e/`, lanciati dalla radice del progetto: `prepara.sh <database>` (database
+`decobrands_test*`, build del backend, copia del frontend in `strumenti/collaudo/e2e/fe/` con
+`npm ci` quando serve), `avvia-fe.sh` (accende il frontend di prova sulla 8071, staccato, con
+`BACKEND_URL=http://127.0.0.1:8012`; log in `uscita/fe-8071.log`) e `giro.sh <database> <prove…>`.
+
 `app_clienti.py` e `app_fornitori.py` provano anche *Cerca in Integra* (D-111): servono `DATABASE_URL`
 e `PONTE_URL` nel processo che lancia Python, e la riga di prova si mette e si toglie dal ponte finto
 con `node ../../strumenti/prove/integra_prova.js ponte-aggiungi|ponte-togli|pulisci cliente|fornitore <codice> [nome] [piva]`.

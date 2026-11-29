@@ -19,4 +19,6 @@ dati-crm-legacy/
 
 # uscita del giro delle prove nel browser (strumenti/collaudo/e2e)
 strumenti/collaudo/e2e/uscita/
+strumenti/collaudo/e2e/fe/
 strumenti/riferimenti/
+strumenti/collaudo/e2e/.venv/

@@ -1,4 +1,4 @@
-# uso: giro.sh <database> <prova...> ; un backend fresco (8012) per ogni prova
+# uso: prepara.sh <database>, avvia-fe.sh, giro.sh <database> <prova...> ; un backend fresco (8012) per ogni prova
 SP="$(cd "$(dirname "$0")" && pwd)"; OUT="${E2E_OUT:-$SP/uscita}"; mkdir -p "$OUT/e2e" "$OUT/doc"
 cd /c/Progetti/Decobrands_CRM/app/backend
 DB=$1; shift
