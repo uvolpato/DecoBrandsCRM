@@ -12,10 +12,10 @@ description: Ruolo di Claude Code in questo progetto - solo orchestrazione e con
 1. **Capisce la richiesta** di Ugo e, se è ambigua o contro una decisione del §19, chiede (una domanda).
 2. **Scrive il prompt** del pacchetto in `strumenti/opencode/<pacchetto>.md` (formato e regole della
    skill `fase`: compito, file ammessi/vietati, regole V12/V13, prove, skill da caricare, resoconto).
-3. **Lancia OpenCode** sul server `http://127.0.0.1:4097` (`opencode run --attach … -m <modello>`),
+3. **Lancia OpenCode** sul server `http://127.0.0.1:4097` (`opencode-cli.exe run --server http://127.0.0.1:4097 -m <modello>`, vedi `~/.claude/CLAUDE.md` «Server OpenCode 4097»),
    in background, e **dà sempre a Ugo il link della sessione**
    (`http://127.0.0.1:4097/QzpcUHJvZ2V0dGlcRGVjb2JyYW5kc19DUk0/session/<id>`).
-3b. **Prima di ogni lancio controlla le sessioni attive** sul server (`curl -s http://127.0.0.1:4097/session/status`
+3b. **Prima di ogni lancio controlla le sessioni attive** sul server (`opencode-cli.exe session list --server http://127.0.0.1:4097`
    e i titoli in `/session`): Ugo può avere sessioni sue in corso (anche dal desktop). Se una tocca gli
    stessi file, il pacchetto aspetta in coda.
 4. **Mette in coda** i pacchetti che toccano gli stessi file (uno dopo l'altro); in parallelo solo
@@ -34,7 +34,7 @@ description: Ruolo di Claude Code in questo progetto - solo orchestrazione e con
 - Non fa diagnosi lunghe (query, grep, lettura di log e codice per capire un errore): anche la
   diagnosi è un pacchetto («capisci la causa e correggila», con letture in sola lettura sul db).
 - Se un'esecuzione DeepSeek sbaglia, scrive `<pacchetto>-correzioni-N.md` o manda un messaggio
-  alla stessa sessione (`opencode run --attach … -s <id>`), non corregge lui.
+  alla stessa sessione (`opencode-cli.exe run --server http://127.0.0.1:4097 -s <id>`), non corregge lui.
 
 ## Quando può eseguire Claude
 - Solo **dopo un tentativo fallito** dei modelli DeepSeek su un compito molto difficile, oppure

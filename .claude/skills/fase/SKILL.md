@@ -49,13 +49,14 @@ A Ugo si scrive in mezza riga quale modello e perché.
    - Database di prova per pacchetto: crea `decobrands_test_<pacchetto>` (owner `decobrands`) e
      applica le migrazioni (`npx prisma migrate deploy`); `test/ambiente.ts` accetta i nomi con
      `decobrands_test`.
-5. **Lancio**, dalla radice del progetto, in background, un processo per pacchetto, **sul server `opencode serve --port 4097`** (Ugo segue le sessioni dal vivo su http://127.0.0.1:4097, progetto `C:\Progetti\Decobrands_CRM`; senza server `opencode run` a volte si blocca prima di creare la sessione). Se il server non risponde, avvialo con `opencode serve --port 4097 --hostname 127.0.0.1` in background:
+5. **Lancio**, dalla radice del progetto, in background, un processo per pacchetto, **sul server 4097** (Ugo segue le sessioni dal vivo su http://127.0.0.1:4097). OpenCode v2: comandi, password (`OPENCODE_PASSWORD`) e avvio del server nel `~/.claude/CLAUDE.md`, sezione «Server OpenCode 4097»; se la 4097 non risponde: `Start-ScheduledTask 'OpenCode 4097'`. Se `node` non si trova: `export PATH="/c/Program Files/nodejs:$PATH"`.
    ```bash
-   opencode run --attach http://127.0.0.1:4097 --dir "c:\Progetti\Decobrands_CRM" -m <modello> --title "<pacchetto>" \
+   OC=/c/Users/uvolp/AppData/Local/Programs/ai.opencode.desktop/resources/opencode-cli.exe
+   "$OC" run --server http://127.0.0.1:4097 -m <modello> --title "<pacchetto>" \
      "Sei l'esecutore del Decobrands CRM (c:\Progetti\Decobrands_CRM). Leggi strumenti/opencode/regole-onda-parallela.md e poi esegui strumenti/opencode/<pacchetto>.md. Rispondi con il riepilogo di massimo 10 righe chiesto dalle regole." \
      > "<scratchpad>/oc-<pacchetto>.log" 2>&1
    ```
-   - Dopo pochi secondi prendi l'id della sessione (`curl -s http://127.0.0.1:4097/session`, la prima con il titolo del pacchetto) e **scrivi sempre a Ugo il link**: `http://127.0.0.1:4097/QzpcUHJvZ2V0dGlcRGVjb2JyYW5kc19DUk0/session/<id>`.
+   - Dopo pochi secondi prendi l'id della sessione (`"$OC" session list --server http://127.0.0.1:4097`, la riga con il titolo del pacchetto) e **scrivi sempre a Ugo il link**: `http://127.0.0.1:4097/QzpcUHJvZ2V0dGlcRGVjb2JyYW5kc19DUk0/session/<id>`.
    - Bash con `run_in_background: true`; la notifica arriva quando il processo esce. Non inventare
      il risultato, non leggere il log a ogni minuto.
    - Più pacchetti insieme solo se i **file ammessi non si toccano** (stesso albero, niente worktree);
