@@ -219,6 +219,68 @@ misto si propone di dividerlo in due; ogni scelta manuale si registra.
 I nomi seguono la convenzione di spec §8 (nomi delle tabelle); il contratto esatto si fissa in
 V1, come per le fasi F0.
 
+### 6.6 Copia locale di articoli e documenti (D-244)
+
+**Decisione (D-244, Ugo 30/11/2026).** Il CRM funziona **anche senza Integra** (VPN o server giù):
+articoli, fatture e note di credito di vendita, fatture ed entrate merce di acquisto si **copiano** nel
+CRM, con la stessa sincronizzazione delle anagrafiche (D-230, solo le righe cambiate). In **diretta**
+restano solo le **giacenze**. Il **margine** si calcola **dopo**, in un pacchetto a parte, con **costo
+puntuale** (costo del singolo acquisto, non medie).
+
+**Nomi nostri, mai i campi di Integra** (regola di Ugo): `articoli.codice`, `documenti_vendita.data`,
+`righe.prezzo_netto`, … La corrispondenza con le colonne di Integra sta **solo** nelle viste `integra_v_*`
+(un solo punto da cambiare se Integra cambia).
+
+#### Tabelle del CRM (nomi nostri)
+
+| Tabella | Colonne principali | Chiavi e indici | id_integra |
+|---|---|---|---|
+| `articoli` | `codice`, `descrizione`, `um`, `gestione` (`pro_gest`: F=Finito, C/N/O), `fornitore_abituale` (classe GRF), `marca`, `attivo` | UNIQUE(`codice`); idx `attivo` | `pro_id` |
+| `documenti_vendita` (testata) | `numero`, `data`, `cliente_id`, `tipo` (fattura / nota credito / ddt), `totale` | UNIQUE(`numero`,`anno`,`tipo`); idx `cliente_id`, `data` | `mvt_id` |
+| `righe_vendita` | `documento_id`, `articolo_id`, `quantita`, `prezzo_netto`, `importo`, `sconto` | idx `documento_id`, `articolo_id` | `mvr_id` |
+| `documenti_acquisto` (testata) | `numero`, `data`, `fornitore_id`, `tipo` (fattura / entrata merce), `totale` | UNIQUE(`numero`,`anno`,`tipo`,`fornitore_id`); idx `fornitore_id`, `data` | `mvt_id` |
+| `righe_acquisto` | `documento_id`, `articolo_id`, `quantita`, `prezzo_netto`, `importo`, `sconto` | idx `documento_id`, `articolo_id` | `mvr_id` |
+
+*Perché si copia, non si legge:* senza la copia, con Integra non raggiungibile non si fa nulla, nemmeno le
+statistiche. Le righe di acquisto tengono articolo, quantità, prezzo netto, data, documento e fornitore:
+quanto basta per ricostruire il **costo puntuale** quando si farà il margine.
+
+#### Viste del ponte (corrispondenza con Integra)
+
+| Vista | Da | Campi | Note |
+|---|---|---|---|
+| `integra_v_articoli` (estesa) | `prodotti` + `classivoci` | `codice` (`pro_cod`), `descrizione` (`pro_descr`), `um` (`pro_umicod`), **`gestione`** (`pro_gest`), `famiglia`/`fornitore_abituale` (classe GRF, slot 03), `attivo` | si **aggiunge** `gestione`; `fornitore_abituale` passa da `pro_clacodfa` (vuoto) alla classe GRF (D-242) |
+| `integra_v_vendite` (nuova) | `movtest` + `movrig` | testata (`mvt_id`, numero, data, cliente), righe (`mvr_id`, articolo, quantità, prezzo, sconto) | `mvt_natmov IN ('FAT','NAC') AND mvt_clatipo='C'`: fatture e note di credito di vendita |
+| `integra_v_acquisti` (nuova) | `movtest` + `movrig` | come sopra, ma fornitore | `mvt_natmov IN ('FAT','DDT') AND mvt_clatipo='F'`: fatture ed entrate merce di acquisto |
+
+*Perché due viste separate:* il ruolo (`mvt_clatipo` C/F) decide se il documento è di vendita o di acquisto;
+la causale (`mvt_mdtcod`) e la natura (`mvt_natmov`) distinguono i tipi (fattura, nota credito, entrata merce).
+
+#### Sincronizzazione incrementale
+
+Come le anagrafiche (D-230): ogni giro rilegge **solo le righe cambiate** dalle date `*_dtvar` (+
+`*_oravar`/`*_minvar`) su `prodotti`, `movtest`, `movrig`. Una riga **cancellata** in Integra non sparisce
+mai: il flag `*_obsoleto` + `*_dtobs` la segna «non più in Integra» (Integra non cancella, oscura). Un giro
+= una transazione (V13). Integra non risponde: giro fallito senza toccare dati + segnalazione
+`integra.connessione`.
+
+**Volumi (azienda 001, letti il 30/11):** articoli **8.406**; fatture di vendita 23.254 righe (1.602
+articoli), note di credito di vendita 676 righe; fatture di acquisto 7.075 righe (559 articoli); entrate
+merce (DDT fornitori) 8.568 righe; ordini cliente 23.911 righe, ordini fornitore 8.986 righe.
+
+#### Giacenze in diretta (con ripiego)
+
+Solo le **giacenze** restano in diretta (`integra_v_giacenze`, D-233): si legge **la data dell'ultima
+lettura** e si mostra un **avviso se Integra non risponde**. Nessuna copia: la giacenza cambia di continuo e
+una copia sarebbe subito vecchia.
+
+#### Margine (dopo D1)
+
+Il margine della Distribuzione si calcola **sul server** (V12) in un **pacchetto a parte**, con **costo
+puntuale** dell'articolo (costo del singolo acquisto, non medie); articoli senza acquisto = «margine non
+stimabile», mai zero. I dati copiati da D1 bastano: righe di acquisto con articolo, quantità, prezzo netto,
+data, documento, fornitore.
+
 ## 7. Misure di successo
 
 - **Primaria:** il **margine** del ciclo proprio (prezzo di vendita − costo da Integra) è visibile
