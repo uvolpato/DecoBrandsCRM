@@ -434,6 +434,13 @@ documenti in arrivo, bollettini, scaglioni, eccezioni, agenzie e codici della Ra
 tabella `mandanti` è essa stessa l'elenco dei mandanti; la sincronizzazione dei clienti da Integra (D-230)
 non la tocca.
 
+**Stato (30/11/2026): fatto.** Migrazione, backend, frontend e prove sono in M1a…M1d del piano. In
+`decobrands_db` i mandanti sono **Gasper 03266**, **Ing's 03265**, **Gries 03635**, **Arte 03177**,
+**Packara 03176** (tutti sul ruolo cliente; Packara ha `tipo_provvigione` **maturato**, gli altri **fatturato**).
+Gli **scaglioni** non sono migrati: si inseriscono dalla pagina **Mandanti** (*Nuove percentuali da una
+data*), che con *Aggiungi mandante* / *Togli mandante* è anche il modo per abilitare o chiudere un
+mandante.
+
 **Casi particolari.**
 
 - **Gasper e Ing's**: per la Rappresentanza si usa **la scheda cliente** (03266, 03265) per uniformità;

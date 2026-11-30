@@ -140,3 +140,9 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
 34. **Etichette a capo nelle griglie a colonne** (p5d, 26/11/2026): in `.dettagli.in-colonne` le etichette
     (`dt`) vanno a capo dentro la loro colonna a ogni larghezza; con `nowrap` le lunghe («Abilitato alla
     Rappresentanza») si sovrapponevano alla colonna accanto.
+
+## Permessi
+35. **Un'azione che il permesso non consente non si mostra: il pulsante è nascosto, non spento** (D-243,
+    30/11/2026): «Aggiungi mandante» e «Togli mandante» compaiono solo a chi ha `dati.condizioni`. Un
+    pulsante spento fa credere che manchi un dato, non che manchi il permesso; il divieto resta anche sul
+    server (403), che non si fida del browser (V12).
