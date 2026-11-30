@@ -59,7 +59,7 @@ with sync_playwright() as p:
     ok(n >= 40 and stati == n + segm.numero(pg, 'Annullate', SEG) and segm.numero(pg, 'Con variazioni', SEG) <= n and totali_piede(pg) == n,
        'numeri dal server: %d pratiche = somma degli stati, %d con variazioni' % (n, segm.numero(pg, 'Con variazioni', SEG)))
     ok(righe(pg) == min(25, n) and 'di %d elementi' % n in testo(pg, '.dt-piede'), 'prima pagina: %d righe di %d' % (righe(pg), n))
-    ok(pg.locator('.dt th:has-text("Ordine fornitore")').count() == 1, 'colonna «Ordine fornitore» (D-169)')
+    ok(pg.locator('.dt th:has-text("Ordine mandante")').count() == 1, 'colonna «Ordine mandante» (D-169)')
     pg.screenshot(path=str(USCITA / 'app-pratiche-1440.png'))
 
     # ricerca libera (numero, cliente, fornitore, documenti)

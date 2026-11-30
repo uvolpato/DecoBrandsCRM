@@ -275,10 +275,10 @@ try:
 
     # ---------- 7. Bollettini: matrice, periodo, filtri, riconciliazione ----------
     pg.goto(BASE + '/bollettini'); pg.wait_for_selector('.matrice'); pg.wait_for_timeout(800)
-    # il numero dei fornitori viene dal server (D-101: il seed è cresciuto), non da una costante
+    # il numero dei mandanti viene dal server (D-101: il seed è cresciuto), non da una costante
     n_bol = len(json(pg, 'bollettini?al=2026-09')['fornitori'])
-    ok(testo(pg, '.testa h1') == 'Bollettini', 'Bollettini: matrice fornitore × 6 mesi')
-    ok(pg.locator('.matrice .m-intest').count() == 7, 'matrice: sei mesi + intestazione fornitore')
+    ok(testo(pg, '.testa h1') == 'Bollettini', 'Bollettini: matrice mandante × 6 mesi')
+    ok(pg.locator('.matrice .m-intest').count() == 7, 'matrice: sei mesi + intestazione mandante')
     ok('2026' in testo(pg, '.periodo-btn'), 'bollettini: periodo con l’anno')
     pg.click('.periodo-btn'); pg.wait_for_timeout(300)
     ok(pg.locator('.pm-mesi button').count() >= 12, 'selettore dei mesi aperto')
@@ -289,16 +289,16 @@ try:
     pg.keyboard.press('Escape')
     pg.wait_for_function("() => document.querySelector('.barra-periodo .ricerca-testo')?.placeholder.includes('Gasper')")
     pg.wait_for_function("() => document.querySelectorAll('.matrice .m-riga').length === 1"); pg.wait_for_timeout(400)
-    ok(pg.locator('.matrice .m-riga').count() == 1 and 'Gasper' in testo(pg, '.matrice'), 'filtro fornitore: una riga Gasper')
+    ok(pg.locator('.matrice .m-riga').count() == 1 and 'Gasper' in testo(pg, '.matrice'), 'filtro mandante: una riga Gasper')
     ok(pg.locator('.riepilogo-filtri .btn-icona-conta').inner_text() == '1', 'bollettini: riepilogo con un filtro')
     pg.locator('.riepilogo-filtri .btn-icona').first.click(); pg.wait_for_timeout(200)
-    ok('Periodo' in testo(pg, '.riepilogo-pop') and 'Gasper' in testo(pg, '.riepilogo-pop'), 'riepilogo: periodo e fornitore')
+    ok('Periodo' in testo(pg, '.riepilogo-pop') and 'Gasper' in testo(pg, '.riepilogo-pop'), 'riepilogo: periodo e mandante')
     pg.click('.riepilogo-pop >> text=Togli tutti i filtri')
     pg.wait_for_function("n => document.querySelectorAll('.matrice .m-riga').length === n", arg=n_bol)
-    ok(pg.locator('.matrice .m-riga').count() == n_bol, 'tolti i filtri: %d fornitori in matrice' % n_bol)
+    ok(pg.locator('.matrice .m-riga').count() == n_bol, 'tolti i filtri: %d mandanti in matrice' % n_bol)
 
     # bollettino da riconciliare: Gasper agosto (id 6 del seed). Se una prova prima l'ha già
-    # verificato, la sezione sotto salta (il primo «arrivato» potrebbe essere un altro fornitore,
+    # verificato, la sezione sotto salta (il primo «arrivato» potrebbe essere un altro mandante,
     # che una prova successiva — app_liquidazioni — vuole ancora aperto).
     id_bol = '6'
     pg.goto(BASE + '/bollettini/' + str(id_bol)); pg.wait_for_selector('.cerniera'); pg.wait_for_timeout(700)
@@ -426,7 +426,7 @@ try:
     ok(pg.locator('.griglia-bi canvas').count() == 4, 'Analisi: quattro grafici')
     ok(pg.locator('.pannello-bi .segmenti [role=tab]').count() == 5, 'Analisi: cinque raggruppamenti')
     ok(pg.locator('.pannello-bi .dt tbody tr').count() == 4, 'Analisi: tabella per subagente con 4 righe')
-    ok(pg.locator('.pannello-bi .segmenti [role=tab]').all_inner_texts()[:3] == ['Per subagente', 'Per fornitore', 'Per cliente'], 'Analisi: raggruppamenti della tabella')
+    ok(pg.locator('.pannello-bi .segmenti [role=tab]').all_inner_texts()[:3] == ['Per subagente', 'Per mandante', 'Per cliente'], 'Analisi: raggruppamenti della tabella')
     ok('+333%' in testo(pg, '.kpi-riga'), 'Analisi: confronto con il periodo precedente (+333%)')
     ok(numero(testo(pg, '.kpi .kpi-valore')) == 79534.06, 'Analisi: fatturato del periodo 79.534,06 €')
     ok('ott 2025' in testo(pg, '.periodo-btn') and 'set 2026' in testo(pg, '.periodo-btn'), 'Analisi: periodo fisso del seed')
@@ -438,11 +438,11 @@ try:
     pg.locator('.barra-analisi .ricerca-menu li[role=option]', has_text='Gasper').first.click()
     pg.keyboard.press('Escape')
     pg.wait_for_function("() => document.querySelectorAll('.barra-analisi .filtro-ricerca .ricerca-testo')[0].placeholder === 'Filtro multiplo (2)'"); quieta(pg)
-    ok(pg.locator('.barra-analisi .filtro-ricerca .ricerca-testo').nth(0).get_attribute('placeholder') == 'Filtro multiplo (2)', 'Analisi: filtro multiplo (2 fornitori)')
+    ok(pg.locator('.barra-analisi .filtro-ricerca .ricerca-testo').nth(0).get_attribute('placeholder') == 'Filtro multiplo (2)', 'Analisi: filtro multiplo (2 mandanti)')
     pg.wait_for_selector('.riepilogo-filtri .btn-icona-conta')
-    ok(pg.locator('.riepilogo-filtri .btn-icona-conta').inner_text() == '2', 'Analisi: riepilogo con due filtri (periodo e fornitore)')
+    ok(pg.locator('.riepilogo-filtri .btn-icona-conta').inner_text() == '2', 'Analisi: riepilogo con due filtri (periodo e mandante)')
     pg.locator('.riepilogo-filtri .btn-icona').first.click(); pg.wait_for_timeout(200)
-    ok('Gries' in testo(pg, '.riepilogo-pop') and 'Gasper' in testo(pg, '.riepilogo-pop') and 'ottobre 2025' in testo(pg, '.riepilogo-pop'), 'Analisi: riepilogo periodo e fornitori')
+    ok('Gries' in testo(pg, '.riepilogo-pop') and 'Gasper' in testo(pg, '.riepilogo-pop') and 'ottobre 2025' in testo(pg, '.riepilogo-pop'), 'Analisi: riepilogo periodo e mandanti')
     pg.keyboard.press('Escape'); pg.locator('.riepilogo-filtri .btn-icona').nth(1).click(); quieta(pg)
     pg.click('.testa-azioni button:has-text("Esporta")'); pg.wait_for_selector('.velo .formato-esporta')
     with pg.expect_download(timeout=180000) as attesa: pg.click('.velo .modale-piede button:has-text("Scarica")')
@@ -492,17 +492,17 @@ try:
     pgA.close(); pgB.close()
 
     # ---------- 12. Anagrafiche ----------
-    pg.goto(BASE + '/fornitori'); pg.wait_for_selector('.dt tbody tr.cliccabile'); quieta(pg)
-    ok(testo(pg, '.testa h1') == 'Fornitori', 'Fornitori: elenco')
-    ok(pg.locator('.dt tbody tr.cliccabile').count() == len(json(pg, 'fornitori')), 'Fornitori: righe come il server (D-101)')
+    pg.goto(BASE + '/mandanti'); pg.wait_for_selector('.dt tbody tr.cliccabile'); quieta(pg)
+    ok(testo(pg, '.testa h1') == 'Mandanti', 'Mandanti: elenco')
+    ok(pg.locator('.dt tbody tr.cliccabile').count() == len(json(pg, 'mandanti')), 'Mandanti: righe come il server (D-101)')
     pg.fill('.filtri input[type=search]', 'Gries')
     pg.wait_for_function("() => document.querySelectorAll('.dt tbody tr.cliccabile').length === 1"); quieta(pg)
-    ok(pg.locator('.dt tbody tr.cliccabile').count() == 1 and 'Gries' in testo(pg, '.dt tbody'), 'Fornitori: ricerca Gries')
+    ok(pg.locator('.dt tbody tr.cliccabile').count() == 1 and 'Gries' in testo(pg, '.dt tbody'), 'Mandanti: ricerca Gries')
     pg.locator('.dt tbody tr.cliccabile').first.click()
     pg.wait_for_function("() => document.querySelector('.principale')?.textContent.includes('F00031')")
-    ok('F00031' in testo(pg, '.principale') and 'sola lettura' in testo(pg, '.testa'), 'Fornitore: codice Integra e nota di sola lettura')
-    ok(pg.locator('.schede-barra [role=tab]').count() >= 2, 'Fornitore: schede (percentuali, clienti seguiti)')
-    ok('Percentuali' in testo(pg, '.schede-barra') and 'Clienti seguiti' in testo(pg, '.schede-barra'), 'Fornitore: nomi delle schede')
+    ok('F00031' in testo(pg, '.principale') and 'sola lettura' in testo(pg, '.testa'), 'Mandante: codice Integra e nota di sola lettura')
+    ok(pg.locator('.schede-barra [role=tab]').count() >= 2, 'Mandante: schede (percentuali, clienti seguiti)')
+    ok('Percentuali' in testo(pg, '.schede-barra') and 'Clienti seguiti' in testo(pg, '.schede-barra'), 'Mandante: nomi delle schede')
     pg.goto(BASE + '/subagenti'); pg.wait_for_selector('.dt tbody tr.cliccabile'); quieta(pg)
     ok(pg.locator('.dt tbody tr.cliccabile').count() == 4 and 'Nista' in testo(pg, '.dt tbody'), 'Subagenti: quattro righe del seed')
     ok(pg.locator('.segmenti [role=tab]').count() == 3, 'Subagenti: segmenti Attivi, Disattivati, Tutti')

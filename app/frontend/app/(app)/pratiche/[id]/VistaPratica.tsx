@@ -54,7 +54,7 @@ interface Incasso {
 interface Dettaglio {
   id: string; numero: string;
   numero_ordine_fornitore: string | null;
-  cliente_id: string; cliente: string; fornitore_id: string; fornitore: string;
+  cliente_id: string; cliente: string; mandante_id: string; fornitore: string;
   raggruppamento: string; raggruppamento_da: 'fornitore' | 'pratica'; raggruppamento_motivo: string | null;
   subagente_id: string | null; subagente: string | null;
   data: string; importo: number; stato: Chiave; nota: string | null; scadenza: string | null;
@@ -91,13 +91,13 @@ interface Fiscali {
   totali: { fatture: number; note_credito: number; netto: number };
 }
 
-// D-60 §19: le pratiche dello stesso fornitore fra cui spostare un documento. Servono al campo di
+// D-60 §19: le pratiche dello stesso mandante fra cui spostare un documento. Servono al campo di
 // ricerca della finestra Sposta, a selezione singola come nel prototipo; le cerca il server.
 const PRATICA: Entita = {
   titolo: 'Pratica',
   voci: async (ctx) => {
-    if (!ctx.fornitore_id) return [];
-    const r = await api<Record<string, unknown>[]>('pratiche/cerca?fornitore_id=' + String(ctx.fornitore_id));
+    if (!ctx.mandante_id) return [];
+    const r = await api<Record<string, unknown>[]>('pratiche/cerca?mandante_id=' + String(ctx.mandante_id));
     return r.ok ? r.dati : [];
   },
   chiave: (p) => p.id,
@@ -193,7 +193,7 @@ export function VistaPratica({ id }: { id: string }) {
   function segnaPagata(doc: Incasso) {
     setFinestra(<Conferma
       titolo={'Fattura ' + doc.numero + ' pagata'}
-      testo="Il fornitore segnala che il cliente ha pagato: la provvigione si sblocca."
+      testo="Il mandante segnala che il cliente ha pagato: la provvigione si sblocca."
       etichetta="Segna come pagata"
       onRisposta={(si) => {
         chiudi();
@@ -212,7 +212,7 @@ export function VistaPratica({ id }: { id: string }) {
       titolo="Annulla il pagamento"
       testo={'La fattura ' + doc.numero + ' torna non pagata: rientra fra i pagamenti da sollecitare.'}
       conferma="Annulla il pagamento"
-      campi={[{ nome: 'motivo', etichetta: 'Motivo', valore: '', largo: true, aiuto: 'es. il fornitore ha segnalato un errore: il cliente non ha pagato' }]}
+      campi={[{ nome: 'motivo', etichetta: 'Motivo', valore: '', largo: true, aiuto: 'es. il mandante ha segnalato un errore: il cliente non ha pagato' }]}
       onChiudi={chiudi}
       onConferma={async (v) => {
         if (!v.motivo?.trim()) return 'Serve la motivazione.';
@@ -227,7 +227,7 @@ export function VistaPratica({ id }: { id: string }) {
   function segnaNonPagata(doc: Incasso) {
     setFinestra(<FormModal
       titolo={'Fattura ' + doc.numero + ' non pagata'}
-      testo="Il fornitore segnala che il cliente non ha pagato. La fattura passa fra i pagamenti da sollecitare."
+      testo="Il mandante segnala che il cliente non ha pagato. La fattura passa fra i pagamenti da sollecitare."
       conferma="Segna come non pagata"
       campi={[{ nome: 'nota', etichetta: 'Nota', valore: '', largo: true, aiuto: 'es. email di ' + d!.fornitore + ' del …' }]}
       onChiudi={chiudi}
@@ -267,20 +267,20 @@ export function VistaPratica({ id }: { id: string }) {
   function registra(tipo: 'fattura' | 'nota_credito') {
     setFinestra(<FinestraDocumento pratica={id} documento={null} tipo={tipo}
       fatture={(fiscali?.documenti ?? []).filter((x) => x.tipo === 'fattura' && (x.residuo ?? 0) > 0.005)}
-      coda={{ fornitore: d!.fornitore_id, cliente: d!.cliente_id, tipo }}
+      coda={{ fornitore: d!.mandante_id, cliente: d!.cliente_id, tipo }}
       onChiudi={chiudi} onSalvato={(f) => salvato(f, tipo === 'fattura' ? 'Fattura registrata' : 'Nota di credito registrata')} />);
   }
 
   // D-60 §19: ordini, conferme, proforma, pagamenti e allegati si registrano a mano scegliendo il tipo
   function registraAltro() {
     setFinestra(<FinestraDocumento pratica={id} documento={null} tipo="altro" scelta={ALTRI} fatture={[]}
-      coda={{ fornitore: d!.fornitore_id, cliente: d!.cliente_id }}
+      coda={{ fornitore: d!.mandante_id, cliente: d!.cliente_id }}
       onChiudi={chiudi} onSalvato={(f) => salvato(f, 'Documento registrato')} />);
   }
 
-  // D-60 §19: il documento passa in un'altra pratica dello stesso fornitore; le regole le applica il server
+  // D-60 §19: il documento passa in un'altra pratica dello stesso mandante; le regole le applica il server
   function sposta(doc: Documento) {
-    setFinestra(<SpostaDocumento pratica={id} fornitore={d!.fornitore_id} documento={doc}
+    setFinestra(<SpostaDocumento pratica={id} fornitore={d!.mandante_id} documento={doc}
       onChiudi={chiudi} onFatto={async (testo) => { avviso(testo); chiudi(); await carica(); }} />);
   }
 
@@ -305,7 +305,7 @@ export function VistaPratica({ id }: { id: string }) {
       testo="Come si raggruppano le righe per scegliere lo scaglione: per sconto medio del documento (predefinito) o per sconto di riga, come applicano alcuni fornitori."
       conferma="Salva"
       campi={[
-        { nome: 'raggruppamento', etichetta: 'Raggruppamento', tipo: 'select', valore: d!.raggruppamento_da === 'pratica' ? d!.raggruppamento : '', opzioni: [{ value: '', label: 'Come il fornitore' }, { value: 'documento', label: 'Sconto medio del documento' }, { value: 'riga', label: 'Per sconto di riga' }], largo: true },
+        { nome: 'raggruppamento', etichetta: 'Raggruppamento', tipo: 'select', valore: d!.raggruppamento_da === 'pratica' ? d!.raggruppamento : '', opzioni: [{ value: '', label: 'Come il mandante' }, { value: 'documento', label: 'Sconto medio del documento' }, { value: 'riga', label: 'Per sconto di riga' }], largo: true },
         { nome: 'motivo', etichetta: 'Motivo', valore: '', largo: true, aiuto: 'obbligatorio: resta nel registro con il valore prima e dopo' },
       ]}
       onChiudi={chiudi}
@@ -331,7 +331,7 @@ export function VistaPratica({ id }: { id: string }) {
         nome: 'primo_documento_conferma', etichetta: 'Vale come conferma', tipo: 'select', largo: true,
         valore: doc.primo_documento_conferma === null ? '' : String(doc.primo_documento_conferma),
         opzioni: [
-          { value: '', label: 'Come il fornitore' },
+          { value: '', label: 'Come il mandante' },
           { value: 'true', label: 'Sì, è già la conferma' },
           { value: 'false', label: 'No' },
         ],
@@ -562,36 +562,36 @@ export function VistaPratica({ id }: { id: string }) {
           <div className="pila">
             <div className="nota" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <span>Raggruppamento: <b>{d.raggruppamento === 'riga' ? 'per sconto di riga' : 'sconto medio del documento'}</b>
-                {d.raggruppamento_da === 'pratica' ? <> · deroga: {d.raggruppamento_motivo}</> : <> · dal fornitore</>}
+                {d.raggruppamento_da === 'pratica' ? <> · deroga: {d.raggruppamento_motivo}</> : <> · dal mandante</>}
               </span>
               {puoModifica && <button type="button" className="btn sec piccolo" onClick={cambiaRaggruppamento}>Cambia</button>}
             </div>
             <Pannello titolo="Provvigione" nota={fiscali.documenti.length ? 'sul netto fatturato' : 'prevista'}
               info={<Informazioni titolo="Informazioni sulla provvigione">
                 {d.fornitore} {d.provvigione?.maturazione === 'maturato'
-                  ? 'paga sul maturato: la provvigione del subagente si sblocca quando il fornitore la riconosce in un bollettino verificato.'
+                  ? 'paga sul maturato: la provvigione del subagente si sblocca quando il mandante la riconosce in un bollettino verificato.'
                   : 'paga sul fatturato: la provvigione del subagente entra nel trimestre della fattura.'}
               </Informazioni>}>
               {d.sconto_medio?.oltre && (
                 <div className="avviso-verifica">
                   <span>{d.sconto_medio.gruppo
                     ? <>Un gruppo con sconto {pct(d.sconto_medio.valore)} {d.sconto_medio.esatti ? 'non ha uno scaglione esatto' : `è sotto la prima soglia (${pct(d.sconto_medio.prima_soglia ?? 0)})`}: la provvigione è <b>da decidere</b>. Aggiungi lo scaglione in{' '}
-                      <Link href={'/fornitori/' + d.fornitore_id + '?scheda=percentuali'}>percentuali del fornitore</Link>.</>
+                      <Link href={'/mandanti/' + d.mandante_id + '?scheda=percentuali'}>percentuali del mandante</Link>.</>
                     : <>Lo sconto medio {pct(d.sconto_medio.valore)} del documento che comanda {d.sconto_medio.esatti ? 'non ha uno scaglione esatto' : `è sotto la prima soglia (${pct(d.sconto_medio.prima_soglia ?? 0)})`}: la provvigione è <b>da decidere</b>. Aggiungi lo scaglione in{' '}
-                      <Link href={'/fornitori/' + d.fornitore_id + '?scheda=percentuali'}>percentuali del fornitore</Link>.</>}
+                      <Link href={'/mandanti/' + d.mandante_id + '?scheda=percentuali'}>percentuali del mandante</Link>.</>}
                   </span>
                 </div>
               )}
-              {!d.provvigione ? <Nota>{d.sconto_medio?.oltre ? 'Provvigione da decidere: sconto medio sotto la prima soglia.' : 'Nessun abbinamento cliente × fornitore: la pratica non genera provvigioni.'}</Nota> : <>
+              {!d.provvigione ? <Nota>{d.sconto_medio?.oltre ? 'Provvigione da decidere: sconto medio sotto la prima soglia.' : 'Nessun abbinamento cliente × mandante: la pratica non genera provvigioni.'}</Nota> : <>
                 <Cifre voci={[
                   {
                     etichetta: 'Base provvigione', valore: d.provvigione.imponibile,
-                    nota: d.provvigione.spese > 0 ? <>netto {euro(d.provvigione.netto)} − spese {euro(d.provvigione.spese)} (escluse per accordo col fornitore)</> : undefined,
+                    nota: d.provvigione.spese > 0 ? <>netto {euro(d.provvigione.netto)} − spese {euro(d.provvigione.spese)} (escluse per accordo col mandante)</> : undefined,
                   },
                   {
                     etichetta: 'Sconto medio → scaglione',
                     valore: d.raggruppamento === 'riga' ? 'per sconto di riga' : (d.sconto_medio?.valore != null ? pct(d.sconto_medio.valore) + ' → ' + pct(d.sconto_medio.scaglione ?? 0) : pct(d.provvigione.sconto)),
-                    nota: d.raggruppamento === 'riga' ? <>i gruppi sono sulle righe del documento</> : <>in vigore dal {dataIt(d.provvigione.valido_dal)} · <Link href={'/fornitori/' + d.fornitore_id + '?scheda=percentuali'}>percentuali del fornitore</Link>
+                    nota: d.raggruppamento === 'riga' ? <>i gruppi sono sulle righe del documento</> : <>in vigore dal {dataIt(d.provvigione.valido_dal)} · <Link href={'/mandanti/' + d.mandante_id + '?scheda=percentuali'}>percentuali del mandante</Link>
                       {d.provvigione.congelato ? <><span className="testo-tenue"> · fissato il {dataIt(d.provvigione.congelato)}</span></> : null}</>,
                   },
                   { etichetta: 'Da ' + d.fornitore + ' a Decobrands: ' + pct(d.provvigione.agente), valore: d.provvigione.a_decobrands },
@@ -624,7 +624,7 @@ export function VistaPratica({ id }: { id: string }) {
                 {d.incassi.map((x) => {
                   const st = x.stato, info = st ? INCASSO[st.stato] : null;
                   // da dove viene lo stato: bollettino del fornitore o segnalazione a mano (§5.14, D-62)
-                  const fonte = st?.manuale ? 'segnalazione del fornitore' + (st.nota ? ' · ' + st.nota : '')
+                  const fonte = st?.manuale ? 'segnalazione del mandante' + (st.nota ? ' · ' + st.nota : '')
                     : st?.bollettino_id ? 'dal bollettino' + (st.dal ? ' del ' + dataIt(st.dal) : '') : '';
                   return (
                     <div className="incasso-riga" key={x.documento_id}>
@@ -736,8 +736,8 @@ export function VistaPratica({ id }: { id: string }) {
   return (
     <Pagina pieno titolo={d.numero} badge={<><Stato v={s.v}>{s.testo}</Stato><Copiabile valore={d.numero} /></>}
       sottotitolo={<>
-        {ordini.length ? <div>{ordini.length > 1 ? 'Ordini' : 'Ordine'} fornitore {ordini.map((n) => <span key={n}><b>{n}</b><Copiabile valore={n} />{' '}</span>)}</div> : null}
-        <div><Link href={'/clienti/' + d.cliente_id}>{d.cliente}</Link> · <Link href={'/fornitori/' + d.fornitore_id}>{d.fornitore}</Link>{d.subagente_id ? <> · seguita da <Link href={'/subagenti/' + d.subagente_id}>{d.subagente}</Link></> : ' · nessun subagente abbinato'}</div>
+        {ordini.length ? <div>{ordini.length > 1 ? 'Ordini' : 'Ordine'} mandante {ordini.map((n) => <span key={n}><b>{n}</b><Copiabile valore={n} />{' '}</span>)}</div> : null}
+        <div><Link href={'/clienti/' + d.cliente_id}>{d.cliente}</Link> · <Link href={'/mandanti/' + d.mandante_id}>{d.fornitore}</Link>{d.subagente_id ? <> · seguita da <Link href={'/subagenti/' + d.subagente_id}>{d.subagente}</Link></> : ' · nessun subagente abbinato'}</div>
       </>}
       azioni={azioni}>
       <div className="pila riempi">
@@ -794,9 +794,9 @@ function FinestraDocumento({ pratica, documento, tipo, fatture, scelta, coda, on
 
   useEffect(() => {
     if (!coda) return;
-    void api<{ documenti: DocumentoInCoda[] }>(`documenti?stato=aperte&fornitore_id=${coda.fornitore}&per_pagina=200`).then((r) => {
+    void api<{ documenti: DocumentoInCoda[] }>(`documenti?stato=aperte&mandante_id=${coda.fornitore}&per_pagina=200`).then((r) => {
       if (!r.ok) { setErrore(r.messaggio); setCodaDocs([]); return; }
-      // stesso fornitore; fra questi, il cliente riconosciuto uguale alla pratica o nessun cliente riconosciuto
+      // stesso mandante; fra questi, il cliente riconosciuto uguale alla pratica o nessun cliente riconosciuto
       const tutto = r.dati.documenti.filter((x) => x.stato !== 'in_lettura' && (!x.cliente_id || x.cliente_id === coda.cliente));
       setCodaDocs(tutto);
       // predefinito sulla coda solo se c'è un documento del tipo giusto (il tipo incerto non si può ancora abbinare)
@@ -879,7 +879,7 @@ function FinestraDocumento({ pratica, documento, tipo, fatture, scelta, coda, on
     : tipo === 'fattura' ? 'Registra la fattura'
       : tipo === 'nota_credito' ? 'Registra la nota di credito' : 'Registra un documento';
 
-  // «Prendi dalla coda»: il cliente riconosciuto uguale alla pratica sopra, gli altri sotto (stesso fornitore);
+  // «Prendi dalla coda»: il cliente riconosciuto uguale alla pratica sopra, gli altri sotto (stesso mandante);
   // con `coda.tipo` l'elenco si filtra per tipo, e i documenti col tipo incerto vanno in fondo («tipo da verificare»)
   const inCoda = !!coda && modo === 'coda';
   const delTipo = (x: DocumentoInCoda) => !coda?.tipo || x.tipo === coda.tipo;
@@ -921,12 +921,12 @@ function FinestraDocumento({ pratica, documento, tipo, fatture, scelta, coda, on
             {codaDocs == null
               ? <Nota>Caricamento dei documenti in coda…</Nota>
               : !(riconosciuti.length + nonRiconosciuti.length + daVerificare.length)
-                ? <Nota>Nessun documento in coda per questo fornitore e cliente: registralo a mano.</Nota>
+                ? <Nota>Nessun documento in coda per questo mandante e cliente: registralo a mano.</Nota>
                 : <>
                   {!!riconosciuti.length && <Elenco voci={riconosciuti.map(voce)} vuoto="" />}
                   {!!nonRiconosciuti.length && (
                     <>
-                      <Nota><b>Cliente non riconosciuto</b> — stesso fornitore, cliente da decidere in Documenti.</Nota>
+                      <Nota><b>Cliente non riconosciuto</b> — stesso mandante, cliente da decidere in Documenti.</Nota>
                       <Elenco voci={nonRiconosciuti.map(voce)} vuoto="" />
                     </>
                   )}
@@ -999,7 +999,7 @@ function FinestraDocumento({ pratica, documento, tipo, fatture, scelta, coda, on
   );
 }
 
-/* ---------- Sposta un documento in un'altra pratica dello stesso fornitore (D-60) ---------- */
+/* ---------- Sposta un documento in un'altra pratica dello stesso mandante (D-60) ---------- */
 
 function SpostaDocumento({ pratica, fornitore, documento, onChiudi, onFatto }: {
   pratica: string; fornitore: string; documento: Documento;
@@ -1026,15 +1026,15 @@ function SpostaDocumento({ pratica, fornitore, documento, onChiudi, onFatto }: {
 
   return (
     <Modale titolo={'Sposta ' + (documento.numero || TIPO[documento.tipo])}
-      testo="Il documento passa a un'altra pratica dello stesso fornitore, con le sue righe e il suo file."
+      testo="Il documento passa a un'altra pratica dello stesso mandante, con le sue righe e il suo file."
       onChiudi={() => { if (!attesa) onChiudi(); }} piede={<>
         <button type="button" className="btn sec" onClick={onChiudi} disabled={attesa}>Annulla</button>
         <button type="submit" form={id} className="btn" disabled={attesa || !scelta}>{attesa ? 'Attendi…' : 'Sposta'}</button>
       </>}>
       <form id={id} className="modulo" onSubmit={invia} noValidate>
         <Campo nome="pratica" etichetta="Pratica di arrivo" tipo="ricerca" entita={PRATICA}
-          contesto={{ fornitore_id: fornitore }} valore={scelta} onCambia={setScelta} largo
-          aiuto="Solo le pratiche dello stesso fornitore." />
+          contesto={{ mandante_id: fornitore }} valore={scelta} onCambia={setScelta} largo
+          aiuto="Solo le pratiche dello stesso mandante." />
         <p className="modulo-errore" role="alert" hidden={!errore}>{errore}</p>
       </form>
     </Modale>

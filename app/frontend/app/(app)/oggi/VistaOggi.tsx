@@ -201,7 +201,7 @@ export function VistaOggi() {
               avanzamento: t.avanzamento ?? undefined,
             }]} />
             <Cifre voci={[
-              { etichetta: 'Atteso dai fornitori', valore: t.atteso },
+              { etichetta: 'Atteso dai mandanti', valore: t.atteso },
               { etichetta: 'Già riconosciuto nei bollettini', valore: t.riconosciuto },
               { etichetta: 'Da liquidare ai subagenti', valore: t.da_liquidare },
               { etichetta: 'Bloccato in attesa dei bollettini', valore: t.bloccato, variante: t.bloccato ? 'attesa' : undefined },

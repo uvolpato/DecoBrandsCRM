@@ -49,18 +49,18 @@ async function pulisci(c, nomi) {
     // un'agenzia del seed senza pratiche: la proposta resta "nessuno" e non aggiunge controlli articolo
     // D-224: il nome del cliente sta sul soggetto, non più su clienti_versioni
     let { rows: [inter] } = await c.query(`
-      SELECT i.cliente_id, i.fornitore_id, i.codice_cliente_fornitore AS codice,
+      SELECT i.cliente_id, i.mandante_id, i.codice_cliente_fornitore AS codice,
              s.ragione_sociale AS cliente
       FROM interscambio i
       JOIN clienti c ON c.id = i.cliente_id
       JOIN soggetti s ON s.id = c.soggetto_id
       WHERE i.codice_cliente_fornitore IS NOT NULL AND i.codice_cliente_fornitore <> ''
         AND i.valido_dal <= '2026-09-15' AND (i.valido_al IS NULL OR i.valido_al >= '2026-09-15')
-        AND NOT EXISTS (SELECT 1 FROM ordini_fornitore_testata t WHERE t.cliente_id = i.cliente_id AND t.fornitore_id = i.fornitore_id)
+        AND NOT EXISTS (SELECT 1 FROM ordini_fornitore_testata t WHERE t.cliente_id = i.cliente_id AND t.mandante_id = i.mandante_id)
       ORDER BY i.id LIMIT 1`);
     if (!inter) {
       ({ rows: [inter] } = await c.query(`
-        SELECT i.cliente_id, i.fornitore_id, i.codice_cliente_fornitore AS codice,
+        SELECT i.cliente_id, i.mandante_id, i.codice_cliente_fornitore AS codice,
                s.ragione_sociale AS cliente
         FROM interscambio i
         JOIN clienti c ON c.id = i.cliente_id
@@ -78,9 +78,9 @@ async function pulisci(c, nomi) {
       SELECT r.codice, r.descrizione
       FROM ordini_fornitore_righe r
       JOIN ordini_fornitore_testata t ON t.id = r.testata_id
-      WHERE t.cliente_id = $1 AND t.fornitore_id = $2 AND r.codice IS NOT NULL
+      WHERE t.cliente_id = $1 AND t.mandante_id = $2 AND r.codice IS NOT NULL
       GROUP BY r.codice, r.descrizione
-      ORDER BY count(DISTINCT t.id) DESC, r.codice LIMIT 1`, [inter.cliente_id, inter.fornitore_id]);
+      ORDER BY count(DISTINCT t.id) DESC, r.codice LIMIT 1`, [inter.cliente_id, inter.mandante_id]);
     const codici = comune
       ? [{ codice: comune.codice, descrizione: comune.descrizione }, { codice: comune.codice, descrizione: comune.descrizione }]
       : [{ codice: 'ART-1', descrizione: 'Articolo di prova' }, { codice: 'ART-2', descrizione: 'Secondo articolo' }];
@@ -93,10 +93,10 @@ async function pulisci(c, nomi) {
 
     const { rows: [doc] } = await c.query(`
       INSERT INTO documenti_in_arrivo
-        (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id,
+        (origine, file_nome, file_hash, file_percorso, stato, tipo, mandante_id,
          livello, controlli, ricevuto_il, letto_il)
       VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'fattura', $4, 'bassa', $5, now(), now())
-      RETURNING id`, [`Prova_${s}.pdf`, hash, percorso, inter.fornitore_id, { falliti: [] }]);
+      RETURNING id`, [`Prova_${s}.pdf`, hash, percorso, inter.mandante_id, { falliti: [] }]);
     const campi = {
       tipo: ['fattura', 0.95], numero: [numero, 0.95], data: [data, 0.95],
       codice_cliente: [inter.codice, 0.95], cliente: [inter.cliente, 0.95], importo_totale: [importo, 0.95],
@@ -111,19 +111,19 @@ async function pulisci(c, nomi) {
         VALUES ($1, $2, $3, NULL, $4, NULL, 'assente', false)`, [doc.id, campo, valore, aff]);
     }
     await c.query('COMMIT');
-    console.log('creato documento', doc.id, numero, 'su', inter.cliente, '/', inter.fornitore_id, '→', percorso);
+    console.log('creato documento', doc.id, numero, 'su', inter.cliente, '/', inter.mandante_id, '→', percorso);
   } else if (comando === 'crea-senza') {
-    // D-106: ordine di un cliente SENZA agenzia con quel fornitore → proposta manca_agenzia
+    // D-106: ordine di un cliente SENZA agenzia con quel mandante → proposta manca_agenzia
     // D-224: nome e P.IVA del cliente stanno sul soggetto, non più su clienti_versioni
     const { rows: [inter] } = await c.query(`
-      SELECT f.id AS fornitore_id, c.id AS cliente_id,
+      SELECT m.id AS mandante_id, c.id AS cliente_id,
              s.ragione_sociale AS cliente, s.piva_numero AS piva
       FROM clienti c
       JOIN soggetti s ON s.id = c.soggetto_id
-      CROSS JOIN fornitori f
-      WHERE NOT EXISTS (SELECT 1 FROM interscambio i WHERE i.cliente_id = c.id AND i.fornitore_id = f.id)
-      ORDER BY c.id, f.id LIMIT 1`);
-    if (!inter) throw new Error('Nessuna coppia cliente×fornitore senza agenzia: carica i dati di prova (npm run db:seed)');
+      CROSS JOIN mandanti m
+      WHERE NOT EXISTS (SELECT 1 FROM interscambio i WHERE i.cliente_id = c.id AND i.mandante_id = m.id)
+      ORDER BY c.id, m.id LIMIT 1`);
+    if (!inter) throw new Error('Nessuna coppia cliente×mandante senza agenzia: carica i dati di prova (npm run db:seed)');
 
     const numero = `PROVA-SENZA-${s.toUpperCase()}`, data = '2026-09-15';
     const contenuto = Buffer.concat([PDF, Buffer.from('% senza ' + s + ' ' + Date.now() + '\n')]);
@@ -135,10 +135,10 @@ async function pulisci(c, nomi) {
 
     const { rows: [doc] } = await c.query(`
       INSERT INTO documenti_in_arrivo
-        (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id,
+        (origine, file_nome, file_hash, file_percorso, stato, tipo, mandante_id,
          livello, controlli, ricevuto_il, letto_il)
       VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'ordine', $4, 'affidabile', $5, now(), now())
-      RETURNING id`, [`Prova-senza_${s}.pdf`, hash, percorso, inter.fornitore_id, { falliti: [] }]);
+      RETURNING id`, [`Prova-senza_${s}.pdf`, hash, percorso, inter.mandante_id, { falliti: [] }]);
     const campi = {
       numero: [numero, 0.95], data: [data, 0.95], codice_cliente: [`SENZA-${s.toUpperCase()}`, 0.95],
       cliente: [inter.cliente, 0.95], piva_cliente: [inter.piva, 0.95],
@@ -149,7 +149,7 @@ async function pulisci(c, nomi) {
         VALUES ($1, $2, $3, NULL, $4, NULL, 'assente', false)`, [doc.id, campo, valore, aff]);
     }
     await c.query('COMMIT');
-    console.log('creato documento senza agenzia', doc.id, numero, 'su', inter.cliente, '/', inter.fornitore_id, '→', percorso);
+    console.log('creato documento senza agenzia', doc.id, numero, 'su', inter.cliente, '/', inter.mandante_id, '→', percorso);
   } else {
     await c.query('COMMIT');
     console.log('tolti', tolti, 'documenti di prova', s);

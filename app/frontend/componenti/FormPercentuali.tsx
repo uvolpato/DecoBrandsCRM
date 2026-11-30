@@ -70,7 +70,7 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
 
   useEffect(() => {
     let vivo = true;
-    void api<Percentuali>('fornitori/' + idFornitore + '/percentuali' + (linea ? '?linea=' + linea : '')).then((r) => {
+    void api<Percentuali>('mandanti/' + idFornitore + '/percentuali' + (linea ? '?linea=' + linea : '')).then((r) => {
       if (!vivo) return;
       if (!r.ok) { setErrore(r.messaggio); return; }
       setPercentuali(r.dati);
@@ -89,7 +89,7 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
     if (!dal) { setErrore('Indica la data da cui vale.'); return; }
     if (scontoMin.trim() === '') { setErrore('Indica lo sconto.'); return; }
     if (agente === '' || sub === '') { setErrore('Indica le due percentuali.'); return; }
-    if (Number(sub) > Number(agente)) { setErrore('La percentuale del subagente supera quella dal fornitore.'); return; }
+    if (Number(sub) > Number(agente)) { setErrore('La percentuale del subagente supera quella dal mandante.'); return; }
     const nuovo: ScaglioneInvio = { sconto_min: Number(scontoMin), pct_agente: Number(agente), pct_subagente: Number(sub) };
     setErrore('');
     setAttesa(true);
@@ -103,8 +103,8 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
     const i = scaglioni.findIndex((s) => s.sconto_min === nuovo.sconto_min);
     if ((scaglione || !versione) && i >= 0) scaglioni[i] = nuovo; else scaglioni.push(nuovo);
     const r = versione
-      ? await api<Percentuali>('fornitori/' + idFornitore + '/percentuali/' + versione.valido_dal, { scaglioni, linea }, 'PUT')
-      : await api<Percentuali>('fornitori/' + idFornitore + '/percentuali', { valido_dal: dal, scaglioni, linea });
+      ? await api<Percentuali>('mandanti/' + idFornitore + '/percentuali/' + versione.valido_dal, { scaglioni, linea }, 'PUT')
+      : await api<Percentuali>('mandanti/' + idFornitore + '/percentuali', { valido_dal: dal, scaglioni, linea });
     setAttesa(false);
     if (!r.ok) { setErrore(r.messaggio); return; }
     avviso(scaglione ? 'Scaglione modificato' : 'Scaglione salvato');
@@ -116,7 +116,7 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
   }
 
   const aiutoDal = validoDalFisso ? undefined
-    : 'Deve venire dopo l’ultima chiusura del fornitore. Una data senza versione ne crea una nuova che copia gli scaglioni in vigore a quella data.';
+    : 'Deve venire dopo l’ultima chiusura del mandante. Una data senza versione ne crea una nuova che copia gli scaglioni in vigore a quella data.';
 
   return (
     <Modale titolo={titolo}
@@ -138,7 +138,7 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
           <span className="aiuto">Ogni soglia vale da quello sconto in su, fino alla successiva (come nel vecchio CRM). Con «solo sconti esatti» lo sconto deve coincidere con una soglia.</span>
         </div>
         <div className="campo">
-          <label htmlFor="c-agente">Provvigione dal fornitore %</label>
+          <label htmlFor="c-agente">Provvigione dal mandante %</label>
           <input id="c-agente" name="pct_agente" type="number" inputMode="decimal" min={0} max={100} value={agente} onChange={(e) => setAgente(e.target.value)} />
         </div>
         <div className="campo">

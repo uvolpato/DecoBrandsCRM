@@ -130,7 +130,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape')
     pg.locator('.riepilogo-filtri .btn-icona').nth(1).click()
     pg.wait_for_function("document.querySelector('.kpi .kpi-valore').textContent.includes('79.534,06')"); quieta(pg)
-    ok(kpi(pg)[0] == '79.534,06 €' and campo_nome(pg, 0) == 'Tutti i fornitori', 'togli tutti i filtri: tornano i numeri')
+    ok(kpi(pg)[0] == '79.534,06 €' and campo_nome(pg, 0) == 'Tutti i mandanti', 'togli tutti i filtri: tornano i numeri')
 
     # filtro incrociato da una riga: subagente, poi di nuovo per toglierlo
     prima = righe(pg).first.inner_text().split('\n')[0]
@@ -146,13 +146,13 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('.barra-analisi .filtro-ricerca .ricerca-testo').placeholder === 'Gries GmbH & Co. KG'"); quieta(pg)
     ok(campo_nome(pg, 0) == 'Gries GmbH & Co. KG' and kpi(pg)[0] == '41.093,76 €', 'filtro incrociato dalla barra: Gries')
     clic_ciambella(pg)
-    pg.wait_for_function("document.querySelector('.barra-analisi .filtro-ricerca .ricerca-testo').placeholder === 'Tutti i fornitori'"); quieta(pg)
-    ok(campo_nome(pg, 0) == 'Tutti i fornitori' and kpi(pg)[0] == '79.534,06 €', 'di nuovo sulla barra: filtro tolto')
+    pg.wait_for_function("document.querySelector('.barra-analisi .filtro-ricerca .ricerca-testo').placeholder === 'Tutti i mandanti'"); quieta(pg)
+    ok(campo_nome(pg, 0) == 'Tutti i mandanti' and kpi(pg)[0] == '79.534,06 €', 'di nuovo sulla barra: filtro tolto')
 
     # raggruppamenti della tabella
-    tab(pg, 'Per fornitore').click()
+    tab(pg, 'Per mandante').click()
     pg.wait_for_function("document.querySelectorAll('.pannello-bi .dt tbody tr').length === 8"); quieta(pg)
-    ok('Fornitore' in testo(pg, '.pannello-bi .dt thead'), 'raggruppamento per fornitore: 8 righe')
+    ok('Mandante' in testo(pg, '.pannello-bi .dt thead'), 'raggruppamento per mandante: 8 righe')
     tab(pg, 'Per cliente').click()
     pg.wait_for_function("document.querySelectorAll('.pannello-bi .dt tbody tr').length === 7"); quieta(pg)
     ok('Cliente' in testo(pg, '.pannello-bi .dt thead'), 'raggruppamento per cliente: 7 righe')
@@ -182,14 +182,14 @@ with sync_playwright() as p:
     ok(pg.locator('.pannello-bi .dt-pagine').count() == 1 and righe(pg).count() == 25,
        'documenti con naturale: 25 per pagina e paginazione presente (A5-07)')
     pg.unroute('**/api/analisi?*', tanti_documenti)
-    tab(pg, 'Per fornitore').click(); quieta(pg)
+    tab(pg, 'Per mandante').click(); quieta(pg)
 
     # esportazione: Excel e CSV, file scaricati
     xlsx = scarica(pg, 'xlsx')
     ok(xlsx.suggested_filename == 'Analisi_2025-10_2026-09.xlsx' and xlsx.path().stat().st_size > 1000, 'Excel scaricato: %s' % xlsx.suggested_filename)
     csv = scarica(pg, 'csv')
     testo_csv = pathlib.Path(csv.path()).read_text(encoding='utf-8-sig')
-    ok(csv.suggested_filename == 'Analisi_2025-10_2026-09.csv' and testo_csv.startswith('Data;Documento;Tipo;Fornitore;'),
+    ok(csv.suggested_filename == 'Analisi_2025-10_2026-09.csv' and testo_csv.startswith('Data;Documento;Tipo;Mandante;'),
        'CSV scaricato: intestazioni')
     ok(len([r for r in testo_csv.strip().splitlines() if r]) == 22, 'CSV: 21 documenti e l’intestazione')
     pdf = scarica(pg, 'pdf')
@@ -198,7 +198,7 @@ with sync_playwright() as p:
     ok(not pg.locator('.velo').count(), 'finestra di esportazione chiusa')
 
     # ritorno alla pagina nello stesso punto (§7.12): periodo, filtro e raggruppamento ricordati
-    tab(pg, 'Per fornitore').click(); quieta(pg)
+    tab(pg, 'Per mandante').click(); quieta(pg)
     campi(pg).nth(0).click()
     pg.locator('.barra-analisi .ricerca-menu li[role=option]', has_text='Gasper').first.click()
     pg.keyboard.press('Escape'); quieta(pg)
@@ -207,7 +207,7 @@ with sync_playwright() as p:
     pg.click('.barra a.voce:has-text("Analisi")'); pg.wait_for_url('**/analisi'); pg.wait_for_selector('.kpi .kpi-valore'); quieta(pg)
     # §7.12: i campi tornano quando le sagome sono sparite, non prima (D-59)
     pg.wait_for_function("document.querySelectorAll('.sagoma').length === 0")
-    ok((periodo(pg), campo_nome(pg, 0)) == prima_di and tab(pg, 'Per fornitore').get_attribute('aria-selected') == 'true',
+    ok((periodo(pg), campo_nome(pg, 0)) == prima_di and tab(pg, 'Per mandante').get_attribute('aria-selected') == 'true',
        'ritorno: periodo, filtro e raggruppamento come li avevi lasciati')
 
     # 768 px: la pagina non scorre di lato

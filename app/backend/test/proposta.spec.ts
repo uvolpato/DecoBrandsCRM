@@ -589,22 +589,22 @@ describe('proposta — import da Integra e storico (D-111/D-112)', () => {
     subagente_nome: 'Mario Rossi', sconto: 5, rappresentato: true, ...over,
   });
 
-  it('fornitore non in anagrafica con una sola riga in Integra: fornitore_da_integra', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-1' }), { fornitore_su_integra: [integraFornitore()] });
-    expect(p.esito).toBe('fornitore_da_integra');
-    expect(p.fornitore_da_integra).toMatchObject({ id_integra: 1, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' });
+  it('fornitore non in anagrafica con una sola riga in Integra: mandante_da_integra', async () => {
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-1' }), { mandante_su_integra: [integraFornitore()] });
+    expect(p.esito).toBe('mandante_da_integra');
+    expect(p.mandante_da_integra).toMatchObject({ id_integra: 1, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' });
   });
 
   it('fornitore non in anagrafica senza candidati: esito di oggi (nessuno)', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-2' }), { fornitore_su_integra: [] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-2' }), { mandante_su_integra: [] });
     expect(p.esito).toBe('nessuno');
-    expect(p.fornitore_da_integra).toBeNull();
+    expect(p.mandante_da_integra).toBeNull();
   });
 
   it('fornitore non in anagrafica con più righe: mai una scelta a caso', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-3' }), { fornitore_su_integra: [integraFornitore(1, 'Alfa SRL'), integraFornitore(2, 'Beta SRL')] });
-    expect(p.esito).not.toBe('fornitore_da_integra');
-    expect(p.fornitore_da_integra).toBeNull();
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-3' }), { mandante_su_integra: [integraFornitore(1, 'Alfa SRL'), integraFornitore(2, 'Beta SRL')] });
+    expect(p.esito).not.toBe('mandante_da_integra');
+    expect(p.mandante_da_integra).toBeNull();
   });
 
   it('cliente non riconosciuto con coppia nello storico (subagente): cliente_da_integra con sconto', async () => {
@@ -630,7 +630,7 @@ describe('proposta — import da Integra e storico (D-111/D-112)', () => {
     const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-7', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }));
     expect(p.esito).toBe('manca_agenzia');
     expect(p.manca_rappresentanza).toBeNull();
-    expect(p.fornitore_da_integra).toBeNull();
+    expect(p.mandante_da_integra).toBeNull();
     expect(p.cliente_da_integra).toBeNull();
   });
 });
@@ -657,24 +657,24 @@ describe('proposta — candidati da scegliere (D-152)', () => {
     await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
     await creaFornitore('Arte della Casa SRL');
     const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE GmbH', numero: 'OF-154' }));
-    expect(p.esito).toBe('fornitore_da_scegliere');
-    expect(p.candidati_fornitore.length).toBeGreaterThanOrEqual(2);
-    expect(p.candidati_fornitore.every((c) => c.fonte === 'crm' && c.motivo === 'nome simile')).toBe(true);
+    expect(p.esito).toBe('mandante_da_scegliere');
+    expect(p.candidati_mandante.length).toBeGreaterThanOrEqual(2);
+    expect(p.candidati_mandante.every((c) => c.fonte === 'crm' && c.motivo === 'nome simile')).toBe(true);
   });
 
   it('fornitore con una sola riga di Integra e nessun candidato CRM: certo (come oggi)', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'Nuovo Fornitore SRL', numero: 'OF-155' }), { fornitore_su_integra: [{ id_integra: 7, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' }] });
-    expect(p.esito).toBe('fornitore_da_integra');
-    expect(p.candidati_fornitore).toEqual([]);
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'Nuovo Fornitore SRL', numero: 'OF-155' }), { mandante_su_integra: [{ id_integra: 7, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' }] });
+    expect(p.esito).toBe('mandante_da_integra');
+    expect(p.candidati_mandante).toEqual([]);
   });
 
   it('Integra giù: candidati solo dal CRM con la nota', async () => {
     await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
     await creaFornitore('Arte della Casa SRL');
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE GmbH', numero: 'OF-156' }), { fornitore_su_integra: [], integra_non_raggiungibile: true });
-    expect(p.esito).toBe('fornitore_da_scegliere');
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE GmbH', numero: 'OF-156' }), { mandante_su_integra: [], integra_non_raggiungibile: true });
+    expect(p.esito).toBe('mandante_da_scegliere');
     expect(p.integra_non_raggiungibile).toBe(true);
-    expect(p.candidati_fornitore.every((c) => c.fonte === 'crm')).toBe(true);
+    expect(p.candidati_mandante.every((c) => c.fonte === 'crm')).toBe(true);
   });
 });
 

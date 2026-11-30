@@ -138,7 +138,7 @@ with sync_playwright() as p:
 
     pagine = [
         ('/', 'Oggi'), ('/documenti', 'Documenti'), ('/pratiche', 'Pratiche'), ('/bollettini', 'Bollettini'),
-        ('/liquidazioni', 'Liquidazioni'), ('/analisi', 'Analisi'), ('/fornitori', 'Fornitori'),
+        ('/liquidazioni', 'Liquidazioni'), ('/analisi', 'Analisi'), ('/mandanti', 'Mandanti'),
         ('/subagenti', 'Subagenti'), ('/clienti', 'Clienti'), ('/registro', 'Registro'),
         ('/sistema', 'Sistema'), ('/scartati', 'Scartati'), ('/impostazioni', 'Impostazioni'),
         ('/utenti', 'Utenti'), ('/guida', 'Guida'), ('/componenti', 'Componenti'),

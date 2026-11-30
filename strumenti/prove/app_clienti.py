@@ -128,7 +128,7 @@ with sync_playwright() as p:
     ok(pg.locator('#c-pct_subagente[disabled]').count() == 1 and pg.locator('#c-regola_mensile[disabled]').count() == 1
        and 'Senza subagente' in testo(pg, '.velo .campo:has(#c-pct_subagente) .aiuto'),
        'senza subagente: percentuale e regola spente, «tutta di Decobrands»')
-    f, fid = scegli(pg, 'fornitore_id', 'Gri')
+    f, fid = scegli(pg, 'mandante_id', 'Gri')
     ok('Gries' in f and fid.isdigit(), 'fornitore scelto dal menu: %s (id %s)' % (f, fid))
     s_, sid = scegli(pg, 'subagente_id', 'Nis')
     ok('Nista' in s_ and sid.isdigit(), 'subagente scelto dal menu: %s (id %s)' % (s_, sid))
@@ -136,10 +136,10 @@ with sync_playwright() as p:
     # (apre nella stessa scheda, con conferma se ci sono correzioni non salvate — D-170, rilievo A)
     link_sconto = pg.locator('.velo .campo:has(#c-sconto) .aiuto a').first
     ok(link_sconto.count() == 1 and 'Scaglioni in vigore' in link_sconto.inner_text()
-       and link_sconto.get_attribute('href') == '/fornitori/' + fid + '?scheda=percentuali',
+       and link_sconto.get_attribute('href') == '/mandanti/' + fid + '?scheda=percentuali',
        'sconto: aiuto con gli scaglioni del fornitore scelto, link alle percentuali')
     # il pallino verde di Fornitore e Subagente è un link alla loro scheda (prop link di CampoRicerca)
-    ok(pg.locator('.velo a.pallino-link[aria-label*="fornitore"]').first.get_attribute('href') == '/fornitori/' + fid,
+    ok(pg.locator('.velo a.pallino-link[aria-label*="mandante"]').first.get_attribute('href') == '/mandanti/' + fid,
        'pallino verde del fornitore: link alla scheda')
     ok(pg.locator('.velo a.pallino-link[aria-label*="subagente"]').first.get_attribute('href') == '/subagenti/' + sid,
        'pallino verde del subagente: link alla scheda')
@@ -164,7 +164,7 @@ with sync_playwright() as p:
 
     # seconda agenzia sovrapposta
     pg.click('button:has-text("Aggiungi agenzia")'); finestra(pg).wait_for()
-    scegli(pg, 'fornitore_id', 'Gri'); scegli(pg, 'subagente_id', 'Rav')
+    scegli(pg, 'mandante_id', 'Gri'); scegli(pg, 'subagente_id', 'Rav')
     pg.fill('#c-sconto', '3'); pg.fill('#c-valido_dal', D2); pg.fill('#c-valido_al', '2031-09-30')
     pg.click('.modale-piede button[type=submit]'); pg.wait_for_selector('.modulo-errore:not([hidden])')
     ok(finestra(pg).count() == 1 and 'Periodo sovrapposto' in testo(pg, '.modulo-errore'), 'agenzia sovrapposta: «%s», finestra aperta' % testo(pg, '.modulo-errore'))
@@ -227,7 +227,7 @@ with sync_playwright() as p:
     # memoria della schermata: cliente, ricerca, segmento e scheda
     clic_seg(pg, 'Senza agenzie'); pg.wait_for_timeout(200)  # il ricaricamento ha azzerato la memoria
     scheda(pg, 'Pratiche'); url = pg.url
-    vai(pg, 'Fornitori'); ok('/fornitori' in pg.url, 'vado a Fornitori')
+    vai(pg, 'Mandanti'); ok('/mandanti' in pg.url, 'vado a Mandanti')
     pg.go_back(); pg.wait_for_selector('.dt tbody tr.cliccabile'); pg.wait_for_timeout(600)
     ok(pg.url == url and seg_scelto(pg, 'Senza agenzie'), 'indietro: stesso cliente e segmento ricordato')
     ok(pg.locator('.schede-barra [role=tab][aria-selected=true]:has-text("Pratiche")').count() == 1, 'indietro: stessa scheda (Pratiche)')

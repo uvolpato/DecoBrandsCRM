@@ -303,7 +303,7 @@ function AnteprimaDocumento({ d, fornitore }: { d: DocPratica; fornitore: string
   return (
     <div className="doc-pagina">
       <div className="doc-intest">
-        <div><b className="doc-marchio">{fornitore ?? 'Fornitore'}</b></div>
+        <div><b className="doc-marchio">{fornitore ?? 'Mandante'}</b></div>
         <span className="doc-file">{d.file_nome ?? 'anteprima'}</span>
       </div>
       <div className="doc-titolo">{(TIPO[d.tipo] ?? 'Documento').toUpperCase()} N. {d.numero || '—'}</div>

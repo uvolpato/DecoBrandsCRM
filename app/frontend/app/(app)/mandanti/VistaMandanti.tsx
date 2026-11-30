@@ -2,11 +2,10 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { CercaInIntegra } from '@/componenti/CercaInIntegra';
 import { DataTable, type Colonna } from '@/componenti/DataTable';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { FormModal } from '@/componenti/FormModal';
-import { FormPercentuali, type Percentuali, type Scaglione, type ScaglioneVersione, type Versione } from '@/componenti/FormPercentuali';
+import { FormPercentuali, type Percentuali, type ScaglioneVersione, type Versione } from '@/componenti/FormPercentuali';
 import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
 import { Copiabile } from '@/componenti/Copiabile';
@@ -18,11 +17,11 @@ import { Schede } from '@/componenti/Schede';
 import { StoricoTab, type RigaStorico } from '@/componenti/StoricoTab';
 import { usePuo } from '@/componenti/Utente';
 import { api } from '@/lib/api';
-import { subagente } from '@/lib/entita';
+import { cliente, subagente } from '@/lib/entita';
 import { data as dataIt, pct } from '@/lib/formati';
 import { useMemoria } from '@/lib/memoria';
 
-interface Fornitore {
+interface Mandante {
   id: string;
   ragione_sociale: string | null;
   piva: string | null;
@@ -30,6 +29,7 @@ interface Fornitore {
   codice_integra: string | null;
   soggetto_id: string | null;
   soggetto_codice: string | null;
+  cliente_id: string;
   giorni_attesa_conferma: number;
   giorno_bollettino: number;
   tipo_provvigione: string;
@@ -38,8 +38,6 @@ interface Fornitore {
   raggruppamento: string;
   scaglioni_esatti: boolean;
   primo_documento_conferma: boolean;
-  abilitato_rappresentanza: boolean;
-  abilitato_distribuzione: boolean;
   note: string | null;
   attivo: boolean;
   scaglioni: number;
@@ -57,9 +55,9 @@ interface ClienteSeguito {
   valido_dal: string;
   valido_al: string | null;
 }
-type Dettaglio = Omit<Fornitore, 'scaglioni'> & {
+type Dettaglio = Omit<Mandante, 'scaglioni'> & {
   mancano_scaglioni: boolean; // D-113: nessuna versione delle percentuali in vigore oggi
-  scaglioni: Scaglione[];
+  scaglioni: ScaglioneVersione[];
   clienti_seguiti: ClienteSeguito[];
   storico: RigaStorico[]; // D-230 §19: modifiche del ruolo e del soggetto, con autore
 };
@@ -67,7 +65,7 @@ type Dettaglio = Omit<Fornitore, 'scaglioni'> & {
 // Percentuali datate (§4.2.2, §5.11, D-25, D-51): i tipi stanno in FormPercentuali, condiviso
 // con «Apri la pratica» (D-162); qui si mostra solo la scheda e si apre la finestra.
 
-export function VistaFornitori({ idSel }: { idSel?: string }) {
+export function VistaMandanti({ idSel }: { idSel?: string }) {
   const puo = usePuo();
   const router = useRouter();
   const cerca = useSearchParams();
@@ -75,25 +73,25 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   // ?scheda=percentuali apre la scheda delle percentuali già selezionata (link diretto, 15/11/2026):
   // senza memoria, così il collegamento vince su una scheda ricordata di una navigazione precedente
   const schedaParam = cerca.get('scheda');
-  const [fornitori, setFornitori] = useState<Fornitore[] | null>(null);
+  const [mandanti, setMandanti] = useState<Mandante[] | null>(null);
   const [dettaglio, setDettaglio] = useState<Dettaglio | null>(null);
   const [percentuali, setPercentuali] = useState<Percentuali | null>(null);
-  const [valori, setValori] = useMemoria<Valori>('filtri', { q: '', vista: 'abilitati' });
+  const [valori, setValori] = useMemoria<Valori>('filtri', { q: '', vista: 'attivi' });
   const [valoriCl, setValoriCl] = useMemoria<Valori>('filtri-clienti', { subagenti: [] });
   const [finestra, setFinestra] = useState<ReactNode>(null);
   // D-162: la finestra delle percentuali è FormPercentuali (condivisa con «Apri la pratica»)
   const [formPct, setFormPct] = useState<{ scaglione?: ScaglioneVersione; validoDal?: string } | null>(null);
   const [errore, setErrore] = useState('');
   const [errorePercentuali, setErrorePercentuali] = useState(false);
-  const sagome = useSagome(!fornitori);
+  const sagome = useSagome(!mandanti);
 
   const carica = useCallback(async () => {
-    const r = await api<Fornitore[]>('fornitori?linea=' + linea);
-    if (r.ok) { setFornitori(r.dati); setErrore(''); } else if (!fornitori) setErrore(r.messaggio); else avviso(r.messaggio, true);
-  }, [fornitori, linea]);
+    const r = await api<Mandante[]>('mandanti?linea=' + linea);
+    if (r.ok) { setMandanti(r.dati); setErrore(''); } else if (!mandanti) setErrore(r.messaggio); else avviso(r.messaggio, true);
+  }, [mandanti, linea]);
 
   const caricaDettaglio = useCallback(async (id: string) => {
-    const r = await api<Dettaglio>('fornitori/' + id + '?linea=' + linea);
+    const r = await api<Dettaglio>('mandanti/' + id + '?linea=' + linea);
     if (r.ok) setDettaglio(r.dati); else avviso(r.messaggio, true);
   }, [linea]);
 
@@ -103,20 +101,20 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   }, [linea]);
 
   useEffect(() => {
-    if (!fornitori || fornitori.length === 0) return;
-    const id = idSel ?? fornitori[0].id;
-    if (!idSel) router.replace('/fornitori/' + id);
+    if (!mandanti || mandanti.length === 0) return;
+    const id = idSel ?? mandanti[0].id;
+    if (!idSel) router.replace('/mandanti/' + id);
     void caricaDettaglio(id);
-  }, [fornitori, idSel, router, caricaDettaglio]);
+  }, [mandanti, idSel, router, caricaDettaglio]);
 
-  // percentuali e versioni del fornitore aperto (sola lettura per chi ha dati.consulta)
+  // percentuali e versioni del mandante aperto (sola lettura per chi ha dati.consulta)
   useEffect(() => {
     const id = dettaglio?.id;
     setPercentuali(null);
     setErrorePercentuali(false);
     if (!id) return;
     let vivo = true;
-    void api<Percentuali>('fornitori/' + id + '/percentuali?linea=' + linea).then((r) => {
+    void api<Percentuali>('mandanti/' + id + '/percentuali?linea=' + linea).then((r) => {
       if (!vivo) return;
       if (r.ok) setPercentuali(r.dati); else { setErrorePercentuali(true); avviso(r.messaggio, true); }
     });
@@ -125,14 +123,13 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
 
   const cercati = useMemo(() => {
     const q = String(valori.q ?? '').toLowerCase();
-    return (fornitori ?? []).filter((x) => !q || [x.ragione_sociale, x.piva, x.codice_integra, x.paese].some((t) => (t ?? '').toLowerCase().includes(q)));
-  }, [fornitori, valori.q]);
+    return (mandanti ?? []).filter((x) => !q || [x.ragione_sociale, x.piva, x.codice_integra, x.paese].some((t) => (t ?? '').toLowerCase().includes(q)));
+  }, [mandanti, valori.q]);
 
-  // D-236 §19: segmento Abilitati/Non abilitati sul flag della linea scelta; i conteggi contano con gli altri filtri (D-23)
-  const abilitatoF = (x: Fornitore) => (linea === 'rappresentanza' ? x.abilitato_rappresentanza : x.abilitato_distribuzione);
-  const vista = String(valori.vista ?? 'abilitati');
-  const nAbilitati = cercati.filter(abilitatoF).length;
-  const righe = vista === 'abilitati' ? cercati.filter(abilitatoF) : cercati.filter((x) => !abilitatoF(x));
+  // D-243 §19: segmento Attivi/Non attivi sul flag `attivo`; i conteggi contano con gli altri filtri (D-23)
+  const vista = String(valori.vista ?? 'attivi');
+  const nAttivi = cercati.filter((x) => x.attivo).length;
+  const righe = vista === 'attivi' ? cercati.filter((x) => x.attivo) : cercati.filter((x) => !x.attivo);
 
   const u = dettaglio;
   const chiudi = () => setFinestra(null);
@@ -143,6 +140,39 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   // D-172: conferma con casella per le operazioni senza ritorno
   const chiediGrave = (titolo: string, punti: ReactNode[], etichetta: string, etichettaCasella?: string) =>
     new Promise<boolean>((ok) => setFinestra(<ConfermaGrave titolo={titolo} punti={punti} etichettaCasella={etichettaCasella} etichetta={etichetta} onRisposta={(si) => { chiudi(); ok(si); }} />));
+
+  // D-243 §19: aggiungi un cliente come mandante (con le impostazioni predefinite); esserci = abilitato.
+  function aggiungiMandante() {
+    setFinestra(
+      <FormModal titolo="Aggiungi mandante" conferma="Aggiungi" campi={[
+        { nome: 'cliente_id', etichetta: 'Cliente', tipo: 'ricerca', entita: cliente, largo: true },
+      ]}
+        onChiudi={chiudi}
+        onConferma={async (v) => {
+          if (!v.cliente_id) return 'Scegli il cliente.';
+          const r = await api<Mandante>('mandanti', { cliente_id: Number(v.cliente_id) });
+          if (!r.ok) return r.messaggio;
+          avviso('Mandante aggiunto');
+          await carica();
+          router.push('/mandanti/' + r.dati.id);
+          return undefined;
+        }}
+      />,
+    );
+  }
+
+  // D-243 §19: togli un mandante. Con fatti si disattiva soltanto, senza fatti si cancella (lo decide il server).
+  async function togliMandante(x: Dettaglio) {
+    if (!(await chiediGrave('Togliere ' + (x.ragione_sociale ?? 'questo mandante') + '?',
+      ['Se il mandante ha pratiche, bollettini, scaglioni o codici resta solo disattivato (Attivo = no).', 'Senza fatti si cancella del tutto.'],
+      'Togli'))) return;
+    const r = await api<{ disattivato: boolean }>('mandanti/' + x.id, undefined, 'DELETE');
+    if (!r.ok) { avviso(r.messaggio, true); return; }
+    avviso(r.dati.disattivato ? 'Mandante disattivato' : 'Mandante tolto');
+    setDettaglio(null);
+    await carica();
+    router.push('/mandanti');
+  }
 
   function modificaRegole(x: Dettaglio) {
     setFinestra(
@@ -156,8 +186,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
           { nome: 'raggruppamento', etichetta: 'Raggruppamento per lo scaglione', tipo: 'select', valore: x.raggruppamento, opzioni: [{ value: 'documento', label: 'Sconto medio del documento' }, { value: 'riga', label: 'Per sconto di riga' }], largo: true },
           { nome: 'scaglioni_esatti', etichetta: 'Scaglioni', tipo: 'select', valore: x.scaglioni_esatti ? 'esatti' : 'fascia', opzioni: [{ value: 'fascia', label: 'A fascia (da soglia in su)' }, { value: 'esatti', label: 'Solo sconti esatti (±0,05)' }], largo: true },
           { nome: 'primo_documento_conferma', etichetta: 'Il primo documento è già la conferma', tipo: 'casella', valore: x.primo_documento_conferma, largo: true },
-          { nome: 'abilitato_rappresentanza', etichetta: 'Abilitato alla Rappresentanza', tipo: 'casella', valore: x.abilitato_rappresentanza, largo: true },
-          { nome: 'abilitato_distribuzione', etichetta: 'Abilitato alla Distribuzione', tipo: 'casella', valore: x.abilitato_distribuzione, largo: true },
+          { nome: 'attivo', etichetta: 'Attivo', tipo: 'casella', valore: x.attivo, largo: true },
           { nome: 'note', etichetta: 'Note', tipo: 'testo', valore: x.note ?? '', largo: true },
         ]}
         onChiudi={chiudi}
@@ -171,11 +200,10 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
           // la casella non compare nel corpo quando non è spuntata (D-183: esclusa è il predefinito)
           corpo.spese_base_provvigione = v.spese_base_provvigione === 'on';
           corpo.primo_documento_conferma = v.primo_documento_conferma === 'on';
-          corpo.abilitato_rappresentanza = v.abilitato_rappresentanza === 'on';
-          corpo.abilitato_distribuzione = v.abilitato_distribuzione === 'on';
+          corpo.attivo = v.attivo === 'on';
           if (v.raggruppamento !== undefined) corpo.raggruppamento = v.raggruppamento;
           if (v.scaglioni_esatti !== undefined) corpo.scaglioni_esatti = v.scaglioni_esatti === 'esatti';
-          const r = await api<Dettaglio>('fornitori/' + x.id, corpo, 'PUT');
+          const r = await api<Dettaglio>('mandanti/' + x.id, corpo, 'PUT');
           if (!r.ok) return r.messaggio;
           avviso('Regole salvate');
           await carica();
@@ -202,7 +230,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
       ['Lo scaglione sparisce dalla versione dal ' + dataIt(v.valido_dal) + '.', 'Se è usato da un’eccezione personale o da un periodo chiuso il server rifiuta.'],
       'Elimina'))) return;
     const scaglioni = v.scaglioni.filter((x) => x.id !== s.id).map((x) => ({ sconto_min: x.sconto_min, pct_agente: x.pct_agente, pct_subagente: x.pct_subagente }));
-    const r = await api<Percentuali>('fornitori/' + u.id + '/percentuali/' + v.valido_dal, { scaglioni, linea }, 'PUT');
+    const r = await api<Percentuali>('mandanti/' + u.id + '/percentuali/' + v.valido_dal, { scaglioni, linea }, 'PUT');
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso('Scaglione eliminato');
     setPercentuali(r.dati);
@@ -213,10 +241,10 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
     if (!(await chiediGrave('Eliminare le percentuali dal ' + dataIt(v.valido_dal) + '?',
       ['La versione sparisce in modo definitivo.', 'I documenti da quel giorno tornano alle percentuali della versione precedente.'],
       'Elimina'))) return;
-    const r = await api('fornitori/' + u.id + '/percentuali/' + v.valido_dal + '?linea=' + linea, undefined, 'DELETE');
+    const r = await api('mandanti/' + u.id + '/percentuali/' + v.valido_dal + '?linea=' + linea, undefined, 'DELETE');
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso('Versione eliminata');
-    const p = await api<Percentuali>('fornitori/' + u.id + '/percentuali?linea=' + linea);
+    const p = await api<Percentuali>('mandanti/' + u.id + '/percentuali?linea=' + linea);
     if (p.ok) setPercentuali(p.dati); else avviso(p.messaggio, true);
   }
 
@@ -232,15 +260,15 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
     ];
   }
 
-  const colonneFornitori: Colonna<Fornitore>[] = [
-    { key: 'ragione_sociale', header: 'Fornitore', grow: true, cell: (x) => <><b>{x.ragione_sociale ?? '—'}</b><span className="sec-riga">{[x.soggetto_codice, x.piva, x.codice_integra].filter(Boolean).join(' · ')}</span></> },
+  const colonneMandanti: Colonna<Mandante>[] = [
+    { key: 'ragione_sociale', header: 'Mandante', grow: true, cell: (x) => <><b>{x.ragione_sociale ?? '—'}</b><span className="sec-riga">{[x.soggetto_codice, x.piva, x.codice_integra].filter(Boolean).join(' · ')}</span></> },
     { key: 'scaglioni', header: 'Scaglioni', align: 'center', cell: (x) => String(x.scaglioni) },
     { key: 'giorni_attesa_conferma', header: 'Attesa conferma', align: 'center', cell: (x) => x.giorni_attesa_conferma + ' gg' },
   ];
 
   const colonneScaglioni: Colonna<ScaglioneVersione>[] = [
     { key: 'sconto_min', header: 'Sconto', align: 'right', cell: (s) => pct(s.sconto_min) },
-    { key: 'pct_agente', header: 'Dal fornitore', align: 'right', cell: (s) => pct(s.pct_agente) },
+    { key: 'pct_agente', header: 'Dal mandante', align: 'right', cell: (s) => pct(s.pct_agente) },
     {
       key: 'pct_subagente', header: 'di cui al subagente', align: 'right', classe: () => 'avvolgi', cell: (s) => <>{pct(s.pct_subagente)}
         {s.eccezioni.map((e) => <span key={e.id} className="sec-riga">{e.subagente} {pct(e.pct_personale)} · dal {dataIt(e.valido_dal)}{e.valido_al ? ' al ' + dataIt(e.valido_al) : ''}</span>)}
@@ -279,7 +307,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   ];
 
   const pagina = (corpo?: ReactNode) => (
-    <Pagina titolo="Fornitori" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
+    <Pagina titolo="Mandanti" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
       sottotitolo="Anagrafica da Integra (sola lettura). Qui si modificano solo le regole del CRM: giorni di attesa della conferma, bollettino, tipo di provvigione, giorni per l’incasso, note.">
       {corpo}
       {finestra}
@@ -298,31 +326,36 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
   const filtri = (
     <FilterBar valori={valori} onChange={setValori} campi={[
       { nome: 'q', tipo: 'cerca', placeholder: 'Ragione sociale, P.IVA o codice' },
-      { nome: 'vista', tipo: 'segmenti', etichetta: 'Abilitazione', opzioni: [
-        { value: 'abilitati', label: 'Abilitati', n: nAbilitati },
-        { value: 'non_abilitati', label: 'Non abilitati', n: cercati.length - nAbilitati },
+      { nome: 'vista', tipo: 'segmenti', etichetta: 'Attivo', opzioni: [
+        { value: 'attivi', label: 'Attivi', n: nAttivi },
+        { value: 'non_attivi', label: 'Non attivi', n: cercati.length - nAttivi },
       ] },
     ]} />
   );
 
-  if (!fornitori) return pagina(errore
-    ? <Pannello><div className="vuoto"><b>Fornitori non caricati</b>{errore} <button type="button" className="btn sec piccolo" onClick={() => void carica()}>Riprova</button></div></Pannello>
-    : sagome && <SagomaElenco larghezze="minmax(0,1.15fr) minmax(560px,1fr)" filtri={<>{filtri}<CercaInIntegra tipo="fornitore" onImportato={async (id) => { await carica(); router.push('/fornitori/' + id); }} /></>} />);
+  if (!mandanti) return pagina(errore
+    ? <Pannello><div className="vuoto"><b>Mandanti non caricati</b>{errore} <button type="button" className="btn sec piccolo" onClick={() => void carica()}>Riprova</button></div></Pannello>
+    : sagome && <SagomaElenco larghezze="minmax(0,1.15fr) minmax(560px,1fr)" filtri={<>{filtri}{puoModificare && <div className="azioni-riga"><Pulsante piccolo a={{ etichetta: 'Aggiungi mandante', icona: 'piu', variante: 'sec', onClick: aggiungiMandante }} /></div>}</>} />);
 
-  const azioni: Azione[] = puoModificare && u ? [{ etichetta: 'Modifica le regole', icona: 'impostazioni', onClick: () => modificaRegole(u) }] : [];
+  const azioni: Azione[] = puoModificare && u ? [
+    { etichetta: 'Modifica le regole', icona: 'impostazioni', onClick: () => modificaRegole(u) },
+    { etichetta: 'Togli mandante', icona: 'cestino', variante: 'pericolo', onClick: () => void togliMandante(u) },
+  ] : [];
 
   return pagina(
     <div className="colonne riempi" style={{ '--colonne': 'minmax(0,1.15fr) minmax(560px,1fr)' } as CSSProperties}>
       <div className="pila riempi">
         {filtri}
-        <CercaInIntegra tipo="fornitore" onImportato={async (id) => { await carica(); router.push('/fornitori/' + id); }} />
+        <div className="azioni-riga">
+          {puoModificare && <Pulsante piccolo a={{ etichetta: 'Aggiungi mandante', icona: 'piu', variante: 'sec', onClick: aggiungiMandante }} />}
+        </div>
         <div className="riempi">
-          <DataTable righe={righe} filtro={String(valori.q)} colonne={colonneFornitori} chiave={(x) => x.id} ordinamentoIniziale={{ key: 'ragione_sociale', dir: 'asc' }}
-            rowClass={(x) => (x.id === u?.id ? 'selezionata' : '')} onRowClick={(x) => router.push('/fornitori/' + x.id)}
-            emptyText="Nessun fornitore" emptyHint="Cambia la ricerca." memoria="fornitori" />
+          <DataTable righe={righe} filtro={String(valori.q)} colonne={colonneMandanti} chiave={(x) => x.id} ordinamentoIniziale={{ key: 'ragione_sociale', dir: 'asc' }}
+            rowClass={(x) => (x.id === u?.id ? 'selezionata' : '')} onRowClick={(x) => router.push('/mandanti/' + x.id)}
+            emptyText="Nessun mandante" emptyHint="Cambia la ricerca." memoria="mandanti" />
         </div>
       </div>
-      <Pannello titolo={u?.ragione_sociale ?? 'Fornitore'} riempi azioni={azioni}>
+      <Pannello titolo={u?.ragione_sociale ?? 'Mandante'} riempi azioni={azioni}>
         {u ? (
           <>
             <Dettagli inColonne voci={[
@@ -339,15 +372,14 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
               { etichetta: 'Raggruppamento', valore: u.raggruppamento === 'riga' ? 'Per sconto di riga' : 'Sconto medio del documento' },
               { etichetta: 'Scaglioni', valore: u.scaglioni_esatti ? 'Solo sconti esatti (±0,05)' : 'A fascia (da soglia in su)' },
               { etichetta: 'Primo documento', valore: u.primo_documento_conferma ? 'È già la conferma' : 'Attende la conferma' },
-              { etichetta: 'Abilitato alla Rappresentanza', valore: u.abilitato_rappresentanza ? 'Sì' : 'No' },
-              { etichetta: 'Abilitato alla Distribuzione', valore: u.abilitato_distribuzione ? 'Sì' : 'No' },
+              { etichetta: 'Attivo', valore: u.attivo ? 'Sì' : 'No' },
               { etichetta: 'Note', valore: u.note ?? '—' },
             ]} />
-            <Schede riempi memoria={schedaParam ? undefined : 'fornitori'} attiva={schedaParam ?? undefined} schede={[
+            <Schede riempi memoria={schedaParam ? undefined : 'mandanti'} attiva={schedaParam ?? undefined} schede={[
               {
                 id: 'percentuali', etichetta: 'Percentuali', info: <Informazioni titolo="Informazioni sulle percentuali">
                   <ul>
-                    <li><b>Dal fornitore</b>: la % che il fornitore riconosce a Decobrands.</li>
+                    <li><b>Dal mandante</b>: la % che il mandante riconosce a Decobrands.</li>
                     <li><b>Di cui al subagente</b>: la parte girata al subagente.</li>
                     <li><b>Margine Decobrands</b>: la differenza fra le due.</li>
                     <li><b>Clienti</b>: i clienti seguiti con quello sconto.</li>
@@ -360,7 +392,7 @@ export function VistaFornitori({ idSel }: { idSel?: string }) {
                     {mancanoScaglioni && (
                       <div className="nota nota-attesa strumenti-scheda" role="status">
                         <span className="spazio">
-                          Senza scaglioni le pratiche di questo fornitore non si aprono (D-87).
+                          Senza scaglioni le pratiche di questo mandante non si aprono (D-87).
                           {!puoModificare && <span className="testo-tenue"> Serve il livello responsabile in Dati.</span>}
                         </span>
                         <Pulsante piccolo a={{

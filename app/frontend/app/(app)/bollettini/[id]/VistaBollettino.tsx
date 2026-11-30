@@ -56,7 +56,7 @@ interface Riga {
   quota: number | null; quote_diverse: boolean;
 }
 interface Dettaglio {
-  id: string; fornitore_id: string; fornitore: string; maturazione: string; mese: number; anno: number;
+  id: string; mandante_id: string; fornitore: string; maturazione: string; mese: number; anno: number;
   linea: string; // D-226 §19: il bollettino è di una linea sola, mostrata in sola lettura
   stato: string; badge: string; ricevuto: string; chiuso_il: string | null; chiuso_da: string | null; note: string | null;
   file: { arrivo_id: string; nome: string } | null; modificabile: boolean;
@@ -133,7 +133,7 @@ export function VistaBollettino({ id }: { id: string }) {
 
   const modificabile = d.modificabile && puoModifica;
   const bollettinoId = d.id;
-  const fornitoreId = d.fornitore_id;
+  const fornitoreId = d.mandante_id;
   const conMancanti = d.righe.some((x) => x.categoria === 'mancante' || x.categoria === 'sconosciuta');
   const meseBollettino = `${d.anno}-${String(d.mese).padStart(2, '0')}`;
 
@@ -149,7 +149,7 @@ export function VistaBollettino({ id }: { id: string }) {
   function apriDecisione(x: Riga, esito: 'accettato' | 'contestato' | 'attendere') {
     const T = {
       accettato: [`Accetta l’importo di ${x.numero}`, 'Registriamo il loro importo come corretto. Al subagente resta la provvigione calcolata sull’imponibile.', 'Conferma'],
-      contestato: [`Contesta la riga ${x.numero}`, 'La riga finirà nella contestazione da inviare al fornitore.', 'Contesta'],
+      contestato: [`Contesta la riga ${x.numero}`, 'La riga finirà nella contestazione da inviare al mandante.', 'Contesta'],
       attendere: [`Attendi il prossimo bollettino`, 'Il documento non c’è in questo bollettino: lo aspettiamo nel prossimo.', 'Conferma'],
     }[esito];
     setFinestra(
@@ -175,8 +175,8 @@ export function VistaBollettino({ id }: { id: string }) {
   function abbina(x: Riga) {
     setFinestra(
       <FormModal titolo={`Abbina la riga ${x.numero}`} conferma="Abbina"
-        testo="Scegli il documento del fornitore che corrisponde davvero a questa riga. Il documento sta su una sola riga."
-        campi={[{ nome: 'documento_id', etichetta: 'Documento', tipo: 'ricerca', entita: documentoFornitore, contesto: { fornitore_id: fornitoreId, mese: meseBollettino } }]}
+        testo="Scegli il documento del mandante che corrisponde davvero a questa riga. Il documento sta su una sola riga."
+        campi={[{ nome: 'documento_id', etichetta: 'Documento', tipo: 'ricerca', entita: documentoFornitore, contesto: { mandante_id: fornitoreId, mese: meseBollettino } }]}
         onChiudi={chiudi}
         onConferma={async (v) => {
           if (!v.documento_id) return 'Scegli il documento.';
@@ -230,7 +230,7 @@ export function VistaBollettino({ id }: { id: string }) {
               { etichetta: 'Tipo', valore: TIPI[t.tipo ?? ''] ?? t.tipo ?? '—' },
               { etichetta: 'Numero', valore: t.numero ?? '—' },
               { etichetta: 'Data', valore: t.data ? data(t.data) : '—' },
-              { etichetta: 'Fornitore', valore: t.fornitore ?? '—' },
+              { etichetta: 'Mandante', valore: t.fornitore ?? '—' },
               { etichetta: 'Cliente', valore: t.cliente ?? '—' },
               { etichetta: 'Periodo', valore: t.mese && t.anno ? `${MESI[t.mese - 1]} ${t.anno}` : '—' },
               { etichetta: 'Importo', valore: t.importo == null ? '—' : euro(t.importo) },
@@ -376,14 +376,14 @@ export function VistaBollettino({ id }: { id: string }) {
   return (
     <Pagina pieno titolo={`${d.fornitore} · ${MESI[d.mese - 1]} ${d.anno}`} badge={<Stato v={badge.v}>{badge.t}</Stato>}
       sottotitolo={<>
-        <Link href={'/fornitori/' + d.fornitore_id}>{d.fornitore}</Link> · linea {LINEE.find((l) => l.value === d.linea)?.label ?? d.linea} · ricevuto il {data(d.ricevuto)} · {d.file ? d.file.nome : 'nessun file allegato'} · paga sul {d.maturazione}
+        <Link href={'/mandanti/' + d.mandante_id}>{d.fornitore}</Link> · linea {LINEE.find((l) => l.value === d.linea)?.label ?? d.linea} · ricevuto il {data(d.ricevuto)} · {d.file ? d.file.nome : 'nessun file allegato'} · paga sul {d.maturazione}
         {d.maturazione === 'maturato' ? ': verificando il bollettino si sbloccano le provvigioni dei subagenti su queste fatture.' : '.'}
       </>}>
       <div className="pila" style={{ flex: '1 1 auto', minHeight: 0 }}>
         {barra}
         {d.file ? (
           <div className="colonne riempi" style={{ '--colonne': 'minmax(300px, 0.8fr) minmax(0, 1.9fr)', flex: '1 1 auto', minHeight: 0 } as React.CSSProperties}>
-            <Pannello titolo="Bollettino del fornitore" nota={d.file.nome} riempi
+            <Pannello titolo="Bollettino del mandante" nota={d.file.nome} riempi
               azioni={[{ etichetta: 'Dati letti', onClick: () => void apriDatiLetti() }]}>
               {modificabile && d.righe_fornitore === 0 && (
                 <div className="avviso-variazioni" role="status" style={{ marginBottom: 12 }}>
@@ -402,7 +402,7 @@ export function VistaBollettino({ id }: { id: string }) {
         ) : cerniera}
       </div>
       {bozza && (
-        <Modale titolo="Prepara la contestazione" testo="Copia il testo nella tua email al fornitore. Le modifiche non si salvano."
+        <Modale titolo="Prepara la contestazione" testo="Copia il testo nella tua email al mandante. Le modifiche non si salvano."
           onChiudi={() => setBozza(null)}
           piede={<>
             <button type="button" className="btn sec" onClick={() => setBozza(null)}>Chiudi</button>

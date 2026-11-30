@@ -38,11 +38,10 @@ async function pulisci(c, s) {
   const tolti = await pulisci(c, s);
   if (comando === 'crea') {
     const { rows: [inter] } = await c.query(`
-      SELECT i.cliente_id, i.fornitore_id, f.versione_corrente_id AS fv, cv.ragione_sociale AS cliente
+      SELECT i.cliente_id, i.mandante_id, s.ragione_sociale AS cliente
       FROM interscambio i
-      JOIN fornitori f ON f.id = i.fornitore_id AND f.versione_corrente_id IS NOT NULL
-      JOIN clienti c ON c.id = i.cliente_id AND c.versione_corrente_id IS NOT NULL
-      JOIN clienti_versioni cv ON cv.id = c.versione_corrente_id
+      JOIN clienti c ON c.id = i.cliente_id
+      JOIN soggetti s ON s.id = c.soggetto_id
       ORDER BY i.id LIMIT 1`);
     if (!inter) throw new Error('Nessuna agenzia nel seed: carica i dati di prova (npm run db:seed)');
     const { rows: [chi] } = await c.query("SELECT id FROM utenti WHERE ruolo = 'amministratore' AND NOT sistema ORDER BY id LIMIT 1");
@@ -60,11 +59,11 @@ async function pulisci(c, s) {
       fs.writeFileSync(fileDi(percorso), contenuto);
       const { rows: [doc] } = await c.query(`
         INSERT INTO documenti_in_arrivo
-          (origine, file_nome, file_hash, file_percorso, stato, tipo, fornitore_id, fornitore_versione_id,
+          (origine, file_nome, file_hash, file_percorso, stato, tipo, mandante_id,
            livello, controlli, ricevuto_il, letto_il, scartato_il, scartato_da, motivo_scarto, nota_scarto)
-        VALUES ('caricamento', $1, $2, $3, 'scartato', 'fattura', $4, $5, 'affidabile', '{"falliti":[]}'::jsonb,
-                now() - interval '1 day', now() - interval '1 day', now(), $6, $7, $8)
-        RETURNING id`, [v.nome, hash, percorso, inter.fornitore_id, inter.fv, chi?.id ?? null, v.motivo, v.nota]);
+        VALUES ('caricamento', $1, $2, $3, 'scartato', 'fattura', $4, 'affidabile', '{"falliti":[]}'::jsonb,
+                now() - interval '1 day', now() - interval '1 day', now(), $5, $6, $7)
+        RETURNING id`, [v.nome, hash, percorso, inter.mandante_id, chi?.id ?? null, v.motivo, v.nota]);
       await c.query(`INSERT INTO documenti_campi
         (documento_id, campo, valore_letto, valore_finale, affidabilita, posizione, precisione, verificato)
         VALUES ($1, 'numero', $2, NULL, 0.95, NULL, 'assente', false),

@@ -142,7 +142,7 @@ with sync_playwright() as p:
     pg.locator('.modale button:has-text("Annulla")').click(); pg.wait_for_timeout(300)
     # 15/11/2026: link diretti — cliente e fornitore nella testata portano alla loro scheda, la provvigione alle percentuali
     sotto = pg.locator('.testa .sotto')
-    ok(sotto.locator('a[href^="/clienti/"]').count() == 1 and sotto.locator('a[href^="/fornitori/"]').count() == 1,
+    ok(sotto.locator('a[href^="/clienti/"]').count() == 1 and sotto.locator('a[href^="/mandanti/"]').count() == 1,
        'testata: cliente e fornitore sono link alle loro schede')
     ok(pg.locator('.cifre a[href*="scheda=percentuali"]').count() == 1, 'riepilogo provvigione: link alle percentuali del fornitore')
     ok(pannello(pg, 'Documenti fiscali').locator('.elenco').count() == 1, 'Riepilogo: la card Documenti fiscali')
@@ -221,7 +221,9 @@ with sync_playwright() as p:
     pg.locator('.modale-piede button:has-text("Chiudi")').click(); pg.wait_for_timeout(2200)
     riga_inc = pannello_esatto(pg, 'Incasso del cliente').locator('.incasso-riga', has_text=numero_ft)
     ok('sollecitata 1 volta' in riga_inc.inner_text(), 'il sollecito resta sulla fattura (quante volte)')
-    riga_inc.locator('button[aria-label^="Segna come pagata"]').click(); pg.wait_for_timeout(1500)
+    riga_inc.locator('button[aria-label^="Segna come pagata"]').click(); pg.wait_for_selector('.modale')
+    pg.locator('.modale-piede button:has-text("Segna come pagata")').click()
+    pg.wait_for_function("document.querySelector('.velo') === null"); pg.wait_for_timeout(1500)
     riga_inc = pannello_esatto(pg, 'Incasso del cliente').locator('.incasso-riga', has_text=numero_ft)
     ok('Pagata' in riga_inc.inner_text(), 'segna come pagata: la fattura passa a Pagata')
     pg.screenshot(path=str(USCITA / 'app-pratica-incasso-1440.png'), full_page=True)
@@ -491,8 +493,8 @@ with sync_playwright() as p:
     # --- 15/11/2026: catena navigabile pratica → fornitore → percentuali e pratica → cliente → agenzie ---
     cerca_e_apri(pg, 'OF/2026/038')
     url_pratica = pg.evaluate('location.pathname')
-    fornitore_link = pg.locator('.testa .sotto a[href^="/fornitori/"]').first
-    fornitore_link.click(); pg.wait_for_function("location.pathname.startsWith('/fornitori/')"); pg.wait_for_load_state('networkidle')
+    fornitore_link = pg.locator('.testa .sotto a[href^="/mandanti/"]').first
+    fornitore_link.click(); pg.wait_for_function("location.pathname.startsWith('/mandanti/')"); pg.wait_for_load_state('networkidle')
     pg.wait_for_selector('.pannello-testa h2'); pg.wait_for_timeout(400)
     ok(pg.locator('.schede-barra [role=tab][aria-selected=true]:has-text("Percentuali")').count() == 1,
        'catena: dal fornitore della pratica si apre la scheda Percentuali')

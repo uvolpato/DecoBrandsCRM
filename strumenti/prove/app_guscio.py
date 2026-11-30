@@ -58,7 +58,7 @@ with sync_playwright() as p:
     ok(pg.locator('.barra-piede .io b').inner_text() == 'Prova Ammi' and 'Amministratore' in pg.locator('.barra-piede .io').inner_text(), 'utente e ruolo in fondo alla barra')
     ok(not pg.evaluate("document.body.classList.contains('sola-lettura')"), 'amministratore: niente fascia di sola lettura')
     scegli(pg, 'Dati'); pg.wait_for_function("location.pathname === '/soggetti'")
-    ok(voci(pg) == ['Soggetti', 'Fornitori', 'Subagenti', 'Clienti'] and not pg.locator('#carica-barra').count(), 'area Dati: le sue voci, niente Carica documenti')
+    ok(voci(pg) == ['Soggetti', 'Mandanti', 'Subagenti', 'Clienti'] and not pg.locator('#carica-barra').count(), 'area Dati: le sue voci, niente Carica documenti')
     pg.wait_for_selector('.soggetti-filtri .dt tbody tr.cliccabile')
     ok(pg.locator('.testa h1').inner_text() == 'Soggetti', 'pagina Soggetti dentro il guscio')
     pg.goto(BASE + '/utenti'); pg.wait_for_selector('.testa h1')

@@ -92,3 +92,22 @@ Modello: `deepseek/deepseek-v4-pro`. Stato: **migrazione e backend fatti (compil
   `mandante_id`; il riconoscimento cerca per P.IVA poi ragione sociale; «Cliente non abilitato come mandante».
 - Guida: pagina «Mandanti» al posto di «Fornitori» per la Rappresentanza; «Aggiungi mandante», «Togli mandante».
 - Piano: M1b (backend) in larga parte fatto; M1d (prove) resta (conversione dei test).
+
+## 7. Correzioni 2 — il mandante da Integra si cerca fra i CLIENTI
+
+Rilievo di M1c: quando il mittente/intestatario di un documento non è fra i mandanti, il riconoscimento
+cercava ancora nella vista `integra_v_fornitori`. Per D-243 il mandante è un **cliente** di Integra (Gries, Arte,
+Packara esistono solo come clienti).
+
+- **`documenti.ts`**: `contestoDocumento` e `esitiImportazione` cercano su Integra con `tipo: 'cliente'`
+  (`integra_v_clienti`) invece di `'fornitore'`; `contestoDocumento` cerca **prima per P.IVA** (`piva_fornitore`,
+  `length >= 11`) poi per ragione sociale (la SQL di `cerca` già ordina codice → P.IVA → ragione sociale).
+- **Rinomine dei campi API** (il frontend M1c va allineato):
+  `fornitore_da_integra` → **`mandante_da_integra`**, `fornitore_su_integra` → **`mandante_su_integra`**,
+  `fornitore_da_scegliere` → **`mandante_da_scegliere`**, `candidati_fornitore` → **`candidati_mandante`**.
+- **Prova nuova** (`documenti.spec.ts`): documento con P.IVA di un cliente di Integra non ancora mandante
+  (Packara, P.IVA 850311305B01) → `mandante_da_integra` dal ruolo cliente, documento in attesa (`fornitore` null);
+  dopo l'aggiunta in `mandanti` → riconosciuto (per P.IVA).
+- **Esito**: `tsc --noEmit` pulito; **74 suite, 1038 test passati, 10 saltati (D-244), 0 KO**.
+- **Review** `code-review` e `owasp-security` sul diff: nessun rilievo (query parametrizzate, `tipo` costante,
+  la P.IVA/il nome letti passano solo come parametri di ricerca).

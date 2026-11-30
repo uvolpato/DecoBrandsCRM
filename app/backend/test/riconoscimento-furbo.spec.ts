@@ -135,10 +135,10 @@ describe('somiglianza pg_trgm (D-164)', () => {
     await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
     // una terza grafia, vicina a entrambe ma non uguale a nessuna: distacco < 0,2 → da scegliere
     const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE WOHNACCESSORIS GMBH & CO.KG', numero: 'OF-1' }));
-    expect(p.esito).toBe('fornitore_da_scegliere');
-    expect(p.candidati_fornitore.length).toBeGreaterThanOrEqual(2);
-    expect(p.candidati_fornitore.every((c) => c.fonte === 'crm')).toBe(true);
-    expect(p.candidati_fornitore.some((c) => c.punteggio != null)).toBe(true); // il simile porta il punteggio
+    expect(p.esito).toBe('mandante_da_scegliere');
+    expect(p.candidati_mandante.length).toBeGreaterThanOrEqual(2);
+    expect(p.candidati_mandante.every((c) => c.fonte === 'crm')).toBe(true);
+    expect(p.candidati_mandante.some((c) => c.punteggio != null)).toBe(true); // il simile porta il punteggio
   });
 });
 
@@ -153,8 +153,8 @@ describe('riconoscimento del fornitore con «Arte 2» presente (PR102813)', () =
     const f = await creaFornitore('ARTE WOHNACCESSORIES GMBH & CO.KG');
     await creaFornitore('Arte 2');
     const p = await propostaDocumento(db, L({ tipo: 'proforma', mandante_id: null, fornitore: 'ARTE WOHNACCESSOIRES GMBH & CO.KG', numero: 'PR102813' }));
-    expect(p.esito).not.toBe('fornitore_da_scegliere');
-    expect(p.candidati_fornitore).toEqual([]);
+    expect(p.esito).not.toBe('mandante_da_scegliere');
+    expect(p.candidati_mandante).toEqual([]);
   });
 });
 

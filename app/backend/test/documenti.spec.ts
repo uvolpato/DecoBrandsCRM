@@ -672,7 +672,7 @@ describe('proposta con import da Integra e storico (D-111/D-112)', () => {
     const riga = r.documenti.find((x: any) => x.id === String(d.id));
     expect(riga.manca_rappresentanza).toBe(true);
     expect(riga.manca_agenzia).toBe(false);
-    expect(r.documenti.every((x: any) => typeof x.fornitore_da_integra === 'boolean' && typeof x.cliente_da_integra === 'boolean')).toBe(true);
+    expect(r.documenti.every((x: any) => typeof x.mandante_da_integra === 'boolean' && typeof x.cliente_da_integra === 'boolean')).toBe(true);
   });
 
   it('la lista segna cliente_da_integra per la coppia nello storico con subagente', async () => {
@@ -697,11 +697,36 @@ describe('proposta con import da Integra e storico (D-111/D-112)', () => {
     const spiaCerca = jest.spyOn(anagraficaIntegra, 'cerca').mockResolvedValue({ righe: [{ id_integra: 99, codice: 'NF', ragione_sociale: 'Zeta Giardini Sconosciuti SRL', piva: '12345678901', attivo: true }], ms: 1 });
     try {
       const r = (await op.get(`/documenti/${d.id}`).expect(200)).body;
-      expect(r.proposta.esito).toBe('fornitore_da_integra');
-      expect(r.proposta.fornitore_da_integra).toMatchObject({ id_integra: 99, ragione_sociale: 'Zeta Giardini Sconosciuti SRL', piva: '12345678901' });
+      expect(r.proposta.esito).toBe('mandante_da_integra');
+      expect(r.proposta.mandante_da_integra).toMatchObject({ id_integra: 99, ragione_sociale: 'Zeta Giardini Sconosciuti SRL', piva: '12345678901' });
       expect(r.proposta.manca_rappresentanza).toBeNull();
       expect(r.proposta.cliente_da_integra).toBeNull();
       expect(typeof r.scaglioni_mancanti).toBe('boolean');
+    } finally {
+      spiaPonte.mockRestore();
+      spiaCerca.mockRestore();
+    }
+  });
+
+  it('un cliente di Integra non ancora mandante: candidato dal ruolo cliente, in attesa; dopo l\'aggiunta in mandanti, riconosciuto (D-243)', async () => {
+    // Packara B.V. (P.IVA 850311305B01) è solo cliente in Integra: il documento resta in attesa
+    const d = await creaArrivo('packara.pdf', { tipo: 'ordine', campi: [['numero', 'PK-1'], ['piva_fornitore', '850311305B01'], ['fornitore', 'Packara B.V.']] });
+    const spiaPonte = jest.spyOn(IntegraService.prototype, 'ponte').mockResolvedValue({ pool: {} as never, schema: 'public' });
+    const spiaCerca = jest.spyOn(anagraficaIntegra, 'cerca').mockResolvedValue({ righe: [{ id_integra: 500, codice: 'C00500', ragione_sociale: 'Packara B.V.', piva: '850311305B01', attivo: true }], ms: 1 });
+    try {
+      const r = (await op.get(`/documenti/${d.id}`).expect(200)).body;
+      expect(r.proposta.esito).toBe('mandante_da_integra');
+      expect(r.proposta.mandante_da_integra).toMatchObject({ id_integra: 500, piva: '850311305B01' });
+      expect(r.fornitore).toBeNull(); // il cliente non è ancora un mandante: documento in attesa
+
+      // un amministratore aggiunge Packara come mandante: ora si riconosce per P.IVA
+      const soggetto = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Packara B.V.', piva_numero: '850311305B01' } });
+      const cliente = await db.clienti.create({ data: { soggetto_id: soggetto.id, codice: 'C00500' } });
+      await db.mandanti.create({ data: { cliente_id: cliente.id } });
+
+      const r2 = (await op.get(`/documenti/${d.id}`).expect(200)).body;
+      expect(r2.proposta.esito).not.toBe('mandante_da_integra');
+      expect(r2.fornitore).not.toBeNull(); // riconosciuto come mandante
     } finally {
       spiaPonte.mockRestore();
       spiaCerca.mockRestore();
@@ -717,7 +742,7 @@ describe('proposta con import da Integra e storico (D-111/D-112)', () => {
     try {
       await op.get('/documenti?stato=da_controllare&per_pagina=200').expect(200);
       // 10 documenti con lo stesso nome → una sola ricerca per quel nome, non una per riga
-      const perNome = spiaCerca.mock.calls.filter((c) => c[3] === 'fornitore' && c[4] === 'Fornitore Sconosciuto SRL');
+      const perNome = spiaCerca.mock.calls.filter((c) => c[3] === 'cliente' && c[4] === 'Fornitore Sconosciuto SRL');
       expect(perNome).toHaveLength(1);
     } finally {
       spiaPonte.mockRestore();

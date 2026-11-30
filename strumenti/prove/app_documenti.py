@@ -220,7 +220,7 @@ try:
         ok(pg.locator('button:has-text("Configura l’agenzia")').count() == 1, 'dettaglio: azione Configura l’agenzia')
         pg.screenshot(path=str(USCITA / 'app-documento-manca-agenzia-1440.png'))
         pg.click('button:has-text("Configura l’agenzia")'); pg.wait_for_selector('.velo .modale')
-        ok(pg.locator('.velo input[name=fornitore_id]').get_attribute('disabled') is not None, 'finestra: fornitore fisso (disabilitato)')
+        ok(pg.locator('.velo input[name=mandante_id]').get_attribute('disabled') is not None, 'finestra: fornitore fisso (disabilitato)')
         ok('Nuova agenzia per ' in testo(pg, '.velo .modale-testa'), 'finestra: cliente fisso nel titolo')
         ok(pg.input_value('.velo input[name=valido_dal]') == '2026-09-15', 'finestra: «Valido dal» = data del documento')
         ok(pg.input_value('.velo input[name=subagente_id]') == '', 'finestra: subagente vuoto da scegliere (D-134, mai il primo dell’elenco)')
@@ -249,7 +249,7 @@ try:
             'tipo': 'fattura', 'livello': 'affidabile', 'ricevuto_il': '2026-09-15T09:00:00.000Z',
             'letto_il': '2026-09-15T09:01:00.000Z', 'errore': None, 'scaglioni_mancanti': False, 'fornitore': None,
             'campi': [], 'controlli': [],
-            'testata': {'tipo': 'fattura', 'numero': 'PROVA-INTEGRA', 'data': '2026-09-15', 'fornitore_id': None,
+            'testata': {'tipo': 'fattura', 'numero': 'PROVA-INTEGRA', 'data': '2026-09-15', 'mandante_id': None,
                         'codice_cliente': 'K-1', 'cliente': 'Cliente Prova', 'importo': 250,
                         'mese': None, 'anno': None, 'riferimento_fattura': None},
             'righe': [
@@ -259,11 +259,11 @@ try:
                  'importo': 50, 'numero_fattura': None, 'data_fattura': None, 'provvigione': None},
             ],
             'proposta': {
-                'esito': 'fornitore_da_integra', 'candidati': [], 'importo': 250, 'abbinamento': None,
+                'esito': 'mandante_da_integra', 'candidati': [], 'importo': 250, 'abbinamento': None,
                 'cliente_riconosciuto': None, 'agenzia_mancante': None, 'cliente_da_integra': None,
                 'manca_rappresentanza': None,
-                'candidati_fornitore': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False,
-                'fornitore_da_integra': {'id_integra': 99001, 'ragione_sociale': 'Fornitore Prova Integra', 'piva': '99999999991'},
+                'candidati_mandante': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False,
+                'mandante_da_integra': {'id_integra': 99001, 'ragione_sociale': 'Fornitore Prova Integra', 'piva': '99999999991'},
             },
             'bollettino': None,
             'soglie': {'soglia_ok': 0.8, 'soglia_bassa': 0.7},
@@ -299,7 +299,7 @@ try:
         pg2.route('**/api/integra/importa', lambda r: risposta(r, '{"creato":true,"id":"1"}'))
         prima = visti['dettaglio']
         pg2.locator('button:has-text("Importa da Integra")').click()
-        pg2.wait_for_selector('.avviso:has-text("Fornitore importato da Integra")')
+        pg2.wait_for_selector('.avviso:has-text("Cliente importato da Integra")')
         ok(visti['dettaglio'] == prima + 1 and visti['put'] == 0, 'dopo l’import la scheda si ricarica una volta, senza PUT')
         pg2.click('.schede-barra [role=tab]:has-text("Righe lette")'); pg2.wait_for_timeout(200)
         ok(pg2.locator('.dt tbody tr').count() == 2 and 'ART-1' in testo(pg2, '.dt tbody'),
@@ -314,14 +314,14 @@ try:
             'tipo': None, 'livello': None, 'ricevuto_il': '2026-09-15T09:00:00.000Z',
             'letto_il': None, 'errore': 'LlamaCloud non ha accettato il file (402): crediti finiti',
             'scaglioni_mancanti': False, 'fornitore': None, 'campi': [], 'controlli': [],
-            'testata': {'tipo': None, 'numero': None, 'data': None, 'fornitore_id': None,
+            'testata': {'tipo': None, 'numero': None, 'data': None, 'mandante_id': None,
                         'codice_cliente': None, 'cliente': None, 'importo': None,
                         'mese': None, 'anno': None, 'riferimento_fattura': None},
             'righe': [],
             'proposta': {'esito': 'nessuno', 'candidati': [], 'importo': 0, 'abbinamento': None,
                          'cliente_riconosciuto': None, 'agenzia_mancante': None, 'cliente_da_integra': None,
-                         'manca_rappresentanza': None, 'fornitore_da_integra': None,
-            'candidati_fornitore': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False},
+                         'manca_rappresentanza': None, 'mandante_da_integra': None,
+            'candidati_mandante': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False},
             'bollettino': None,
             'soglie': {'soglia_ok': 0.8, 'soglia_bassa': 0.7},
         }
@@ -350,7 +350,7 @@ try:
         pg4.locator('.abbina-altra').wait_for(timeout=15000)
         corpo4 = pg4.locator('body').inner_text()
         ok('di non riconosciuto' not in corpo4, 'A6-16: il testo non usa «non riconosciuto» come nome del fornitore')
-        ok('Fornitore e codice cliente non letti' in corpo4, 'A6-16: avviso per fornitore e codice non letti')
+        ok('Mandante e codice cliente non letti' in corpo4, 'A6-16: avviso per mandante e codice non letti')
         ok('Oppure abbina a un’altra pratica:' in corpo4, 'A6-16: «Oppure abbina a un’altra pratica» senza il nome')
         pg4.close()
 
@@ -369,7 +369,7 @@ try:
         pg5.locator('button:has-text("Correggi i dati letti")').wait_for(timeout=15000)
         pg5.click('button:has-text("Correggi i dati letti")'); pg5.wait_for_selector('.affiancata')
         ok(pg5.input_value('input[data-campo="fornitore"]') == 'Gries GmbH',
-           'Correggi i dati letti: il campo Fornitore letto mostra il nome letto')
+           'Correggi i dati letti: il campo Mandante letto mostra il nome letto')
         ok(pg5.locator('input[data-campo="piva_cliente"]').count() == 1
            and pg5.input_value('input[data-campo="piva_cliente"]') == 'DE123456', 'Correggi i dati letti: la P.IVA letta sotto il nome')
         ok(pg5.locator('input[data-campo="piva_fornitore"]').count() == 1
@@ -388,7 +388,7 @@ try:
         ok(righe_top and all(max(t) - min(t) <= 2 for t in righe_top if t),
            'testata: campi di ogni riga sulla stessa linea (±2 px)')
         # D-153: la lente resta sulla stessa riga del campo Fornitore (niente wrap)
-        campo_f = pg5.locator('.aff-dx input[aria-label="Cerca fornitore"]')
+        campo_f = pg5.locator('.aff-dx input[aria-label="Cerca mandante"]')
         lente_f = campo_f.locator('xpath=..').locator('button.ricerca-lente')
         bf = campo_f.bounding_box(); bl = lente_f.bounding_box()
         ok(bf is not None and bl is not None and abs(bf['y'] - bl['y']) <= 4,
@@ -413,15 +413,15 @@ try:
             'tipo': 'fattura', 'livello': 'da_controllare', 'ricevuto_il': '2026-09-15T09:00:00.000Z',
             'letto_il': '2026-09-15T09:01:00.000Z', 'errore': None, 'scaglioni_mancanti': False, 'fornitore': None,
             'campi': [], 'controlli': [],
-            'testata': {'tipo': 'fattura', 'numero': 'PROVA-CLIENTE', 'data': '2026-09-15', 'fornitore_id': None,
+            'testata': {'tipo': 'fattura', 'numero': 'PROVA-CLIENTE', 'data': '2026-09-15', 'mandante_id': None,
                         'codice_cliente': None, 'cliente': 'Agri Aggio SNC', 'cliente_id': None,
                         'piva_cliente': None, 'piva_fornitore': None, 'fornitore': None, 'importo': None,
                         'mese': None, 'anno': None, 'riferimento_fattura': None},
             'righe': [],
             'proposta': {'esito': 'nessuno', 'candidati': [], 'importo': 0, 'abbinamento': None,
                          'cliente_riconosciuto': None, 'agenzia_mancante': None, 'cliente_da_integra': None,
-                         'manca_rappresentanza': None, 'fornitore_da_integra': None,
-                         'candidati_fornitore': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False},
+                         'manca_rappresentanza': None, 'mandante_da_integra': None,
+                         'candidati_mandante': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False},
             'bollettino': None,
             'soglie': {'soglia_ok': 0.8, 'soglia_bassa': 0.7},
         }
@@ -462,10 +462,10 @@ try:
         scheda_cod = dict(scheda_errore, id='999992', stato='da_controllare', tipo='fattura',
                           livello='da_controllare', file_nome='prova-cod.jpg', file_tipo='jpg')
         scheda_cod['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-COD',
-                                     fornitore_id='5', codice_cliente='45172', cliente='Vivai Prova SNC')
+                                     mandante_id='5', codice_cliente='45172', cliente='Vivai Prova SNC')
         pgC = entra(S + '-oper')
         pgC.route(re.compile(r'^.*/api/documenti/999992$'), lambda r: risposta(r, json.dumps(scheda_cod)))
-        pgC.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_cod)))
+        pgC.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_cod)))
         pgC.goto(BASE + '/documenti/999992')
         pgC.locator('button:has-text("Correggi i dati letti")').wait_for(timeout=15000)
         pgC.click('button:has-text("Correggi i dati letti")'); pgC.wait_for_selector('.affiancata')
@@ -483,10 +483,10 @@ try:
         lista_coda = {
             'documenti': [
                 {'id': '999996', 'file_nome': 'prova-coda.pdf', 'file_tipo': 'pdf', 'tipo': None, 'numero': None,
-                 'data': None, 'fornitore_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
+                 'data': None, 'mandante_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
                  'importo': None, 'livello': None, 'stato': 'in_coda', 'ricevuto_il': '2026-09-15T09:00:00.000Z',
                  'letto_il': None, 'controlli_n': 0, 'manca_agenzia': False, 'manca_rappresentanza': False,
-                 'fornitore_da_integra': False, 'cliente_da_integra': False},
+                 'mandante_da_integra': False, 'cliente_da_integra': False},
             ],
             'conteggi': {'da_controllare': 0, 'in_coda': 1, 'in_lettura': 0, 'errore': 0},
             'totale': 1, 'pagina': 1, 'per_pagina': 200, 'lettura_configurata': False,
@@ -495,13 +495,13 @@ try:
             'id': '999996', 'file_nome': 'prova-coda.pdf', 'file_tipo': 'pdf', 'stato': 'in_coda', 'tipo': None,
             'livello': None, 'ricevuto_il': '2026-09-15T09:00:00.000Z', 'letto_il': None, 'errore': None,
             'scaglioni_mancanti': False, 'fornitore': None, 'campi': [], 'controlli': [],
-            'testata': {'tipo': None, 'numero': None, 'data': None, 'fornitore_id': None, 'codice_cliente': None,
+            'testata': {'tipo': None, 'numero': None, 'data': None, 'mandante_id': None, 'codice_cliente': None,
                         'cliente': None, 'importo': None, 'mese': None, 'anno': None, 'riferimento_fattura': None},
             'righe': [],
             'proposta': {'esito': 'nessuno', 'candidati': [], 'importo': 0, 'abbinamento': None,
                          'cliente_riconosciuto': None, 'agenzia_mancante': None, 'cliente_da_integra': None,
-                         'manca_rappresentanza': None, 'fornitore_da_integra': None,
-            'candidati_fornitore': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False},
+                         'manca_rappresentanza': None, 'mandante_da_integra': None,
+            'candidati_mandante': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False},
             'bollettino': None,
             'soglie': {'soglia_ok': 0.8, 'soglia_bassa': 0.7},
         }
@@ -535,15 +535,15 @@ try:
         righe_auto = {
             'documenti': [
                 {'id': '999970', 'file_nome': 'coda-vecchio.pdf', 'file_tipo': 'pdf', 'tipo': None, 'numero': None,
-                 'data': None, 'fornitore_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
+                 'data': None, 'mandante_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
                  'importo': None, 'livello': None, 'stato': 'in_coda', 'ricevuto_il': '2026-09-01T08:00:00.000Z',
                  'letto_il': None, 'controlli_n': 0, 'manca_agenzia': False, 'manca_rappresentanza': False,
-                 'fornitore_da_integra': False, 'cliente_da_integra': False},
+                 'mandante_da_integra': False, 'cliente_da_integra': False},
                 {'id': '999971', 'file_nome': 'coda-nuovo.pdf', 'file_tipo': 'pdf', 'tipo': None, 'numero': None,
-                 'data': None, 'fornitore_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
+                 'data': None, 'mandante_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
                  'importo': None, 'livello': None, 'stato': 'in_coda', 'ricevuto_il': '2026-09-02T08:00:00.000Z',
                  'letto_il': None, 'controlli_n': 0, 'manca_agenzia': False, 'manca_rappresentanza': False,
-                 'fornitore_da_integra': False, 'cliente_da_integra': False},
+                 'mandante_da_integra': False, 'cliente_da_integra': False},
             ],
             'conteggi': {'da_controllare': 0, 'in_coda': 2, 'in_lettura': 0, 'errore': 0},
             'totale': 2, 'pagina': 1, 'per_pagina': 200, 'lettura_configurata': False,
@@ -585,10 +585,10 @@ try:
         scheda_scegli = dict(scheda_errore, id='999995', stato='da_controllare', tipo='ordine', livello='da_controllare',
                              file_nome='prova-scegli.pdf')
         scheda_scegli['proposta'] = {
-            'esito': 'fornitore_da_scegliere', 'candidati': [], 'importo': 0, 'abbinamento': None,
+            'esito': 'mandante_da_scegliere', 'candidati': [], 'importo': 0, 'abbinamento': None,
             'cliente_riconosciuto': None, 'agenzia_mancante': None, 'cliente_da_integra': None,
-            'manca_rappresentanza': None, 'fornitore_da_integra': None,
-            'candidati_fornitore': [
+            'manca_rappresentanza': None, 'mandante_da_integra': None,
+            'candidati_mandante': [
                 {'fonte': 'crm', 'id': '11', 'ragione_sociale': 'Arte Wohnaccessoires GmbH & Co. KG', 'piva': '12345678901', 'citta': None, 'motivo': 'nome simile'},
                 {'fonte': 'integra', 'id': '22', 'ragione_sociale': 'Arte SRL', 'piva': '12345678901', 'citta': None, 'motivo': 'nome simile'},
             ],
@@ -608,7 +608,7 @@ try:
         pg6.locator('button[aria-label^="Scegli "]').first.wait_for(timeout=15000)
         ok(pg6.locator('button[aria-label^="Scegli "]').count() == 2, 'D-152: due candidati con il pulsante Scegli')
         ok('CRM' in pg6.locator('body').inner_text() and 'Integra' in pg6.locator('body').inner_text(), 'D-152: la fonte del candidato è un\'etichetta')
-        ok('Fornitore da scegliere' in testo(pg6, '.schede-barra'), 'D-152: scheda «Fornitore da scegliere»')
+        ok('Mandante da scegliere' in testo(pg6, '.schede-barra'), 'D-152: scheda «Mandante da scegliere»')
         ok(pg6.locator('button:has-text("Nessuno di questi")').count() == 1, 'D-152: «Nessuno di questi» per cercare a mano')
         pg6.screenshot(path=str(USCITA / 'app-documento-scegli-1440.png'))
         prima = scelti['dettaglio']
@@ -618,36 +618,25 @@ try:
         ok(scelti['dettaglio'] > prima, 'D-152: dopo la scelta la scheda si ricarica')
         pg6.close()
 
-        # D-152: la ricerca del fornitore guarda anche Integra: nella finestra compare la riga «Integra»
-        # sotto i risultati del CRM, dal ponte finto (/api/integra/cerca), e scegliendola si importa.
-        # Scheda simulata: il documento vero PROVA-<s> è stato scartato prima, quindi non è nell'elenco
-        # delle aperte; così il blocco non dipende dal suo stato (e la foto non serve al visore).
-        scheda_integra = dict(scheda_errore, id='999993', stato='da_controllare', tipo='fattura',
-                              livello='da_controllare', file_nome='prova-integra-cerca.jpg', file_tipo='jpg')
-        scheda_integra['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-INTEGRA-CERCA',
-                                         fornitore='Fornitore da cercare')
-        int_ok = {'cerca': 0, 'importa': 0}
-        def cerca_integra(route):
-            int_ok['cerca'] += 1
-            risposta(route, json.dumps({'righe': [{'id_integra': 99001, 'codice': 'F99001', 'ragione_sociale': 'Fornitore Prova Integra', 'piva': '99999999991', 'attivo': True}], 'ms': 1}))
-        def importa_integra(route):
-            int_ok['importa'] += 1
-            risposta(route, json.dumps({'creato': True, 'id': '1', 'ragione_sociale': 'Fornitore Prova Integra'}))
+        # D-152 (aggiornato D-243): la ricerca del mandante cerca solo i mandanti del CRM. Il mandante è
+        # un cliente, quindi l'import da Integra passa dalla proposta automatica (mandante_da_integra),
+        # non da «Cerca mandante»: nella finestra non compare la riga «Integra».
+        scheda_cerca = dict(scheda_errore, id='999993', stato='da_controllare', tipo='fattura',
+                            livello='da_controllare', file_nome='prova-cerca-mandante.jpg', file_tipo='jpg')
+        scheda_cerca['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-CERCA-MANDANTE',
+                                       fornitore='Mandante da cercare')
         pg7 = entra(S + '-ammi')
-        pg7.route(re.compile(r'^.*/api/documenti/999993$'), lambda r: risposta(r, json.dumps(scheda_integra)))
-        pg7.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, '[]'))
-        pg7.route(re.compile(r'^.*/api/integra/cerca\?tipo=fornitore.*$'), cerca_integra)
-        pg7.route(re.compile(r'^.*/api/integra/importa$'), importa_integra)
+        pg7.route(re.compile(r'^.*/api/documenti/999993$'), lambda r: risposta(r, json.dumps(scheda_cerca)))
+        pg7.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, '[]'))
         pg7.goto(BASE + '/documenti/999993')
         pg7.locator('button:has-text("Correggi i dati letti")').wait_for(timeout=15000)
         pg7.click('button:has-text("Correggi i dati letti")'); pg7.wait_for_selector('.affiancata')
-        pg7.click('.ricerca-lente[title^="Apri la ricerca di fornitore"]')
-        pg7.wait_for_selector('.velo .modale:has-text("Cerca fornitore")')
-        pg7.fill('.velo .modale .filtri input[type="search"]', 'forn')
-        pg7.wait_for_selector('.velo .modale li.menu-titolo:has-text("Integra")', timeout=5000)
-        ok(int_ok['cerca'] >= 1, 'D-152: la ricerca del fornitore interroga anche Integra')
-        ok(pg7.locator('.velo .modale li.menu-titolo:has-text("Integra")').count() == 1, 'D-152: riga «Integra» nella finestra di ricerca')
-        ok('Fornitore Prova Integra' in pg7.locator('.velo .modale').inner_text(), 'D-152: la riga di Integra compare sotto i risultati del CRM')
+        pg7.click('.ricerca-lente[title^="Apri la ricerca di mandante"]')
+        pg7.wait_for_selector('.velo .modale:has-text("Cerca mandante")')
+        pg7.fill('.velo .modale .filtri input[type="search"]', 'mand')
+        pg7.wait_for_timeout(400)
+        ok(pg7.locator('.velo .modale li.menu-titolo:has-text("Integra")').count() == 0,
+           'D-152/D-243: la ricerca del mandante non interroga Integra (è un cliente, non si importa come fornitore)')
         pg7.close()
 
         # D-154: «Somma righe» sopra l'Importo nella finestra Correggi (solo anteprima, mai salvata).
@@ -696,7 +685,7 @@ try:
         subagenti_mock = [{'id': '9', 'codice': 'SUB09', 'nome': 'Maurizio Bastasin', 'email': 'm@x.it', 'attivo': True}]
         scheda_apri = dict(scheda_errore, id='999991', stato='da_controllare', tipo='ordine', livello='affidabile', file_nome='prova-apri.pdf')
         scheda_apri['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='PROVA-APRI', data='2026-09-15',
-                                      fornitore_id='5', fornitore='Arte Wohnaccessoires GmbH',
+                                      mandante_id='5', fornitore='Arte Wohnaccessoires GmbH',
                                       codice_cliente='45172', cliente='Agri Aggio SNC')
         scheda_apri['proposta'] = dict(scheda_errore['proposta'], esito='nuova')
         stati_apri = {'abbina': 0, 'agenzia_nuova': 0, 'crea': 0}
@@ -715,12 +704,12 @@ try:
         pgA = entra(S + '-oper')
         pgA.route(re.compile(r'^.*/api/documenti/999991$'), lambda r: risposta(r, json.dumps(scheda_apri)))
         pgA.route(re.compile(r'^.*/api/documenti/999991/abbina$'), abbina_apri)
-        pgA.route(re.compile(r'^.*/api/clienti/1001/agenzia-nuova\?fornitore_id=5$'), agenzia_nuova)
+        pgA.route(re.compile(r'^.*/api/clienti/1001/agenzia-nuova\?mandante_id=5$'), agenzia_nuova)
         pgA.route(re.compile(r'^.*/api/clienti/1001/agenzie$'), crea_agenzia)
-        pgA.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgA.route(re.compile(r'^.*/api/fornitori/sconti-in-vigore$'), lambda r: risposta(r, '[]'))
+        pgA.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
+        pgA.route(re.compile(r'^.*/api/mandanti/sconti-in-vigore$'), lambda r: risposta(r, '[]'))
         pgA.route(re.compile(r'^.*/api/subagenti$'), lambda r: risposta(r, json.dumps(subagenti_mock)))
-        pgA.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgA.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgA.goto(BASE + '/documenti/999991')
         pgA.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgA.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -737,7 +726,7 @@ try:
         pgA.locator('.velo button:has-text("Aggiungi l’agenzia")').click()
         pgA.wait_for_selector('.velo .modale:has-text("Nuova agenzia per")')
         ok(stati_apri['agenzia_nuova'] == 1, 'D-158: i nomi della coppia si leggono dalla rotta nuova')
-        ok(pgA.locator('.velo input[name=fornitore_id]').get_attribute('disabled') is not None, 'D-158: fornitore bloccato')
+        ok(pgA.locator('.velo input[name=mandante_id]').get_attribute('disabled') is not None, 'D-158: fornitore bloccato')
         ok(pgA.locator('.velo input[name=codice_cliente_fornitore]').get_attribute('disabled') is not None, 'D-158: codice cliente bloccato')
         ok(pgA.input_value('.velo input[name=codice_cliente_fornitore]') == '45172', 'D-158: codice cliente precompilato dal documento')
         ok(pgA.input_value('.velo input[name=valido_dal]') == '2026-09-15', 'D-158: «Valido dal» = data dell’ordine')
@@ -755,12 +744,12 @@ try:
         # D-159: un'agenzia dal vecchio CRM da confermare non apre da sola la pratica: il riquadro
         # propone «Usa questa» (conferma e riprova) e «Configura». Si prova «Usa questa».
         agenzia_conf = {'id': '77', 'subagente_id': '9', 'subagente': 'Bastasin Maurizio', 'subagente_codice': 'SUB09',
-                        'fornitore_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH',
+                        'mandante_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH',
                         'codice_cliente_fornitore': '45172', 'sconto': 0, 'pct_subagente': None, 'regola_mensile': None,
                         'valido_dal': '2000-01-01', 'valido_al': None, 'da_confermare': True}
         scheda_conf = dict(scheda_errore, id='999990', stato='da_controllare', tipo='ordine', livello='affidabile', file_nome='prova-conf.pdf')
         scheda_conf['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='PROVA-CONF', data='2026-09-15',
-                                      fornitore_id='5', fornitore='Arte Wohnaccessoires GmbH',
+                                      mandante_id='5', fornitore='Arte Wohnaccessoires GmbH',
                                       codice_cliente='45172', cliente='Agri Aggio SNC')
         scheda_conf['proposta'] = dict(scheda_errore['proposta'], esito='nuova')
         stati_conf = {'abbina': 0, 'conferma': 0}
@@ -779,10 +768,10 @@ try:
         pgD.route(re.compile(r'^.*/api/documenti/999990$'), lambda r: risposta(r, json.dumps(scheda_conf)))
         pgD.route(re.compile(r'^.*/api/documenti/999990/abbina$'), abbina_conf)
         pgD.route(re.compile(r'^.*/api/clienti/1001/agenzie/77/conferma$'), conferma_conf)
-        pgD.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgD.route(re.compile(r'^.*/api/fornitori/sconti-in-vigore$'), lambda r: risposta(r, '[]'))
+        pgD.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
+        pgD.route(re.compile(r'^.*/api/mandanti/sconti-in-vigore$'), lambda r: risposta(r, '[]'))
         pgD.route(re.compile(r'^.*/api/subagenti$'), lambda r: risposta(r, json.dumps(subagenti_mock)))
-        pgD.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgD.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgD.goto(BASE + '/documenti/999990')
         pgD.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgD.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -809,11 +798,11 @@ try:
         # D-162: senza scaglione del fornitore per lo sconto dell'agenzia, «Apri la pratica» risponde 409
         # scaglione_mancante e il pulsante «Configura le percentuali» apre FormPercentuali (fornitore fisso,
         # «Valide dal» = data dell'ordine); dopo il salvataggio si riprova ad aprire la pratica.
-        scaglione_manc = {'fornitore_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH', 'sconto': 0,
+        scaglione_manc = {'mandante_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH', 'sconto': 0,
                           'data': '2026-09-15', 'ha_percentuali': False}
         scheda_scag = dict(scheda_errore, id='999988', stato='da_controllare', tipo='ordine', livello='affidabile', file_nome='prova-scag.pdf')
         scheda_scag['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='PROVA-SCAG', data='2026-09-15',
-                                      fornitore_id='5', fornitore='Arte Wohnaccessoires GmbH',
+                                      mandante_id='5', fornitore='Arte Wohnaccessoires GmbH',
                                       codice_cliente='45172', cliente='Agri Aggio SNC')
         scheda_scag['proposta'] = dict(scheda_errore['proposta'], esito='nuova')
         stati_scag = {'abbina': 0, 'salvate': 0}
@@ -835,9 +824,9 @@ try:
         pgSC = entra(S + '-ammi')
         pgSC.route(re.compile(r'^.*/api/documenti/999988$'), lambda r: risposta(r, json.dumps(scheda_scag)))
         pgSC.route(re.compile(r'^.*/api/documenti/999988/abbina$'), abbina_scag)
-        pgSC.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgSC.route(re.compile(r'^.*/api/fornitori/5/percentuali$'), percentuali_scag)
-        pgSC.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgSC.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
+        pgSC.route(re.compile(r'^.*/api/mandanti/5/percentuali$'), percentuali_scag)
+        pgSC.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgSC.goto(BASE + '/documenti/999988')
         pgSC.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgSC.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -872,11 +861,11 @@ try:
             'scaglioni': [{'id': '1', 'sconto_min': 10, 'pct_agente': 6, 'pct_subagente': 2, 'valido_dal': '2026-09-15',
                            'dal_fornitore': 8, 'clienti': 0, 'eccezioni': []}],
         }]}
-        scaglione_corr = {'fornitore_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH', 'sconto': 0,
+        scaglione_corr = {'mandante_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH', 'sconto': 0,
                           'data': '2026-09-15', 'ha_percentuali': True}
         scheda_corr = dict(scheda_errore, id='999987', stato='da_controllare', tipo='ordine', livello='affidabile', file_nome='prova-corr.pdf')
         scheda_corr['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='PROVA-CORR', data='2026-09-15',
-                                      fornitore_id='5', fornitore='Arte Wohnaccessoires GmbH',
+                                      mandante_id='5', fornitore='Arte Wohnaccessoires GmbH',
                                       codice_cliente='45172', cliente='Agri Aggio SNC')
         scheda_corr['proposta'] = dict(scheda_errore['proposta'], esito='nuova')
         stati_corr = {'abbina': 0, 'put': 0}
@@ -896,10 +885,10 @@ try:
         pgCR = entra(S + '-ammi')
         pgCR.route(re.compile(r'^.*/api/documenti/999987$'), lambda r: risposta(r, json.dumps(scheda_corr)))
         pgCR.route(re.compile(r'^.*/api/documenti/999987/abbina$'), abbina_corr)
-        pgCR.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgCR.route(re.compile(r'^.*/api/fornitori/5/percentuali$'), pct_corr)
-        pgCR.route(re.compile(r'^.*/api/fornitori/5/percentuali/2026-09-15$'), pct_corr)
-        pgCR.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgCR.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
+        pgCR.route(re.compile(r'^.*/api/mandanti/5/percentuali$'), pct_corr)
+        pgCR.route(re.compile(r'^.*/api/mandanti/5/percentuali/2026-09-15$'), pct_corr)
+        pgCR.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgCR.goto(BASE + '/documenti/999987')
         pgCR.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgCR.locator('.scelte button:has-text("Apri la pratica")').click()
@@ -931,7 +920,7 @@ try:
         # voci restano in attesa 1,5 s (rotta lenta): il campo non deve mai mostrare un numero né il rosso.
         scheda_nr = dict(scheda_errore, id='999989', stato='da_controllare', tipo='ordine', livello='affidabile', file_nome='prova-nr.pdf')
         scheda_nr['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='PROVA-NR', data='2026-09-15',
-                                    fornitore_id='5', fornitore='Arte Wohnaccessoires GmbH', codice_cliente='45172',
+                                    mandante_id='5', fornitore='Arte Wohnaccessoires GmbH', codice_cliente='45172',
                                     cliente='Agri Aggio SNC', cliente_id='1001')
         scheda_nr['proposta'] = dict(scheda_errore['proposta'], esito='nuova')
         attese = []
@@ -939,15 +928,15 @@ try:
             attese.append((route, corpo))
         pgN = entra(S + '-oper')
         pgN.route(re.compile(r'^.*/api/documenti/999989$'), lambda r: risposta(r, json.dumps(scheda_nr)))
-        pgN.route(re.compile(r'^.*/api/fornitori$'), lambda r: trattieni(r, json.dumps(fornitori_mock)))
-        pgN.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: trattieni(r, json.dumps(clienti_mock)))
+        pgN.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: trattieni(r, json.dumps(fornitori_mock)))
+        pgN.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: trattieni(r, json.dumps(clienti_mock)))
         pgN.goto(BASE + '/documenti/999989')
         pgN.locator('.scelte button:has-text("Apri la pratica")').wait_for(timeout=15000)
         pgN.locator('.scelte button:has-text("Apri la pratica")').click()
         pgN.wait_for_selector('.velo .modale:has-text("Apri la pratica")')
-        f_nr = pgN.locator('.velo #c-fornitore_id')
+        f_nr = pgN.locator('.velo #c-mandante_id')
         c_nr = pgN.locator('.velo #c-cliente_id')
-        ok(pgN.input_value('#c-fornitore_id') == 'Arte Wohnaccessoires GmbH', 'D-161: fornitore col nome, non l’id, mentre le voci caricano')
+        ok(pgN.input_value('#c-mandante_id') == 'Arte Wohnaccessoires GmbH', 'D-161: fornitore col nome, non l’id, mentre le voci caricano')
         ok(pgN.input_value('#c-cliente_id') == 'Agri Aggio SNC', 'D-161: cliente col nome, non l’id, mentre le voci caricano')
         ok(pgN.locator('.velo .pallino.ko').count() == 0, 'D-161: niente pallino rosso mentre le voci caricano')
         pgN.screenshot(path=str(USCITA / 'app-documento-numeri-rossi-attesa.png'))
@@ -965,12 +954,12 @@ try:
         scheda_ok = dict(scheda_errore, id='999986', stato='da_controllare', tipo='fattura',
                          livello='affidabile', file_nome='prova-codice-ok.pdf')
         scheda_ok['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-CODICE-OK',
-                                    fornitore_id='5', codice_cliente='45172', cliente='Agri Aggio SNC')
+                                    mandante_id='5', codice_cliente='45172', cliente='Agri Aggio SNC')
         scheda_ok['codice_cliente_esito'] = {'stato': 'corrisponde', 'cliente': 'Agri Aggio SNC'}
         pgOK = entra(S + '-oper')
         pgOK.route(re.compile(r'^.*/api/documenti/999986$'), lambda r: risposta(r, json.dumps(scheda_ok)))
-        pgOK.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgOK.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgOK.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
+        pgOK.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgOK.goto(BASE + '/documenti/999986')
         pgOK.locator('.dettagli').wait_for(timeout=15000)
         ok('codice del cliente associato' in pgOK.locator('.dettagli').inner_text(),
@@ -981,12 +970,12 @@ try:
         scheda_alt = dict(scheda_errore, id='999985', stato='da_controllare', tipo='fattura',
                           livello='affidabile', file_nome='prova-codice-alt.pdf')
         scheda_alt['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-CODICE-ALT',
-                                     fornitore_id='5', codice_cliente='45172', cliente='Agri Aggio SNC')
+                                     mandante_id='5', codice_cliente='45172', cliente='Agri Aggio SNC')
         scheda_alt['codice_cliente_esito'] = {'stato': 'altro_cliente', 'cliente': 'Vivai Prova SNC', 'fornitore': 'Arte Wohnaccessoires GmbH'}
         pgALT = entra(S + '-oper')
         pgALT.route(re.compile(r'^.*/api/documenti/999985$'), lambda r: risposta(r, json.dumps(scheda_alt)))
-        pgALT.route(re.compile(r'^.*/api/fornitori$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
-        pgALT.route(re.compile(r'^.*/api/clienti/ricerca\?fornitore_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
+        pgALT.route(re.compile(r'^.*/api/mandanti(\?.*)?$'), lambda r: risposta(r, json.dumps(fornitori_mock)))
+        pgALT.route(re.compile(r'^.*/api/clienti/ricerca\?mandante_id=5$'), lambda r: risposta(r, json.dumps(clienti_mock)))
         pgALT.goto(BASE + '/documenti/999985')
         pgALT.locator('.dettagli').wait_for(timeout=15000)
         ok('Il codice 45172 presso Arte Wohnaccessoires GmbH è di Vivai Prova SNC' in pgALT.locator('.dettagli').inner_text(),
@@ -1003,8 +992,8 @@ try:
             'candidati': [{'pratica': {'id': '1', 'numero': 'OF/2026/001', 'cliente': 'Agri Aggio SNC', 'stato': 'confermato', 'data_ordine': '2026-02-17'},
                            'punteggio': 1, 'motivi': ['confermato 2.117,30 € su ordine 2.154,50 €: parziale (si somma)'], 'delta': 0, 'ruolo': 'parziale'}],
             'importo': 37.2, 'abbinamento': None, 'cliente_riconosciuto': None, 'agenzia_mancante': None,
-            'cliente_da_integra': None, 'manca_rappresentanza': None, 'fornitore_da_integra': None,
-            'candidati_fornitore': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False,
+            'cliente_da_integra': None, 'manca_rappresentanza': None, 'mandante_da_integra': None,
+            'candidati_mandante': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False,
         }
         visti_pf = {'abbina': 0, 'ruolo': None}
         def abbina_pf(route):
@@ -1022,7 +1011,7 @@ try:
         # quindi il finto server risponde con un dettaglio completo (senza `confronto` la pagina andava in errore).
         pratica_pf = {
             'id': '1', 'numero': 'OF/2026/001', 'numero_ordine_fornitore': 'AU276839',
-            'cliente_id': '1001', 'cliente': 'Agri Aggio SNC', 'fornitore_id': '2', 'fornitore': 'Gries',
+            'cliente_id': '1001', 'cliente': 'Agri Aggio SNC', 'mandante_id': '2', 'fornitore': 'Gries',
             'subagente_id': None, 'subagente': None, 'data': '2026-09-02', 'importo': 2154.5,
             'stato': 'confermata', 'nota': None, 'scadenza': None, 'pagato': False, 'pagamenti': [],
             'fasi': [
@@ -1069,11 +1058,11 @@ try:
         pratiche_ric = [{'id': '123', 'numero': 'OF/2026/001', 'cliente': 'Cliente Prova', 'data': '2026-09-01', 'stato': 'fatturata', 'importo': 1234.56}]
         scheda_ric = dict(scheda_errore, id='999983', stato='da_controllare', tipo='fattura',
                           livello='da_controllare', file_nome='prova-ricerca.pdf')
-        scheda_ric['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-RIC', fornitore_id='5', cliente='Cliente Prova')
+        scheda_ric['testata'] = dict(scheda_errore['testata'], tipo='fattura', numero='PROVA-RIC', mandante_id='5', cliente='Cliente Prova')
         # §16.4: la pratica in vista sola (aperta dalla ricerca, in una scheda a parte): niente cornice
         pratica_sola = {
             'id': '123', 'numero': 'OF/2026/001', 'numero_ordine_fornitore': None,
-            'cliente_id': '1001', 'cliente': 'Cliente Prova', 'fornitore_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH',
+            'cliente_id': '1001', 'cliente': 'Cliente Prova', 'mandante_id': '5', 'fornitore': 'Arte Wohnaccessoires GmbH',
             'subagente_id': None, 'subagente': None,
             'data': '2026-09-01', 'importo': 1234.56, 'stato': 'fatturata', 'nota': None, 'scadenza': None,
             'pagato': False, 'pagamenti': [],
@@ -1142,7 +1131,7 @@ try:
                           livello='affidabile', file_nome='prova-ordine-aggiornato.pdf')
         scheda_agg['fornitore'] = {'id': '5', 'nome': 'Arte Wohnaccessoires GmbH'}
         scheda_agg['testata'] = dict(scheda_errore['testata'], tipo='ordine', numero='AU278504', data='2026-05-05',
-                                     fornitore_id='5', codice_cliente='45172', cliente='Agri Aggio SNC', importo=1056.24)
+                                     mandante_id='5', codice_cliente='45172', cliente='Agri Aggio SNC', importo=1056.24)
         scheda_agg['righe'] = [
             {'i': 0, 'codice': 'A1', 'descrizione': None, 'quantita': 2, 'prezzo': 5, 'importo': 10, 'sconto': None, 'numero_fattura': None, 'data_fattura': None, 'provvigione': None, 'spesa': None},
             {'i': 1, 'codice': 'A2', 'descrizione': None, 'quantita': 1, 'prezzo': 6, 'importo': 6, 'sconto': None, 'numero_fattura': None, 'data_fattura': None, 'provvigione': None, 'spesa': None},
@@ -1151,8 +1140,8 @@ try:
             'esito': 'doppio', 'candidati': [], 'importo': 1056.24,
             'abbinamento': {'cliente_id': '1001', 'cliente': 'Agri Aggio SNC', 'codice': '45172'},
             'cliente_riconosciuto': None, 'agenzia_mancante': None, 'cliente_da_integra': None,
-            'manca_rappresentanza': None, 'fornitore_da_integra': None,
-            'candidati_fornitore': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False,
+            'manca_rappresentanza': None, 'mandante_da_integra': None,
+            'candidati_mandante': [], 'candidati_cliente': [], 'integra_non_raggiungibile': False,
             'pratica_ordine': None,
             'doppio': {'tipo': 'ordine', 'pratica_id': '1', 'pratica_numero': 'OF/2026/001', 'documento_id': '10',
                        'numero': 'AU278504', 'data': '2026-05-01', 'importo': 900.0, 'righe': 1, 'cliente': 'Agri Aggio SNC'},
@@ -1181,11 +1170,11 @@ try:
         testo_agg = pgAGG.locator('.velo .modale').inner_text()
         ok('Data' in testo_agg and 'Importo' in testo_agg and 'Righe' in testo_agg and 'Cliente' in testo_agg, 'D-204: la finestra mostra data, importo, righe e cliente')
         ok('900,00' in testo_agg and '1.056,24' in testo_agg, 'D-204: prima → dopo con i due importi')
-        ok(pgAGG.input_value('#c-motivo') == 'Ordine aggiornato dal fornitore', 'D-204: il motivo è precompilato')
+        ok(pgAGG.input_value('#c-motivo') == 'Ordine aggiornato dal mandante', 'D-204: il motivo è precompilato')
         pgAGG.screenshot(path=str(USCITA / 'app-documento-sostituisci-1440.png'))
         pgAGG.click('.velo .modale-piede button:has-text("Sostituisci")')
         pgAGG.wait_for_function("location.pathname === '/pratiche/1'", timeout=20000)
-        ok(visti_agg['sostituisci'] == 1 and visti_agg['motivo'] == 'Ordine aggiornato dal fornitore', 'D-204: il salvataggio chiama sostituisci col motivo')
+        ok(visti_agg['sostituisci'] == 1 and visti_agg['motivo'] == 'Ordine aggiornato dal mandante', 'D-204: il salvataggio chiama sostituisci col motivo')
         pgAGG.close()
 
         b.close()

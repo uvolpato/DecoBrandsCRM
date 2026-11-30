@@ -21,7 +21,7 @@ import { usePuo, useUtente } from '@/componenti/Utente';
 import { api } from '@/lib/api';
 import { data, euro } from '@/lib/formati';
 import { useMemoria } from '@/lib/memoria';
-import { fornitore, subagente } from '@/lib/entita';
+import { mandante, subagente } from '@/lib/entita';
 import { ETICHETTA_PRATICA, type StatoPratica } from '@/lib/stati';
 
 interface Cliente {
@@ -42,7 +42,7 @@ interface Pratica {
   id: string;
   numero_ordine: string;
   data_ordine: string;
-  fornitore_id: string;
+  mandante_id: string;
   fornitore: string | null;
   importo_merce: number | null;
   stato: StatoPratica;
@@ -76,7 +76,7 @@ interface Sede {
   provincia: string | null;
   abituale: boolean;
   spedizione: boolean;
-  codici: { fornitore_id: string; fornitore: string | null; codice: string | null; proprio: boolean }[];
+  codici: { mandante_id: string; fornitore: string | null; codice: string | null; proprio: boolean }[];
 }
 
 const TITOLO_SEDE: Record<string, string> = {
@@ -154,7 +154,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   const agenzieFiltrate = useMemo(() => {
     const fs = valoriAg.fornitori as string[], ss = valoriAg.subagenti as string[];
     const dc = valoriAg.da_confermare === 'da_confermare';
-    return (dettaglio?.agenzie ?? []).filter((a) => (a.linea ?? 'rappresentanza') === linea && (!fs.length || fs.includes(a.fornitore_id)) && (!ss.length || (a.subagente_id != null && ss.includes(a.subagente_id))) && (!dc || a.da_confermare));
+    return (dettaglio?.agenzie ?? []).filter((a) => (a.linea ?? 'rappresentanza') === linea && (!fs.length || fs.includes(a.mandante_id)) && (!ss.length || (a.subagente_id != null && ss.includes(a.subagente_id))) && (!dc || a.da_confermare));
   }, [dettaglio, valoriAg.fornitori, valoriAg.subagenti, valoriAg.da_confermare, linea]);
   // D-159: il filtro «Da confermare» compare solo se c'è almeno un'agenzia da confermare
   const nDaConfermare = useMemo(() => (dettaglio?.agenzie ?? []).filter((a) => (a.linea ?? 'rappresentanza') === linea && a.da_confermare).length, [dettaglio, linea]);
@@ -188,21 +188,21 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   // D-234: codice del fornitore per una sede (proprio, o vuoto = torna a ereditare quello del cliente)
   function formCodiceSede(x: Dettaglio, sede: Sede) {
     const fornitori = new Map<string, string>();
-    for (const a of x.agenzie) fornitori.set(a.fornitore_id, a.fornitore ?? a.fornitore_id);
-    for (const k of sede.codici) fornitori.set(k.fornitore_id, k.fornitore ?? k.fornitore_id);
+    for (const a of x.agenzie) fornitori.set(a.mandante_id, a.fornitore ?? a.mandante_id);
+    for (const k of sede.codici) fornitori.set(k.mandante_id, k.fornitore ?? k.mandante_id);
     const opzioni = [...fornitori.entries()].map(([value, label]) => ({ value, label: label || value }));
     const primo = sede.codici[0];
     setFinestra(
-      <FormModal titolo={'Codice fornitore · ' + (sede.ragione_sociale || TITOLO_SEDE[sede.tipo] || sede.tipo)}
+      <FormModal titolo={'Codice mandante · ' + (sede.ragione_sociale || TITOLO_SEDE[sede.tipo] || sede.tipo)}
         conferma="Salva" colonne={1}
         testo="Vuoto = la sede torna a usare il codice del cliente."
         campi={[
-          { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'select', valore: primo?.fornitore_id ?? opzioni[0]?.value ?? '', opzioni },
+          { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'select', valore: primo?.mandante_id ?? opzioni[0]?.value ?? '', opzioni },
           { nome: 'codice', etichetta: 'Codice', valore: primo?.proprio ? (primo.codice ?? '') : '' },
         ]}
         onChiudi={chiudi}
         onConferma={async (v) => {
-          const r = await api('clienti/' + x.id + '/sedi/' + sede.id + '/codice-fornitore', { fornitore_id: Number(v.fornitore_id), codice: (v.codice || '').trim() || null }, 'PUT');
+          const r = await api('clienti/' + x.id + '/sedi/' + sede.id + '/codice-fornitore', { mandante_id: Number(v.mandante_id), codice: (v.codice || '').trim() || null }, 'PUT');
           if (!r.ok) return r.messaggio;
           avviso('Codice salvato');
           await caricaDettaglio(x.id);
@@ -214,20 +214,20 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   // D-227: codice del fornitore per il cliente (sul suo soggetto), stessa finestra dei codici delle sedi
   function formCodiceCliente(x: Dettaglio) {
     const fornitori = new Map<string, string>();
-    for (const a of x.agenzie) fornitori.set(a.fornitore_id, a.fornitore ?? a.fornitore_id);
+    for (const a of x.agenzie) fornitori.set(a.mandante_id, a.fornitore ?? a.mandante_id);
     const opzioni = [...fornitori.entries()].map(([value, label]) => ({ value, label: label || value }));
     const prima = x.agenzie[0];
     setFinestra(
-      <FormModal titolo={'Codice fornitore · ' + (x.ragione_sociale ?? 'cliente')}
+      <FormModal titolo={'Codice mandante · ' + (x.ragione_sociale ?? 'cliente')}
         conferma="Salva" colonne={1}
         testo="Vuoto = il cliente torna a usare il codice dell'archivio."
         campi={[
-          { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'select', valore: prima?.fornitore_id ?? opzioni[0]?.value ?? '', opzioni },
+          { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'select', valore: prima?.mandante_id ?? opzioni[0]?.value ?? '', opzioni },
           { nome: 'codice', etichetta: 'Codice', valore: prima?.codice_cliente_fornitore ?? '' },
         ]}
         onChiudi={chiudi}
         onConferma={async (v) => {
-          const r = await api('clienti/' + x.id + '/codice-fornitore', { fornitore_id: Number(v.fornitore_id), codice: (v.codice || '').trim() || null }, 'PUT');
+          const r = await api('clienti/' + x.id + '/codice-fornitore', { mandante_id: Number(v.mandante_id), codice: (v.codice || '').trim() || null }, 'PUT');
           if (!r.ok) return r.messaggio;
           avviso('Codice salvato');
           await caricaDettaglio(x.id);
@@ -252,12 +252,12 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
       cell: (x) => <><b>{x.ragione_sociale || '—'}</b><span className="sec-riga">{[x.indirizzo, x.cap, x.citta, x.provincia].filter(Boolean).join(', ')}</span></>,
     },
     {
-      key: 'codice', header: 'Codice fornitore', grow: true, sortable: false,
+      key: 'codice', header: 'Codice mandante', grow: true, sortable: false,
       cell: (x) => x.codici.length === 0 ? <span className="testo-tenue">—</span> : (
         <span className="pila">
           {x.codici.map((k) => (
-            <span key={k.fornitore_id} className={k.proprio ? undefined : 'testo-tenue'}>
-              {k.fornitore ?? 'Fornitore'}: <b>{k.codice ?? '—'}</b>{k.proprio ? null : ' · ereditato'}
+            <span key={k.mandante_id} className={k.proprio ? undefined : 'testo-tenue'}>
+              {k.fornitore ?? 'Mandante'}: <b>{k.codice ?? '—'}</b>{k.proprio ? null : ' · ereditato'}
             </span>
           ))}
         </span>
@@ -269,8 +269,8 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
 
   const colonneAgenzie: Colonna<Agenzia>[] = [
     {
-      key: 'fornitore', header: 'Fornitore', grow: true, cell: (a) => <>
-        <b>{a.fornitore ? <Link href={'/fornitori/' + a.fornitore_id}>{a.fornitore}</Link> : '—'}</b>
+      key: 'fornitore', header: 'Mandante', grow: true, cell: (a) => <>
+        <b>{a.fornitore ? <Link href={'/mandanti/' + a.mandante_id}>{a.fornitore}</Link> : '—'}</b>
         {a.da_confermare && <Stato v="attesa">da confermare</Stato>}
         <span className="sec-riga">{[a.codice_cliente_fornitore ? 'codice ' + a.codice_cliente_fornitore : null, a.subagente ? 'seguito da ' + a.subagente : null].filter(Boolean).join(' · ')}</span>
       </>,
@@ -285,7 +285,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
 
   const colonnePratiche: Colonna<Pratica>[] = [
     { key: 'numero_ordine', header: 'Pratica', cell: (p) => p.numero_ordine },
-    { key: 'fornitore', header: 'Fornitore', grow: true, cell: (p) => p.fornitore ?? '—' },
+    { key: 'fornitore', header: 'Mandante', grow: true, cell: (p) => p.fornitore ?? '—' },
     { key: 'data_ordine', header: 'Data', cell: (p) => quando(p.data_ordine) },
     { key: 'importo_merce', header: 'Importo', tipo: 'euro', cell: (p) => (p.importo_merce === null ? '—' : euro(p.importo_merce)) },
     {
@@ -301,10 +301,10 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
     const tutte = pratiche ?? [];
     const q = String(valoriPr.q ?? '').trim().toLowerCase();
     const scelti = (valoriPr.fornitori as string[] | undefined) ?? [];
-    const base = tutte.filter((p) => (!scelti.length || scelti.includes(p.fornitore_id)) && (!q || p.numero_ordine.toLowerCase().includes(q)));
+    const base = tutte.filter((p) => (!scelti.length || scelti.includes(p.mandante_id)) && (!q || p.numero_ordine.toLowerCase().includes(q)));
     const dentro = (p: Pratica, v: string) => (v === 'aperte' ? p.stato !== 'fatturata' : v === 'ritardo' ? p.stato === 'scaduta' : v === 'fatturate' ? p.stato === 'fatturata' : true);
     const conteggi = Object.fromEntries(['aperte', 'ritardo', 'fatturate', 'tutte'].map((v) => [v, base.filter((p) => dentro(p, v)).length]));
-    return { righe: base.filter((p) => dentro(p, String(valoriPr.vista ?? 'aperte'))), conteggi, fornitori: [...new Set(tutte.map((p) => p.fornitore_id))] };
+    return { righe: base.filter((p) => dentro(p, String(valoriPr.vista ?? 'aperte'))), conteggi, fornitori: [...new Set(tutte.map((p) => p.mandante_id))] };
   }, [pratiche, valoriPr]);
 
   const pagina = (corpo?: ReactNode) => (
@@ -322,7 +322,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
         { value: 'senza', label: 'Senza agenzie', n: clienti ? nSenza : undefined },
       ] },
       { nome: 'q', tipo: 'cerca', placeholder: 'Ragione sociale, P.IVA, codice' },
-                      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, placeholder: 'Tutti i fornitori', contesto: { linea } },
+                      { nome: 'fornitori', tipo: 'ricerca', entita: mandante, multipla: true, placeholder: 'Tutti i mandanti', contesto: { linea } },
                       { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, placeholder: 'Tutti i subagenti' },
     ]} riepilogo />
   );
@@ -374,7 +374,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                         { value: 'tutte', label: 'Tutte' },
                         { value: 'da_confermare', label: 'Da confermare', n: nDaConfermare },
                       ] }] : []),
-      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, placeholder: 'Tutti i fornitori', contesto: { linea } },
+      { nome: 'fornitori', tipo: 'ricerca', entita: mandante, multipla: true, placeholder: 'Tutti i mandanti', contesto: { linea } },
                       { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, placeholder: 'Tutti i subagenti' },
                     ]} />
                     <div className="riempi">
@@ -412,7 +412,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                       <DataTable compatta righe={sedi ?? []} colonne={[...colonneSedi, ...(puoModificare ? [{
                         key: 'azioni', header: '', align: 'center' as const, sortable: false,
                         cell: (x: Sede) => (
-                          <AzioniRiga azioni={[{ nome: 'modifica', icona: 'matita', etichetta: 'Codice fornitore', variante: 'primario' }]}
+                          <AzioniRiga azioni={[{ nome: 'modifica', icona: 'matita', etichetta: 'Codice mandante', variante: 'primario' }]}
                             oggetto={'il codice della sede ' + (x.ragione_sociale ?? '')}
                             riga={[{ nome: 'modifica', onClick: () => formCodiceSede(u!, x) }]} />
                         ),
@@ -434,7 +434,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
                           { value: 'tutte', label: 'Tutte', n: praticheFiltrate.conteggi.tutte },
                         ],
                       },
-                      { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { limita: praticheFiltrate.fornitori, linea } },
+                      { nome: 'fornitori', tipo: 'ricerca', entita: mandante, multipla: true, etichetta: 'Mandante', placeholder: 'Tutti i mandanti', contesto: { limita: praticheFiltrate.fornitori, linea } },
                       { nome: 'q', tipo: 'cerca', etichetta: 'Numero', placeholder: 'Numero' },
                     ]} />
                     <div className="riempi">

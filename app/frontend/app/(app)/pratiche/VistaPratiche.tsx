@@ -10,7 +10,7 @@ import { Pagina, Pannello } from '@/componenti/Pagina';
 import { avviso, Stato } from '@/componenti/Piccoli';
 import { useSagome } from '@/componenti/Sagoma';
 import { api } from '@/lib/api';
-import { cliente, fornitore, subagente } from '@/lib/entita';
+import { cliente, mandante, subagente } from '@/lib/entita';
 import { useEventi } from '@/lib/eventi';
 import { euro, euroSegno } from '@/lib/formati';
 import { useMemoria } from '@/lib/memoria';
@@ -24,7 +24,7 @@ interface Pratica {
   numero_ordine_fornitore: string | null;
   cliente_id: string;
   cliente: string;
-  fornitore_id: string;
+  mandante_id: string;
   fornitore: string;
   subagente_id: string | null;
   subagente: string | null;
@@ -127,9 +127,9 @@ export function VistaPratiche() {
 
   const colonne: Colonna<Pratica>[] = [
     { key: 'numero', header: 'Pratica', cell: (p) => <Link href={'/pratiche/' + p.id}><b>{p.numero}</b>{p.deroga && <span className="sec-riga">deroga sul raggruppamento</span>}</Link> },
-    { key: 'ordine_fornitore', header: 'Ordine fornitore', cell: (p) => p.numero_ordine_fornitore ?? <span className="testo-tenue">—</span> },
+    { key: 'ordine_fornitore', header: 'Ordine mandante', cell: (p) => p.numero_ordine_fornitore ?? <span className="testo-tenue">—</span> },
     { key: 'cliente', header: 'Cliente', grow: true, cell: (p) => p.cliente || '—' },
-    { key: 'fornitore', header: 'Fornitore', cell: (p) => p.fornitore || '—' },
+    { key: 'fornitore', header: 'Mandante', cell: (p) => p.fornitore || '—' },
     { key: 'data', header: 'Data ordine', tipo: 'data' },
     { key: 'importo', header: 'Importo', tipo: 'euro' },
     {
@@ -147,13 +147,13 @@ export function VistaPratiche() {
   ];
 
   return (
-    <Pagina titolo="Pratiche" pieno testa={<SelettoreLinea valore={linea} onChange={(v) => { setLinea(v); setPagina(0); }} />} sottotitolo="Ogni ordine a fornitore con i suoi documenti. Lo stato avanza quando arrivano conferma e fattura.">
+    <Pagina titolo="Pratiche" pieno testa={<SelettoreLinea valore={linea} onChange={(v) => { setLinea(v); setPagina(0); }} />} sottotitolo="Ogni ordine a mandante con i suoi documenti. Lo stato avanza quando arrivano conferma e fattura.">
       <div className="pila riempi">
         <FilterBar valori={valori} onChange={(v) => { setValori(v); setPagina(0); }} riepilogo caricando={sagome && !dati} campi={[
           { nome: 'stato', tipo: 'segmenti', etichetta: 'Stato', opzioni: STATI.map((s) => ({ ...s, n: dati?.conteggi[s.value] })) },
           { nome: 'deroga', tipo: 'segmenti', etichetta: 'Raggruppamento', opzioni: [{ value: '', label: 'Tutte', n: dati?.conteggi.tutte }, { value: 'si', label: 'Con deroga', n: dati?.conteggi.deroga }] },
           { nome: 'q', tipo: 'cerca', etichetta: 'Ricerca', placeholder: 'Cerca pratica, cliente, documento' },
-          { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { linea } },
+          { nome: 'fornitori', tipo: 'ricerca', entita: mandante, multipla: true, etichetta: 'Mandante', placeholder: 'Tutti i mandanti', contesto: { linea } },
           { nome: 'clienti', tipo: 'ricerca', entita: cliente, multipla: true, etichetta: 'Cliente', placeholder: 'Tutti i clienti' },
           { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, etichetta: 'Subagente', placeholder: 'Tutti i subagenti' },
         ]} />

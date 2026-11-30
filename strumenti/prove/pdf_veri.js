@@ -27,15 +27,14 @@ const DOCS = [
   const una = async (s, p) => (await db.query(s, p)).rows[0];
 
   // 1. cliente Agri Aggio (come da Integra) + agenzia con Gries + codice cliente 45172
-  let cli = await una(`select c.id from clienti c join clienti_versioni v on v.id = c.versione_corrente_id where v.ragione_sociale ilike 'Agri Aggio%' limit 1`);
+  let cli = await una(`select c.id from clienti c join soggetti s on s.id = c.soggetto_id where s.ragione_sociale ilike 'Agri Aggio%' limit 1`);
   if (!cli) {
     await db.query('BEGIN');
-    const c = await una(`insert into clienti (attivo, sincronizzato_il) values (true, now()) returning id`);
-    const v = await una(`insert into clienti_versioni (cliente_id, fonte, piva, ragione_sociale, indirizzo, cap, citta, provincia)
-      values ($1, 'integra', 'IT04364290264', 'Agri Aggio SNC di Aggio Mauro & C.', 'Via Emiliana 14', '31055', 'Santa Cristina di Quinto', 'TV') returning id`, [c.id]);
-    await db.query(`update clienti set versione_corrente_id = $1 where id = $2`, [v.id, c.id]);
+    const s = await una(`insert into soggetti (natura, ragione_sociale, indirizzo, cap, citta, provincia, piva_paese, piva_numero, sorgente)
+      values ('azienda', 'Agri Aggio SNC di Aggio Mauro & C.', 'Via Emiliana 14', '31055', 'Santa Cristina di Quinto', 'TV', 'IT', '04364290264', 'integra') returning id`);
+    const c = await una(`insert into clienti (soggetto_id, attivo, sincronizzato_il) values ($1, true, now()) returning id`, [s.id]);
     await db.query(`insert into codici_esterni (sistema, tipo, codice, entita_id) values ('integra', 'cliente', '45172', $1)`, [c.id]);
-    await db.query(`insert into interscambio (subagente_id, cliente_id, fornitore_id, codice_cliente_fornitore, sconto, valido_dal)
+    await db.query(`insert into interscambio (subagente_id, cliente_id, mandante_id, codice_cliente_fornitore, sconto, valido_dal)
       values (1, $1, 1, '45172', 0, '2025-01-01')`, [c.id]);
     await db.query('COMMIT');
     cli = c;
@@ -59,13 +58,13 @@ const DOCS = [
 
   // 3. ordine: se già c'è, si usa la sua pratica
   let pratica = (await una(`select d.testata_id id from ordini_fornitore_documenti d join ordini_fornitore_testata t on t.id = d.testata_id
-    where d.tipo = 'ordine' and d.numero = $1 and t.fornitore_id = 1 limit 1`, [DOCS[0].numero]))?.id;
+    where d.tipo = 'ordine' and d.numero = $1 and t.mandante_id = 1 limit 1`, [DOCS[0].numero]))?.id;
   if (pratica) console.log('ordine già abbinato, pratica', String(pratica));
   else {
     const arrivo = await carica(DOCS[0]);
     const r = await fetch(BASE + '/api/documenti/' + arrivo + '/abbina', {
       method: 'POST', headers: { cookie, 'x-csrf-token': csrf, 'content-type': 'application/json' },
-      body: JSON.stringify({ tipo: 'ordine', fornitore_id: 1, cliente_id: Number(cli.id), numero: DOCS[0].numero, data: DOCS[0].data, importo: DOCS[0].importo }),
+      body: JSON.stringify({ tipo: 'ordine', mandante_id: 1, cliente_id: Number(cli.id), numero: DOCS[0].numero, data: DOCS[0].data, importo: DOCS[0].importo }),
     });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error('abbina ordine: ' + r.status + ' ' + JSON.stringify(b));

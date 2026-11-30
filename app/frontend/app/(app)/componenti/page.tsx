@@ -52,9 +52,9 @@ const entitaDi = (titolo: string, voci: Anag[]): Entita<Anag> => ({
   titolo, voci: () => voci, chiave: (r) => r.id, testo: (r) => r.nome, dettaglio: (r) => r.dettaglio, attiva: (r) => r.attivo !== false,
   colonne: [{ key: 'nome', header: titolo, grow: true }, { key: 'dettaglio', header: 'Dettaglio' }],
 });
-const FORNITORI = entitaDi('Fornitore', [
+const MANDANTI = entitaDi('Mandante', [
   { id: '1', nome: 'Gries Deco Company', dettaglio: 'paga sul maturato' }, { id: '2', nome: 'Gasper', dettaglio: 'paga sul fatturato' },
-  { id: '3', nome: 'Ing’s', dettaglio: 'paga sul fatturato' }, { id: '4', nome: 'Nordgarten', dettaglio: 'paga sul maturato' },
+  { id: '3', nome: 'Ing’s', dettaglio: 'paga sul fatturato' }, { id: '4', nome: 'Arte', dettaglio: 'paga sul maturato' },
 ]);
 const SUBAGENTI = entitaDi('Subagente', [
   { id: '1', nome: 'Mario Bianchi', dettaglio: 'mario@esempio.it' }, { id: '2', nome: 'Laura Neri', dettaglio: 'laura@esempio.it' },
@@ -87,11 +87,11 @@ function DemoRicerca() {
   const [forn, setForn] = useState('1');
   const [seg, setSeg] = useState('tutti');
   return <div className="modulo modulo-2" style={{ alignItems: 'start' }}>
-    <div className="campo"><label htmlFor="d-f">Fornitore (singola)</label><CampoRicerca id="d-f" entita={FORNITORI} valore={forn} onChange={setForn} /></div>
+    <div className="campo"><label htmlFor="d-f">Mandante (singola)</label><CampoRicerca id="d-f" entita={MANDANTI} valore={forn} onChange={setForn} /></div>
     <div className="campo"><label htmlFor="d-s">Subagenti (selezione multipla)</label><CampoRicerca id="d-s" entita={SUBAGENTI} multipla valori={sub} onChange={setSub} placeholder="Tutti i subagenti" /></div>
-    <div className="campo"><label htmlFor="d-seg">Fornitore (segmenti nella finestra di ricerca)</label>
-      <CampoRicerca id="d-seg" entita={FORNITORI} valore={forn} onChange={setForn} segmenti={{ voci: [{ valore: 'tutti', etichetta: 'Tutti' }, { valore: 'attivi', etichetta: 'Attivi' }], valore: seg, onCambia: setSeg }} /></div>
-    <p className="nota">Scelti: fornitore {forn || '—'} · subagenti {sub.join(', ') || 'tutti'} · segmento {seg}</p>
+    <div className="campo"><label htmlFor="d-seg">Mandante (segmenti nella finestra di ricerca)</label>
+      <CampoRicerca id="d-seg" entita={MANDANTI} valore={forn} onChange={setForn} segmenti={{ voci: [{ valore: 'tutti', etichetta: 'Tutti' }, { valore: 'attivi', etichetta: 'Attivi' }], valore: seg, onCambia: setSeg }} /></div>
+    <p className="nota">Scelti: mandante {forn || '—'} · subagenti {sub.join(', ') || 'tutti'} · segmento {seg}</p>
   </div>;
 }
 
@@ -101,7 +101,7 @@ function DemoFinestre() {
   return <>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       <button type="button" className="btn" onClick={() => setF(<FormModal titolo="Contesta la riga F-0912" testo="Il motivo è obbligatorio." conferma="Contesta" pericolo onChiudi={chiudi}
-        campi={[{ nome: 'motivo', etichetta: 'Motivo' }, { nome: 'fornitore', etichetta: 'Fornitore', tipo: 'ricerca', entita: FORNITORI }]}
+        campi={[{ nome: 'motivo', etichetta: 'Motivo' }, { nome: 'fornitore', etichetta: 'Mandante', tipo: 'ricerca', entita: MANDANTI }]}
         onConferma={async (v) => { if (!v.motivo) return 'Scrivi il motivo.'; avviso('Contestata: ' + v.motivo); }} />)}>FormModal</button>
       <button type="button" className="btn sec" onClick={() => setF(<Conferma titolo="Chiudere il trimestre?" testo="Gli importi vengono fissati." etichetta="Chiudi il trimestre" onRisposta={(si) => { chiudi(); avviso(si ? 'Confermato' : 'Annullato'); }} />)}>Conferma</button>
       <button type="button" className="btn sec" onClick={() => setF(<ConfermaGrave titolo="Eliminare il documento?" punti={['Il file e i dati letti vengono cancellati.', 'Non si possono più recuperare.']} etichetta="Elimina" onRisposta={(si) => { chiudi(); avviso(si ? 'Eliminato' : 'Annullato'); }} />)}>ConfermaGrave</button>
@@ -163,7 +163,7 @@ function DemoKpi() {
 function DemoRiepilogo() {  const [forn, setForn] = useState(['Gries', 'Gasper']);
   return <RiepilogoFiltri attivi={1 + forn.length} onAzzera={() => { setForn([]); avviso('Filtri tolti'); }} voci={[
     { etichetta: 'Periodo', testo: 'aprile – settembre 2026' },
-    { etichetta: 'Fornitore', valori: forn.map((t) => ({ testo: t, togli: () => setForn(forn.filter((x) => x !== t)) })) },
+    { etichetta: 'Mandante', valori: forn.map((t) => ({ testo: t, togli: () => setForn(forn.filter((x) => x !== t)) })) },
     { etichetta: 'Cliente', valori: [] },
   ]} />;
 }

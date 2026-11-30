@@ -12,7 +12,7 @@ import { mpiu, PeriodoMesi } from '@/componenti/PeriodoMesi';
 import { avviso, Informazioni } from '@/componenti/Piccoli';
 import { Sagoma, SagomaRiquadri, SagomaTabella, useSagome } from '@/componenti/Sagoma';
 import { api } from '@/lib/api';
-import { cliente, fornitore, subagente } from '@/lib/entita';
+import { cliente, mandante, subagente } from '@/lib/entita';
 import { num, pct } from '@/lib/formati';
 import { useMemoria } from '@/lib/memoria';
 
@@ -58,13 +58,13 @@ interface Risposta {
 }
 
 const RAGGRUPPA = [
-  { value: 'subagente', label: 'Per subagente' }, { value: 'fornitore', label: 'Per fornitore' }, { value: 'cliente', label: 'Per cliente' },
+  { value: 'subagente', label: 'Per subagente' }, { value: 'fornitore', label: 'Per mandante' }, { value: 'cliente', label: 'Per cliente' },
   { value: 'mese', label: 'Per mese' }, { value: 'documento', label: 'Documenti' },
 ];
 const DIM_FILTRO: Record<string, Dimensione | undefined> = { fornitore: 'fornitori', subagente: 'subagenti', cliente: 'clienti' };
-const TITOLO_VOCE: Record<string, string> = { fornitore: 'Fornitore', subagente: 'Subagente', cliente: 'Cliente', mese: 'Mese' };
+const TITOLO_VOCE: Record<string, string> = { fornitore: 'Mandante', subagente: 'Subagente', cliente: 'Cliente', mese: 'Mese' };
 const NOTE: Record<string, string> = {
-  xlsx: 'Foglio Riepilogo con i 4 numeri e il periodo precedente, un foglio per subagente, fornitore, cliente e mese con i totali a formule, l’elenco dei documenti.',
+  xlsx: 'Foglio Riepilogo con i 4 numeri e il periodo precedente, un foglio per subagente, mandante, cliente e mese con i totali a formule, l’elenco dei documenti.',
   pdf: 'Stesso contenuto e stessa impaginazione dell’Excel, da inviare o archiviare.',
   csv: 'Solo l’elenco dei documenti filtrati, separatore punto e virgola, per altri programmi.',
 };
@@ -151,7 +151,7 @@ export function VistaAnalisi() {
     };
     return [
       { id: 'f', etichetta: 'Fatturato dei clienti', valore: n.fatturato, variante: 'primario', dettagli: [varia('fatturato'), { testo: `${n.documenti} ${n.documenti === 1 ? 'fattura' : 'fatture'} · ${n.clienti} ${n.clienti === 1 ? 'cliente' : 'clienti'}` }] },
-      { id: 'p', etichetta: 'Provvigioni dai fornitori', valore: n.prese, variante: 'info', dettagli: [varia('prese'), { testo: n.fatturato ? pct(n.pct.prese_su_fatturato) + ' del fatturato' : '' }].filter((d) => d.testo) },
+      { id: 'p', etichetta: 'Provvigioni dai mandanti', valore: n.prese, variante: 'info', dettagli: [varia('prese'), { testo: n.fatturato ? pct(n.pct.prese_su_fatturato) + ' del fatturato' : '' }].filter((d) => d.testo) },
       { id: 's', etichetta: 'Provvigioni ai subagenti', valore: n.pagate, variante: 'attesa', dettagli: [varia('pagate'), { testo: n.prese ? pct(n.pct.pagate_su_prese) + ' delle provvigioni' : '' }].filter((d) => d.testo) },
       { id: 'm', etichetta: 'Margine Decobrands', valore: n.margine, variante: 'ok', dettagli: [varia('margine'), { testo: n.prese ? pct(n.pct.margine_su_prese) + ' delle provvigioni' : '' }].filter((d) => d.testo) },
     ];
@@ -163,7 +163,7 @@ export function VistaAnalisi() {
       cell: (x) => <><b>{x.nome}</b><span className="sec-riga">{x.documenti} {x.documenti === 1 ? 'fattura' : 'fatture'}{r !== 'cliente' && <> · {x.clienti} {x.clienti === 1 ? 'cliente' : 'clienti'}</>}</span></>,
     },
     { key: 'fatturato', header: 'Base provvigione', tipo: 'euro', totale: 'somma' },
-    { key: 'prese', header: 'Dai fornitori', tipo: 'euro', totale: 'somma' },
+    { key: 'prese', header: 'Dai mandanti', tipo: 'euro', totale: 'somma' },
     { key: 'pagate', header: 'Ai subagenti', tipo: 'euro', totale: 'somma' },
     { key: 'margine', header: 'Margine', tipo: 'euro', totale: 'somma' },
     { key: 'quota', header: 'Quota del fatturato', tipo: 'pct' },
@@ -179,7 +179,7 @@ export function VistaAnalisi() {
       cell: (x) => <>{x.nome}<span className="sec-riga">{x.fornitore} · {x.subagente}</span></>,
     },
     { key: 'fatturato', header: 'Base provvigione', tipo: 'euro', totale: 'somma' },
-    { key: 'prese', header: 'Dai fornitori', tipo: 'euro', totale: 'somma' },
+    { key: 'prese', header: 'Dai mandanti', tipo: 'euro', totale: 'somma' },
     { key: 'pagate', header: 'Ai subagenti', tipo: 'euro', totale: 'somma' },
     { key: 'margine', header: 'Margine', tipo: 'euro', totale: 'somma' },
   ];
@@ -204,7 +204,7 @@ export function VistaAnalisi() {
 
   return (
     <Pagina titolo="Analisi" testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
-      sottotitolo="Fatturato dei clienti, provvigioni dai fornitori e ai subagenti, margine Decobrands. Scegli periodo e filtri; un clic su un grafico o su una riga filtra tutta la pagina."
+      sottotitolo="Fatturato dei clienti, provvigioni dai mandanti e ai subagenti, margine Decobrands. Scegli periodo e filtri; un clic su un grafico o su una riga filtra tutta la pagina."
       azioni={[{ etichetta: 'Esporta', icona: 'scarica', variante: 'sec', consentito: true, disabilitato: !dati?.tabella.totale, titolo: dati?.tabella.totale ? '' : 'Nessun documento con questi filtri', onClick: () => setEsporta(true) }]}>
       <div className="pila" aria-busy={(!dati && sagome) || undefined}>
         <div className="barra-periodo barra-analisi">
@@ -217,7 +217,7 @@ export function VistaAnalisi() {
           </div>
           <FilterBar classe="filtri-entita" valori={{ ...valori, mesi: String(mesi) }} onChange={cambia} caricando={!dati} riepilogo={{ prima: [{ etichetta: 'Periodo', testo: periodoTesto }] }} campi={[
             { nome: 'mesi', tipo: 'segmenti', etichetta: 'Durata', nelRiepilogo: false, opzioni: [{ value: '3', label: '3 mesi' }, { value: '6', label: '6 mesi' }, { value: '12', label: '12 mesi' }] },
-            { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { limita: dati?.voci.fornitori ?? null, linea } },
+            { nome: 'fornitori', tipo: 'ricerca', entita: mandante, multipla: true, etichetta: 'Mandante', placeholder: 'Tutti i mandanti', contesto: { limita: dati?.voci.fornitori ?? null, linea } },
             { nome: 'subagenti', tipo: 'ricerca', entita: subagente, multipla: true, etichetta: 'Subagente', placeholder: 'Tutti i subagenti', contesto: { limita: dati?.voci.subagenti ?? null, tutti: true } },
             { nome: 'clienti', tipo: 'ricerca', entita: cliente, multipla: true, etichetta: 'Cliente', placeholder: 'Tutti i clienti', contesto: { limita: dati?.voci.clienti ?? null } },
           ]} />
@@ -243,12 +243,12 @@ export function VistaAnalisi() {
                 : <>
                   <div className={'griglia-bi' + (caricando ? ' in-aggiornamento' : '')}>
                     <Pannello titolo="Andamento" nota="provvigioni mese per mese">
-                      <Grafico tipo="bar" altezza={260} titolo="Provvigioni dai fornitori, ai subagenti e margine per mese"
+                      <Grafico tipo="bar" altezza={260} titolo="Provvigioni dai mandanti, ai subagenti e margine per mese"
                         etichette={dati.grafici.andamento.mesi.map(etichettaBreve)}
                         serie={dati.grafici.andamento.serie.map((s, i) => ({ ...s, colore: [COLORI_GRAFICI.primario, COLORI_GRAFICI.neutro, COLORI_GRAFICI.ok][i] }))} />
                     </Pannello>
-                    <Pannello titolo="Fatturato per fornitore" nota={scelteDi('fornitori').length ? 'clic su una voce scelta per toglierla' : 'clic per filtrare'}>
-                      <Grafico tipo="doughnut" altezza={260} titolo="Distribuzione del fatturato per fornitore"
+                    <Pannello titolo="Fatturato per mandante" nota={scelteDi('fornitori').length ? 'clic su una voce scelta per toglierla' : 'clic per filtrare'}>
+                      <Grafico tipo="doughnut" altezza={260} titolo="Distribuzione del fatturato per mandante"
                         etichette={dati.grafici.fornitori.etichette}
                         serie={[{ nome: 'Fatturato', valori: dati.grafici.fornitori.valori, colore: ['#0d6efd', '#6ea8fe', '#198754', '#75b798', '#ffc107', '#ffda6a', '#6f42c1', '#adb5bd'] }]}
                         evidenzia={scelteDi('fornitori').length ? evidenzia(dati.grafici.fornitori.chiavi, 'fornitori') : undefined}

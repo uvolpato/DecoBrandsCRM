@@ -351,7 +351,7 @@ function ReportSubagenti({ r }: { r: Report }) {
                 : <span className={x.delta >= 0 ? 'positivo' : 'negativo'}>{x.delta >= 0 ? '+' : '−'}{num(Math.abs(x.delta))}%</span>,
             },
           ]}
-          piede={'Margine = provvigioni dai fornitori meno la provvigione al subagente. Ultima colonna: provvigione al subagente ' + etPrec + '. Clic su un subagente a sinistra per il suo report.'} />
+          piede={'Margine = provvigioni dai mandanti meno la provvigione al subagente. Ultima colonna: provvigione al subagente ' + etPrec + '. Clic su un subagente a sinistra per il suo report.'} />
       </div>
     );
   }
@@ -417,7 +417,7 @@ function FinestraEsporta({ anno, trimestre, chiusa, subagenti, scelto, onChiudi,
   ];
   return (
     <Modale titolo={`Esporta la liquidazione del ${trimestre}° trimestre ${anno}`}
-      testo="Campi concordati: fornitore, numero e data documento, codice cliente, ragione sociale, importo, % e importo provvigionale."
+      testo="Campi concordati: mandante, numero e data documento, codice cliente, ragione sociale, importo, % e importo provvigionale."
       onChiudi={() => { if (!attesa) onChiudi(); }}
       piede={<>
         <button type="button" className="btn sec" onClick={onChiudi} disabled={attesa}>Annulla</button>

@@ -24,7 +24,7 @@ def apri(pg):
         pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
     pg.wait_for_selector('.accesso-scena.aperta')
 
-VIETATI = ('Nessun elemento', 'Nessuna pratica', 'Nessun cliente', 'Nessun fornitore', 'Nessun subagente',
+VIETATI = ('Nessun elemento', 'Nessuna pratica', 'Nessun cliente', 'Nessun mandante', 'Nessun subagente',
            'Nessun utente', 'Nessun documento fiscale', '0 elementi', 'Caricamento…')
 
 def vietati(pg):
@@ -171,9 +171,9 @@ with sync_playwright() as p:
     controlla(pg, 'Clienti', '.pannello .dettagli', ('sagome-clienti-1440.png',))
     pg.screenshot(path=str(USCITA / 'clienti-1440.png'))
 
-    vai(pg, 'Fornitori')
-    controlla(pg, 'Fornitori', '.schede-corpo .dt:not([data-sagoma]) tbody tr', ('sagome-fornitori-1440.png',))
-    pg.screenshot(path=str(USCITA / 'fornitori-1440.png'))
+    vai(pg, 'Mandanti')
+    controlla(pg, 'Mandanti', '.schede-corpo .dt:not([data-sagoma]) tbody tr', ('sagome-mandanti-1440.png',))
+    pg.screenshot(path=str(USCITA / 'mandanti-1440.png'))
 
     pg.set_viewport_size({'width': 768, 'height': 1024})
     vai(pg, 'Clienti'); pg.wait_for_timeout(300)

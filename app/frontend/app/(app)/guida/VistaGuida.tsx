@@ -126,7 +126,7 @@ function ArgomentoGuida({ g }: { g: Argomento }) {
 const CICLO = [
   ['Ogni giorno', 'Documenti', 'entrano, si leggono, si abbinano', 'arrivo', '/documenti'],
   ['Ogni giorno', 'Pratiche', 'ordine → conferma → fattura', 'pratiche', '/pratiche'],
-  ['Ogni mese', 'Bollettini', 'il fornitore riconosce, noi verifichiamo', 'bollettini', '/bollettini'],
+  ['Ogni mese', 'Bollettini', 'il mandante riconosce, noi verifichiamo', 'bollettini', '/bollettini'],
   ['Ogni trimestre', 'Liquidazioni', 'si paga ai subagenti', 'liquidazioni', '/liquidazioni'],
 ];
 
@@ -191,7 +191,7 @@ function Schema({ nome }: { nome: 'ciclo' | 'stati' | 'incassi' }) {
     <div className="guida-schema stati" role="img" aria-label="Stati della pratica">
       <div className="stato-nodo">
         <Stato v="info">Attesa conferma</Stato><span>arriva l’ordine</span>
-        <div className="ramo"><Stato v="errore">Conferma in ritardo</Stato><span>passati i giorni di attesa del fornitore</span></div>
+        <div className="ramo"><Stato v="errore">Conferma in ritardo</Stato><span>passati i giorni di attesa del mandante</span></div>
       </div>
       <span className="freccia" aria-hidden="true" />
       <div className="stato-nodo"><Stato v="primario">Confermata</Stato><span>arriva la conferma</span></div>

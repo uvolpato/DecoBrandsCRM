@@ -29,10 +29,10 @@ const LIVELLO: Record<string, { testo: string; v: Variante }> = {
 
 interface Documento {
   id: string; file_nome: string; file_tipo: string; tipo: string | null; numero: string | null;
-  numero_ordine_fornitore: string | null; data: string | null; fornitore_id: string | null; fornitore: string | null; codice_cliente: string | null;
+  numero_ordine_fornitore: string | null; data: string | null; mandante_id: string | null; fornitore: string | null; codice_cliente: string | null;
   cliente: string | null; importo: number | null; livello: string | null; stato: string; ricevuto_il: string;
   letto_il: string | null; controlli_n: number; confronto_n: number; manca_agenzia: boolean;
-  manca_rappresentanza: boolean; fornitore_da_integra: boolean; cliente_da_integra: boolean;
+  manca_rappresentanza: boolean; mandante_da_integra: boolean; cliente_da_integra: boolean;
 }
 interface Risposta {
   documenti: Documento[];
@@ -115,7 +115,7 @@ export function VistaDocumenti() {
 
   return (
     <Pagina titolo="Documenti" pieno
-      sottotitolo="Qui entrano tutti i documenti dei fornitori: ordini, conferme, fatture, note di credito e bollettini. Caricali, controlla i dati letti e abbinali: la pratica avanza da sola.">
+      sottotitolo="Qui entrano tutti i documenti dei mandanti: ordini, conferme, fatture, note di credito e bollettini. Caricali, controlla i dati letti e abbinali: la pratica avanza da sola.">
       <div className="colonne riempi" style={{ '--colonne': 'minmax(300px,0.85fr) minmax(0,2fr)' } as React.CSSProperties}>
         <Pannello titolo="Da controllare" nota={dati ? <>
           {dati.totale} {dati.totale === 1 ? 'documento' : 'documenti'}
@@ -170,14 +170,14 @@ export function VistaDocumenti() {
                   href: '/documenti/' + d.id,
                   titolo: inCoda || d.stato === 'errore' ? d.file_nome : (d.tipo ? TIPO[d.tipo] ?? d.tipo : 'Documento') + (d.numero ? ' ' + d.numero : d.tipo === 'pagamento' && d.data ? ' del ' + data(d.data) + (d.importo != null ? ' · ' + euro(d.importo) : '') : '') + (d.numero_ordine_fornitore && d.tipo !== 'ordine' ? ' · ordine ' + d.numero_ordine_fornitore : ''),
                   valore: inCoda ? '' : d.importo == null ? '' : euro(d.importo),
-                  sotto: inCoda ? 'arrivato il ' + quando(d.ricevuto_il) : (d.fornitore ?? 'fornitore non riconosciuto') + ' · caricato il ' + quando(d.ricevuto_il),
+                  sotto: inCoda ? 'arrivato il ' + quando(d.ricevuto_il) : (d.fornitore ?? 'mandante non riconosciuto') + ' · caricato il ' + quando(d.ricevuto_il),
                   stato: inCoda ? <Stato v="info">{d.stato === 'in_coda' ? 'In coda' : 'In lettura'}</Stato>
-                    : d.stato === 'errore' || l || d.confronto_n > 0 || d.manca_agenzia || d.manca_rappresentanza || d.fornitore_da_integra || d.cliente_da_integra ? <>
+                    : d.stato === 'errore' || l || d.confronto_n > 0 || d.manca_agenzia || d.manca_rappresentanza || d.mandante_da_integra || d.cliente_da_integra ? <>
                       {/* D-208 §19: un documento non letto dopo 3 tentativi si apre e si sistema a mano o si scarta */}
                       {d.stato === 'errore' ? <Stato v="errore">Non leggibile</Stato> : null}
                       {l ? <Stato v={l.v}>{l.testo}</Stato> : null}
                       {d.confronto_n > 0 ? <Stato v="attesa">{d.confronto_n} {d.confronto_n === 1 ? 'avviso' : 'avvisi'}</Stato> : null}
-                      {d.fornitore_da_integra ? <Stato v="info">Fornitore in Integra</Stato> : null}
+                      {d.mandante_da_integra ? <Stato v="info">Cliente di Integra non ancora mandante</Stato> : null}
                       {d.cliente_da_integra ? <Stato v="info">Cliente in Integra</Stato> : null}
                       {d.manca_rappresentanza ? <Stato v="attesa">Non rappresentato</Stato> : null}
                       {d.manca_agenzia ? <Stato v="attesa">Manca l’agenzia</Stato> : null}
@@ -200,7 +200,7 @@ export function VistaDocumenti() {
           </Informazioni>}>
             <Elenco voci={[
               { testo: <><b>Carica</b> il file qui a sinistra o con <b>Carica documenti</b> nella barra laterale, da qualsiasi pagina.</> },
-              { testo: <><b>Lettura automatica</b>: il sistema riconosce fornitore, tipo, numero, data, codice cliente e righe.</> },
+              { testo: <><b>Lettura automatica</b>: il sistema riconosce mandante, tipo, numero, data, codice cliente e righe.</> },
               { testo: <><b>Controlla</b> i dati letti e correggili se serve.</> },
               { testo: <><b>Abbina</b>: un ordine apre una nuova pratica; conferme, fatture e note di credito si agganciano alla pratica proposta; un bollettino si registra e si verifica riga per riga.</> },
             ]} />

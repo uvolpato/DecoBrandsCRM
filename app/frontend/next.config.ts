@@ -29,6 +29,13 @@ const config: NextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${process.env.BACKEND_URL ?? 'http://127.0.0.1:8002'}/api/:path*` }];
   },
+  // D-243 §19: la pagina «Fornitori» è ora «Mandanti»; il vecchio indirizzo rimanda lì.
+  async redirects() {
+    return [
+      { source: '/fornitori', destination: '/mandanti', permanent: true },
+      { source: '/fornitori/:id', destination: '/mandanti/:id', permanent: true },
+    ];
+  },
 };
 
 export default config;

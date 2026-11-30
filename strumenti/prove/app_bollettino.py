@@ -131,7 +131,7 @@ with sync_playwright() as p:
     gries = id_bollettino(pg, 'Gries', '2026-07')
     pg.goto(BASE + '/bollettini/' + gries); pg.wait_for_selector('.cerniera')
     # 15/11/2026: il fornitore nel sottotitolo e il cliente della riga sono link alle loro schede
-    ok(pg.locator('.testa .sotto a[href^="/fornitori/"]').count() == 1, 'bollettino: il fornitore è un link alla sua scheda')
+    ok(pg.locator('.testa .sotto a[href^="/mandanti/"]').count() == 1, 'bollettino: il fornitore è un link alla sua scheda')
     ok(pg.locator('.cerniera .c-riga a[href^="/clienti/"]').count() >= 1, 'bollettino: il cliente della riga è un link alla sua scheda')
     ok(tot(pg, '.cerniera-riepilogo .lato b') == 1918.50 and tot(pg, '.cerniera-riepilogo .lato.destro b') == 1951.20
        and tot(pg, '.cerniera-riepilogo .cucitura b') == -32.70, 'Gries luglio: totali 1.918,50 / 1.951,20 / -32,70')

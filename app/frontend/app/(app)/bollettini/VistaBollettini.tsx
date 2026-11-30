@@ -13,7 +13,7 @@ import { avviso, Informazioni, Stato, type Variante } from '@/componenti/Piccoli
 import { Sagoma, SagomaMatrice, useSagome } from '@/componenti/Sagoma';
 import { usePuo } from '@/componenti/Utente';
 import { api, caricaPdf } from '@/lib/api';
-import { fornitore } from '@/lib/entita';
+import { mandante } from '@/lib/entita';
 import { useEventi } from '@/lib/eventi';
 import { data, euro } from '@/lib/formati';
 import { useMemoria } from '@/lib/memoria';
@@ -131,7 +131,7 @@ export function VistaBollettini() {
   };
 
   return (
-    <Pagina titolo="Bollettini" testa={<SelettoreLinea valore={linea} onChange={setLinea} />} sottotitolo="Ogni mese ogni fornitore ci comunica le provvigioni che ci riconosce. Qui vedi quali sono arrivati e quali vanno ancora verificati."
+    <Pagina titolo="Bollettini" testa={<SelettoreLinea valore={linea} onChange={setLinea} />} sottotitolo="Ogni mese ogni mandante ci comunica le provvigioni che ci riconosce. Qui vedi quali sono arrivati e quali vanno ancora verificati."
       azioni={puo('provvigioni.modifica') ? [{ etichetta: 'Carica un bollettino', icona: 'carica', onClick: () => setCarica(true) }] : []}>
       <div className="pila" aria-busy={(!dati && sagome) || undefined}>
         <div className="barra-periodo">
@@ -143,13 +143,13 @@ export function VistaBollettini() {
           </div>
           <Informazioni titolo="Informazioni sui bollettini">
             <ul>
-              <li>Un bollettino è atteso per ogni mese chiuso in cui il fornitore ci ha fatturato qualcosa.</li>
+              <li>Un bollettino è atteso per ogni mese chiuso in cui il mandante ci ha fatturato qualcosa.</li>
               <li>Le righe si confrontano con quanto calcoliamo dalle pratiche: le differenze vanno accettate o contestate prima di chiudere il bollettino.</li>
               <li>Si vedono al massimo 6 mesi alla volta.</li>
             </ul>
           </Informazioni>
           <FilterBar valori={valori} onChange={setValori} caricando={sagome && !dati} riepilogo={{ prima: [{ etichetta: 'Periodo', testo: da && a ? etichetta(da) + ' – ' + etichetta(a) : '' }] }} campi={[
-            { nome: 'fornitori', tipo: 'ricerca', entita: fornitore, multipla: true, etichetta: 'Fornitore', placeholder: 'Tutti i fornitori', contesto: { linea } },
+            { nome: 'fornitori', tipo: 'ricerca', entita: mandante, multipla: true, etichetta: 'Mandante', placeholder: 'Tutti i mandanti', contesto: { linea } },
             {
               nome: 'vista', tipo: 'segmenti', etichetta: 'Vista', opzioni: [
                 { value: 'tutti', label: 'Tutti', n: dati?.conteggi.tutti },
@@ -164,8 +164,8 @@ export function VistaBollettini() {
         {errore && !dati ? <Pannello><div className="vuoto"><b>Bollettini non caricati</b>{errore}</div></Pannello>
           : !dati ? (sagome ? <SagomaMatrice righe={6} colonne={6} /> : null)
             : !dati.fornitori.length
-              ? <Pannello><div className="vuoto"><b>Nessun fornitore con qualcosa da fare in questo periodo</b>Scegli “Tutti” o cambia i mesi.</div></Pannello>
-              : <Matrice angolo="Fornitore" colonne={dati.colonne.map(etichetta)}
+              ? <Pannello><div className="vuoto"><b>Nessun mandante con qualcosa da fare in questo periodo</b>Scegli “Tutti” o cambia i mesi.</div></Pannello>
+              : <Matrice angolo="Mandante" colonne={dati.colonne.map(etichetta)}
                   righe={dati.fornitori.map((f) => ({ id: f.id, titolo: f.fornitore, sotto: 'paga sul ' + f.maturazione, celle: f.celle.map((c) => cella(c, f.id)) }))} />}
       </div>
 
@@ -192,7 +192,7 @@ function FinestraCarica({ linea, onChiudi, onCaricato }: { linea: string; onChiu
     const fornitore = String(fd.get('fornitore') ?? '');
     const anno = String(fd.get('anno') ?? '');
     const mese = String(fd.get('mese') ?? '');
-    if (!fornitore) { setErrore('Scegli il fornitore.'); return; }
+    if (!fornitore) { setErrore('Scegli il mandante.'); return; }
     if (!file) { setErrore('Scegli il PDF del bollettino.'); return; }
     setErrore(''); setAttesa(true);
     try {
@@ -203,7 +203,7 @@ function FinestraCarica({ linea, onChiudi, onCaricato }: { linea: string; onChiu
         id = Number(c.dati.id);
         setArrivo(id);
       }
-      const r = await api('bollettini', { fornitore_id: Number(fornitore), anno: Number(anno), mese: Number(mese), arrivo_id: id, linea });
+      const r = await api('bollettini', { mandante_id: Number(fornitore), anno: Number(anno), mese: Number(mese), arrivo_id: id, linea });
       if (!r.ok) { setErrore(r.messaggio); return; }
       avviso('Bollettino caricato: va verificato.');
       onCaricato();
@@ -219,7 +219,7 @@ function FinestraCarica({ linea, onChiudi, onCaricato }: { linea: string; onChiu
       <button type="submit" form="carica-bollettino" className="btn" disabled={attesa}>{attesa ? 'Attendi…' : 'Carica'}</button>
     </>}>
       <form id="carica-bollettino" className="modulo modulo-2" onSubmit={invia} noValidate>
-        <Campo nome="fornitore" etichetta="Fornitore" tipo="ricerca" entita={fornitore} largo />
+        <Campo nome="fornitore" etichetta="Mandante" tipo="ricerca" entita={mandante} largo />
         <Campo nome="mese" etichetta="Mese" tipo="select" valore={String(prima.getMonth() + 1)}
           opzioni={MESI.map((m, i) => ({ value: String(i + 1), label: m }))} />
         <Campo nome="anno" etichetta="Anno" tipo="select" valore={String(prima.getFullYear())}

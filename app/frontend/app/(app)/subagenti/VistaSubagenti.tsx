@@ -16,7 +16,7 @@ import { Sagoma, SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagom
 import { Schede } from '@/componenti/Schede';
 import { usePuo } from '@/componenti/Utente';
 import { api } from '@/lib/api';
-import { fornitore } from '@/lib/entita';
+import { mandante } from '@/lib/entita';
 import { useMemoria } from '@/lib/memoria';
 import { data as dataIt, oggi, pct } from '@/lib/formati';
 
@@ -40,7 +40,7 @@ interface Eccezione {
   id: string;
   subagente_id: string;
   subagente: string;
-  fornitore_id: string;
+  mandante_id: string;
   fornitore: string | null;
   sconto_min: number;
   pct_personale: number;
@@ -54,7 +54,7 @@ interface Percentuali {
 }
 interface FormEccezione {
   riga: Eccezione | null;
-  fornitore_id: string;
+  mandante_id: string;
   scaglioni: number[];
 }
 
@@ -122,21 +122,21 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
   }
 
   async function cambiaFornitore(id: string) {
-    setBozzaEccezione((b) => b ? { ...b, fornitore_id: id, scaglioni: [] } : b);
+    setBozzaEccezione((b) => b ? { ...b, mandante_id: id, scaglioni: [] } : b);
     if (!id) return;
-    const r = await api<Percentuali>('fornitori/' + id + '/percentuali?linea=' + linea);
+    const r = await api<Percentuali>('mandanti/' + id + '/percentuali?linea=' + linea);
     if (!r.ok) { avviso(r.messaggio, true); return; }
     const versione = r.dati.versioni.find((v) => v.in_vigore) ?? r.dati.versioni[0];
     const scaglioni = [...new Set((versione?.scaglioni ?? []).map((s) => s.sconto_min))].sort((a, b) => a - b);
-    setBozzaEccezione((b) => b && b.fornitore_id === id ? { ...b, scaglioni } : b);
+    setBozzaEccezione((b) => b && b.mandante_id === id ? { ...b, scaglioni } : b);
   }
 
   function nuovaEccezione() {
-    setBozzaEccezione({ riga: null, fornitore_id: '', scaglioni: [] });
+    setBozzaEccezione({ riga: null, mandante_id: '', scaglioni: [] });
   }
 
   function modificaEccezione(e: Eccezione) {
-    setBozzaEccezione({ riga: e, fornitore_id: e.fornitore_id, scaglioni: [e.sconto_min] });
+    setBozzaEccezione({ riga: e, mandante_id: e.mandante_id, scaglioni: [e.sconto_min] });
   }
 
   function campiEccezione(b: FormEccezione): CampoProps[] {
@@ -147,11 +147,11 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
       ];
     }
     return [
-      { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'ricerca', entita: fornitore, valore: b.fornitore_id, largo: true, contesto: { linea }, onCambia: (v) => void cambiaFornitore(v) },
+      { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'ricerca', entita: mandante, valore: b.mandante_id, largo: true, contesto: { linea }, onCambia: (v) => void cambiaFornitore(v) },
       {
         nome: 'sconto', etichetta: 'Sconto al cliente %', tipo: 'select',
         valore: b.scaglioni.length === 1 ? String(b.scaglioni[0]) : '',
-        opzioni: [{ value: '', label: b.scaglioni.length ? 'Scegli lo sconto' : 'Scegli prima il fornitore' }, ...b.scaglioni.map((s) => ({ value: String(s), label: pct(s) }))],
+        opzioni: [{ value: '', label: b.scaglioni.length ? 'Scegli lo sconto' : 'Scegli prima il mandante' }, ...b.scaglioni.map((s) => ({ value: String(s), label: pct(s) }))],
       },
       { nome: 'pct_personale', etichetta: 'Al subagente %', valore: '', aiuto: 'Da 0 a 100; 0 = nessuna provvigione su questo sconto.' },
       { nome: 'valido_dal', etichetta: 'Dal', tipo: 'data', valore: oggi() },
@@ -168,10 +168,10 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
       if (!r.ok) return r.messaggio;
       avviso('Eccezione salvata');
     } else {
-      if (!v.fornitore_id) return 'Scegli il fornitore dall’elenco.';
+      if (!v.mandante_id) return 'Scegli il mandante dall’elenco.';
       if (!v.sconto) return 'Scegli lo sconto.';
       const r = await api<Eccezione>('eccezioni', {
-        subagente_id: Number(u.id), fornitore_id: Number(v.fornitore_id), sconto_min: Number(v.sconto),
+        subagente_id: Number(u.id), mandante_id: Number(v.mandante_id), sconto_min: Number(v.sconto),
         pct_personale: Number(v.pct_personale), valido_dal: v.valido_dal, linea,
       });
       if (!r.ok) return r.messaggio;
@@ -195,7 +195,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
           </>}
         </>}>
         <Dettagli inColonne voci={[
-          { etichetta: 'Fornitore', valore: <Link href={'/fornitori/' + e.fornitore_id}>{e.fornitore ?? '—'}</Link> },
+          { etichetta: 'Mandante', valore: <Link href={'/mandanti/' + e.mandante_id}>{e.fornitore ?? '—'}</Link> },
           { etichetta: 'Sconto al cliente', valore: pct(e.sconto_min) },
           { etichetta: 'Al subagente', valore: pct(e.pct_personale) },
           { etichetta: 'Percentuale standard', valore: e.pct_standard == null ? '—' : pct(e.pct_standard) },
@@ -277,7 +277,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
           {puoCondizioni && <button type="button" className="btn sec piccolo" onClick={nuovaEccezione}>Aggiungi eccezione</button>}
         </div>
         <div className="riempi">
-          <Elenco voci={voci} vuoto="Nessuna: valgono le percentuali standard dei fornitori." />
+          <Elenco voci={voci} vuoto="Nessuna: valgono le percentuali standard dei mandanti." />
         </div>
       </div>
     );
@@ -363,7 +363,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
               <ul>
                 <li>La percentuale personale vale al posto di quella dello scaglione, nei giorni del suo periodo.</li>
                 <li>Non è legata a una versione delle percentuali: con le versioni nuove continua da sola.</li>
-                <li>Un cambio o una fine valgono da una data dopo l’ultima chiusura del fornitore.</li>
+                <li>Un cambio o una fine valgono da una data dopo l’ultima chiusura del mandante.</li>
               </ul>
             </Informazioni>,
           },

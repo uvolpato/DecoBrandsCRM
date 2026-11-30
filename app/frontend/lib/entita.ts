@@ -52,12 +52,12 @@ export function vociMenu<R>(ent: Entita<R>, ctx: Contesto, tutte: R[]) {
 import { api } from '@/lib/api';
 import { data } from '@/lib/formati';
 
-export const fornitore: Entita<any> = {
-  titolo: 'Fornitore',
+export const mandante: Entita<any> = {
+  titolo: 'Mandante',
   voci: async (ctx) => {
-    // D-236 §19: la ricerca vede solo i fornitori abilitati alla linea (predefinito Rappresentanza)
+    // D-243 §19: la ricerca vede solo i mandanti attivi (predefinito Rappresentanza)
     const linea = ctx.linea ?? 'rappresentanza';
-    const r = await api<any[]>('fornitori?solo_abilitati=1&linea=' + linea);
+    const r = await api<any[]>('mandanti?solo_abilitati=1&linea=' + linea);
     if (!r.ok) return [];
     return r.dati.map((f: any) => ({ id: f.id, nome: f.ragione_sociale ?? f.id, piva: f.piva }));
   },
@@ -66,10 +66,9 @@ export const fornitore: Entita<any> = {
   dettaglio: (r: any) => (r.piva ? 'P.IVA ' + r.piva : ''),
   cerca: (r: any) => (r.nome ?? '') + ' ' + (r.piva ?? ''),
   colonne: [
-    { key: 'nome', header: 'Fornitore', grow: true },
+    { key: 'nome', header: 'Mandante', grow: true },
     { key: 'piva', header: 'P.IVA' },
   ] as any,
-  integra: 'fornitore',
 };
 
 export const cliente: Entita<any> = {
@@ -77,7 +76,7 @@ export const cliente: Entita<any> = {
   voci: async (ctx) => {
     // D-229 §19: ricerca guidata — un solo campo su ragione sociale, P.IVA, codice, città, CAP e
     // nome della sede; ogni voce porta le sedi (indirizzo) e l'agente per mostrare «cliente → sede».
-    const q = ctx.fornitore_id ? '?fornitore_id=' + String(ctx.fornitore_id) : '';
+    const q = ctx.mandante_id ? '?mandante_id=' + String(ctx.mandante_id) : '';
     const r = await api<any[]>('clienti/ricerca' + q);
     if (!r.ok) return [];
     return r.dati.map((c: any) => ({
@@ -92,7 +91,7 @@ export const cliente: Entita<any> = {
   cerca: (r: any) => [r.nome ?? '', r.piva ?? '', r.codice_fornitore ?? '', r.citta ?? '', r.cap ?? '', r.sedi ?? ''].join(' '),
   colonne: (ctx) => [
     { key: 'nome', header: 'Cliente', grow: true },
-    ...(ctx.fornitore_id ? [{ key: 'codice_fornitore', header: 'Cod. cliente', cell: (r: any) => r.codice_fornitore || '' }] : []),
+    ...(ctx.mandante_id ? [{ key: 'codice_fornitore', header: 'Cod. cliente', cell: (r: any) => r.codice_fornitore || '' }] : []),
     { key: 'piva', header: 'P.IVA' },
   ] as any,
   integra: 'cliente',
@@ -139,7 +138,7 @@ export const documentoFornitore: Entita<any> = {
   titolo: 'Documento',
   voci: async (ctx) => {
     // il limite tiene i documenti più utili per la ricerca nel campo (che filtra fra le voci ricevute)
-    const p = new URLSearchParams({ fornitore_id: String(ctx.fornitore_id ?? ''), limite: '50' });
+    const p = new URLSearchParams({ mandante_id: String(ctx.mandante_id ?? ''), limite: '50' });
     if (ctx.mese) p.set('mese', String(ctx.mese));
     const r = await api<any[]>('documenti/cerca?' + p.toString());
     return r.ok ? r.dati : [];

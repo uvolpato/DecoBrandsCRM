@@ -24,7 +24,7 @@ const TIPO: Record<string, string> = {
 
 interface Scartato {
   id: string; scartato_il: string; da: string | null; tipo: string | null; numero: string | null;
-  cliente: string | null; fornitore: string | null; fornitore_id: string | null; file_nome: string;
+  cliente: string | null; fornitore: string | null; mandante_id: string | null; file_nome: string;
   motivo: string | null; nota: string | null; elimina_il: string | null;
 }
 interface Risposta {
@@ -103,7 +103,7 @@ export function VistaScartati() {
       key: 'documento', header: 'Documento', grow: true, cell: (x) => <>
         <b>{TIPO[x.tipo ?? 'altro'] ?? 'Documento'} {x.numero ?? ''}</b>
         <span className="sec-riga">
-          {x.fornitore_id ? <Link href={'/fornitori/' + x.fornitore_id}>{x.fornitore}</Link> : x.fornitore}
+          {x.mandante_id ? <Link href={'/mandanti/' + x.mandante_id}>{x.fornitore}</Link> : x.fornitore}
           {x.cliente ? ' · ' + x.cliente : ''}{x.file_nome ? ' · ' + x.file_nome : ''}
         </span>
       </>,
@@ -135,7 +135,7 @@ export function VistaScartati() {
             ...motivi.map((m) => ({ value: m.motivo, label: m.motivo, n: m.n })),
           ],
         },
-        { nome: 'q', tipo: 'cerca', etichetta: 'Ricerca', placeholder: 'Numero, fornitore o file' },
+        { nome: 'q', tipo: 'cerca', etichetta: 'Ricerca', placeholder: 'Numero, mandante o file' },
       ]} />
   );
 
@@ -165,7 +165,7 @@ export function VistaScartati() {
         <ConfermaGrave titolo={`Eliminare definitivamente ${(TIPO[conferma.tipo ?? 'altro'] ?? 'documento').toLowerCase()} ${conferma.numero ?? ''}?`}
           punti={[
             'Il file e i dati letti vengono cancellati e non si possono più recuperare.',
-            <>Fornitore: {conferma.fornitore ?? '—'} · File: {conferma.file_nome} · Scartato il {quando(conferma.scartato_il)}</>,
+            <>Mandante: {conferma.fornitore ?? '—'} · File: {conferma.file_nome} · Scartato il {quando(conferma.scartato_il)}</>,
           ]}
           etichettaCasella="Ho capito: non si può più recuperare"
           etichetta="Elimina"

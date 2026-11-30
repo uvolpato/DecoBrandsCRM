@@ -20,7 +20,7 @@ import { usePuo } from '@/componenti/Utente';
 import { PdfEvidenziato } from '@/componenti/PdfEvidenziato';
 import { Copiabile } from '@/componenti/Copiabile';
 import { api } from '@/lib/api';
-import { cliente as entitaCliente, fornitore as entitaFornitore, type Entita } from '@/lib/entita';
+import { cliente as entitaCliente, mandante as entitaMandante, type Entita } from '@/lib/entita';
 import { data, euro, euroSegno, pct } from '@/lib/formati';
 
 // Documento scelto nella pagina Documenti (F6-A4b, §7.9, D-15): pannello di destra con i dati
@@ -43,14 +43,14 @@ const titoloDoc = (tipo: string, numero: string | null, dataDoc: string | null, 
   numero ? `${TIPO[tipo] ?? tipo} ${numero}`
     : dataDoc ? `Pagamento del ${data(dataDoc)}${importo != null ? ' · ' + euro(importo) : ''}`
       : fileNome;
-const NOME_CAMPO: Record<string, string> = { numero: 'Numero', numero_ordine_fornitore: 'Ordine fornitore', data: 'Data', codice_cliente: 'Codice cliente', cliente: 'Cliente', piva_cliente: 'P.IVA cliente', piva_fornitore: 'P.IVA fornitore', fornitore: 'Fornitore letto', importo_totale: 'Importo', mese: 'Mese', anno: 'Anno', riferimento_fattura: 'Fattura stornata' };
+const NOME_CAMPO: Record<string, string> = { numero: 'Numero', numero_ordine_fornitore: 'Ordine mandante', data: 'Data', codice_cliente: 'Codice cliente', cliente: 'Cliente', piva_cliente: 'P.IVA cliente', piva_fornitore: 'P.IVA mandante', fornitore: 'Mandante letto', importo_totale: 'Importo', mese: 'Mese', anno: 'Anno', riferimento_fattura: 'Fattura stornata' };
 
 // D-172 §19: cosa succede davvero a «Rileggi il documento» (dal server documenti.ts `rileggi`):
 // torna `in_coda` con i tentativi azzerati e il lettore lo riprende, riscrivendo i campi letti.
 const PUNTI_RILEGGI: ReactNode[] = [
   'Il documento torna in coda e viene mandato di nuovo al servizio di lettura.',
   'Tutti i campi letti verranno riscritti, comprese le correzioni fatte a mano; quelle non salvate si perdono.',
-  'Fornitore, cliente e abbinamento verranno riconosciuti di nuovo.',
+  'Mandante, cliente e abbinamento verranno riconosciuti di nuovo.',
   'La lettura può richiedere qualche minuto: il documento resta in coda finché il servizio non lo riprende.',
 ];
 function ConfermaRileggi({ onRisposta }: { onRisposta: (si: boolean) => void }) {
@@ -101,8 +101,8 @@ const PRATICA: Entita = {
   titolo: 'Pratica',
   apriEtichetta: 'Apri la pratica in una nuova scheda',
   voci: async (ctx) => {
-    if (!ctx.fornitore_id) return [];
-    const p = new URLSearchParams({ fornitore_id: String(ctx.fornitore_id) });
+    if (!ctx.mandante_id) return [];
+    const p = new URLSearchParams({ mandante_id: String(ctx.mandante_id) });
     if (ctx.cliente_id) p.set('cliente_id', String(ctx.cliente_id)); // 15/11/2026: vincolo sul cliente del documento
     if (ctx.stato) p.set('stato', String(ctx.stato)); // D-177 §19: il filtro per stato lo applica il server (V12)
     const r = await api<Record<string, unknown>[]>('pratiche/cerca?' + p.toString());
@@ -132,7 +132,7 @@ interface Riga {
   spesa?: boolean | null;
 }
 interface Testata {
-  tipo: string | null; numero: string | null; data: string | null; fornitore_id: string | null;
+  tipo: string | null; numero: string | null; data: string | null; mandante_id: string | null;
   numero_ordine_fornitore: string | null;
   codice_cliente: string | null; cliente: string | null; cliente_id: string | null; piva_cliente: string | null; piva_fornitore: string | null; fornitore: string | null; importo: number | null;
   mese: number | null; anno: number | null; riferimento_fattura: string | null;
@@ -153,16 +153,16 @@ interface Proposta {
   esito: string; candidati: Candidato[]; importo: number;
   abbinamento: { cliente_id: string; cliente: string | null; codice: string | null } | null;
   cliente_riconosciuto: { cliente_id: string; ragione: string | null } | null;
-  agenzia_mancante: { cliente_id: string; fornitore_id: string; cliente: string | null; fornitore: string | null; codice_cliente: string | null; data: string | null } | null;
-  fornitore_da_integra: { id_integra: number; ragione_sociale: string | null; piva: string | null } | null;
+  agenzia_mancante: { cliente_id: string; mandante_id: string; cliente: string | null; fornitore: string | null; codice_cliente: string | null; data: string | null } | null;
+  mandante_da_integra: { id_integra: number; ragione_sociale: string | null; piva: string | null } | null;
   cliente_da_integra: { id_integra: number | null; ragione_sociale: string | null; piva: string | null; subagente: string | null; sconto: number | null } | null;
   manca_rappresentanza: { cliente: string | null; fornitore: string | null; codice_cliente: string | null } | null;
-  candidati_fornitore: CandidatoSoggetto[];
+  candidati_mandante: CandidatoSoggetto[];
   candidati_cliente: CandidatoSoggetto[];
   integra_non_raggiungibile: boolean;
-  pratica_ordine: { pratica: { id: string; numero: string; numero_ordine_fornitore: string; cliente: string | null; cliente_id: string; fornitore: string | null; fornitore_id: string; stato: string; data_ordine: string }; cliente_coincide: boolean | null } | null;
+  pratica_ordine: { pratica: { id: string; numero: string; numero_ordine_fornitore: string; cliente: string | null; cliente_id: string; fornitore: string | null; mandante_id: string; stato: string; data_ordine: string }; cliente_coincide: boolean | null } | null;
   doppio: { tipo: string; pratica_id: string; pratica_numero: string; documento_id: string; numero: string; data: string; importo: number; righe: number; cliente: string | null } | null;
-  fornitore_non_abilitato: { fornitore_id: string; fornitore: string | null; linea: string } | null;
+  fornitore_non_abilitato: { mandante_id: string; fornitore: string | null; linea: string } | null;
 }
 interface Dettaglio {
   id: string; file_nome: string; file_tipo: 'pdf' | 'jpg' | 'png'; stato: string; tipo: string | null;
@@ -176,7 +176,7 @@ interface Dettaglio {
   totali: { importo: number; provvigione: number };
   soglie: Soglie;
   // D-165: soggetto riconosciuto senza P.IVA e documento con P.IVA valida → suggerimento «Salva la P.IVA»
-  piva_da_salvare: { ruolo: 'cliente' | 'fornitore'; soggetto_id: string; ragione_sociale: string; piva: string }[];
+  piva_da_salvare: { ruolo: 'cliente' | 'mandante'; soggetto_id: string; ragione_sociale: string; piva: string }[];
   // D-175: corrispondenza codice cliente ↔ cliente associato, calcolata dal server (spunta/avviso)
   codice_cliente_esito: { stato: 'assente' | 'corrisponde' | 'altro_cliente' | 'senza_agenzia' | 'da_confermare'; cliente?: string | null; fornitore?: string | null };
   // ponte di Integra non interrogato o senza risposta: i candidati da importare non sono aggiornati
@@ -217,7 +217,7 @@ function EsitoCodiceCliente({ esito, codice }: { esito?: Dettaglio['codice_clien
   const testo = esito.stato === 'altro_cliente'
     ? `Il codice ${codice} presso ${esito.fornitore ?? ''} è di ${esito.cliente ?? ''}`
     : esito.stato === 'senza_agenzia'
-      ? `Codice cliente ${codice} non presente fra i clienti del fornitore`
+      ? `Codice cliente ${codice} non presente fra i clienti del mandante`
       : `Codice cliente ${codice}: agenzia dal vecchio CRM, da confermare`;
   return <span className="sec-riga" style={{ color: 'var(--attesa-testo)' }}><Icona nome="avviso" /> {testo}</span>;
 }
@@ -317,7 +317,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   const boll = t.tipo === 'bollettino' || doc.tipo === 'bollettino';
   const nomeFornitore = doc.fornitore?.nome ?? 'non riconosciuto';
   // fornitore riconosciuto: il nome è un link alla sua scheda (catena documento → fornitore, 15/11/2026)
-  const valoreFornitore = doc.fornitore?.id ? <Link href={'/fornitori/' + doc.fornitore.id}>{nomeFornitore}</Link> : nomeFornitore;
+  const valoreFornitore = doc.fornitore?.id ? <Link href={'/mandanti/' + doc.fornitore.id}>{nomeFornitore}</Link> : nomeFornitore;
   const n = punti(doc);
   const incerte = righeIncerte(doc);
   const etichettaTipo = t.tipo ? TIPO[t.tipo] ?? t.tipo : 'Documento';
@@ -480,7 +480,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
         conferma="Registra e verifica" colonne={2}
         testo="Dopo la registrazione lo confronti riga per riga con le nostre pratiche."
         campi={[
-          { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'ricerca', entita: entitaFornitore, largo: true, valore: t.fornitore_id ?? '',
+          { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'ricerca', entita: entitaMandante, largo: true, valore: t.mandante_id ?? '',
             testoIniziale: t.fornitore ? { q: t.fornitore, mostra: t.fornitore } : undefined,
             nomeIniziale: t.fornitore ?? undefined },
           { nome: 'mese', etichetta: 'Mese', tipo: 'select', valore: String(t.mese ?? ''), opzioni: MESI.map((m, i) => ({ value: String(i + 1), label: m })) },
@@ -488,10 +488,10 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
         ]}
         onChiudi={chiudi}
         onConferma={async (v) => {
-          const fornitoreId = v.fornitore_id || t.fornitore_id;
-          if (!fornitoreId) return 'Scegli il fornitore.';
+          const fornitoreId = v.mandante_id || t.mandante_id;
+          if (!fornitoreId) return 'Scegli il mandante.';
           const r = await api<{ id: string }>('bollettini', {
-            fornitore_id: Number(fornitoreId), anno: Number(v.anno), mese: Number(v.mese), arrivo_id: Number(id),
+            mandante_id: Number(fornitoreId), anno: Number(v.anno), mese: Number(v.mese), arrivo_id: Number(id),
           });
           if (!r.ok) return r.messaggio;
           avviso('Bollettino registrato: ora verificalo');
@@ -540,7 +540,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
             {punti.map(([nome, prima, dopo]) => <li key={nome}><b>{nome}</b>: {prima} → {dopo}</li>)}
           </ul>
         </>}
-        campi={[{ nome: 'motivo', etichetta: 'Motivo', valore: etichetta + ' aggiornato dal fornitore', largo: true }]}
+        campi={[{ nome: 'motivo', etichetta: 'Motivo', valore: etichetta + ' aggiornato dal mandante', largo: true }]}
         onChiudi={chiudi}
         onConferma={async (v) => {
           if (!v.motivo) return 'Scrivi il motivo della sostituzione.';
@@ -606,11 +606,11 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   ];
 
   const testata = boll ? [
-    { etichetta: 'Fornitore', valore: valoreFornitore },
+    { etichetta: 'Mandante', valore: valoreFornitore },
     { etichetta: 'Mese', valore: t.mese ? MESI[t.mese - 1] + ' ' + (t.anno ?? '') : '—' },
     { etichetta: 'Totale riconosciuto', valore: euro(d.proposta.importo) },
   ] : [
-    { etichetta: 'Fornitore', valore: valoreFornitore },
+    { etichetta: 'Mandante', valore: valoreFornitore },
     { etichetta: 'Tipo', valore: etichettaTipo },
     { etichetta: 'Data del documento', valore: data(t.data) },
     { etichetta: 'Cliente', valore: clienteAssociato
@@ -633,7 +633,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     setFinestra(
       <FormAgenzia
         cliente={{ id: am.cliente_id, nome: am.cliente }}
-        fornitoreFisso={{ id: am.fornitore_id, nome: am.fornitore ?? doc.fornitore?.nome ?? 'Fornitore' }}
+        fornitoreFisso={{ id: am.mandante_id, nome: am.fornitore ?? doc.fornitore?.nome ?? 'Mandante' }}
         iniziali={{ codice_cliente_fornitore: am.codice_cliente, valido_dal: am.data }}
         onSalvata={async () => { await carica(); onFatto?.(); }}
         onChiudi={chiudi}
@@ -643,16 +643,17 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
 
   /** D-111/D-133: il server importa il fornitore e collega il documento nella stessa transazione, così
    *  la proposta si ricalcola e compare «Mancano gli scaglioni» (D-113) senza perdere le righe lette. */
-  async function importaFornitore() {
-    const fd = doc.proposta.fornitore_da_integra;
+  async function importaMandante() {
+    const fd = doc.proposta.mandante_da_integra;
     if (!fd || importando) return;
     setImportando(true);
     try {
+      // D-243 §19: il mandante da Integra si cerca fra i clienti (il ruolo è quello del cliente)
       const r = await api<{ id: string }>('integra/importa', {
-        tipo: 'fornitore', id_integra: fd.id_integra, documento_id: Number(id),
+        tipo: 'cliente', id_integra: fd.id_integra, documento_id: Number(id),
       });
       if (!r.ok) { avviso(r.messaggio, true); return; }
-      avviso('Fornitore importato da Integra');
+      avviso('Cliente importato da Integra: aggiungilo in Mandanti');
       await carica();
       onFatto?.();
     } finally {
@@ -677,13 +678,13 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   }
 
   /** D-152: la persona sceglie il fornitore o il cliente fra i candidati proposti dal server. */
-  async function scegli(ruolo: 'fornitore' | 'cliente', cand: CandidatoSoggetto) {
+  async function scegli(ruolo: 'mandante' | 'cliente', cand: CandidatoSoggetto) {
     if (importando) return;
     setImportando(true);
     try {
       const r = await api<Dettaglio>('documenti/' + id + '/scegli', { ruolo, fonte: cand.fonte, id: cand.id });
       if (!r.ok) { avviso(r.messaggio, true); return; }
-      avviso((ruolo === 'fornitore' ? 'Fornitore' : 'Cliente') + ' collegato al documento');
+      avviso((ruolo === 'mandante' ? 'Mandante' : 'Cliente') + ' collegato al documento');
       await carica();
       onFatto?.();
     } finally {
@@ -692,14 +693,14 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   }
 
   function azione() {
-    const fd = doc.proposta.fornitore_da_integra;
+    const fd = doc.proposta.mandante_da_integra;
     const cd = doc.proposta.cliente_da_integra;
     const nr = doc.proposta.manca_rappresentanza;
     const fna = doc.proposta.fornitore_non_abilitato;
     // D-152: candidati da scegliere (il riconoscimento non è univoco)
-    const riquadroScelta = (ruolo: 'fornitore' | 'cliente', candidati: CandidatoSoggetto[]) => (
+    const riquadroScelta = (ruolo: 'mandante' | 'cliente', candidati: CandidatoSoggetto[]) => (
       <div className="pila">
-        <Nota>{ruolo === 'fornitore' ? 'Il fornitore letto non è univoco' : 'Il cliente letto non è univoco'}: scegli fra i candidati.</Nota>
+        <Nota>{ruolo === 'mandante' ? 'Il mandante letto non è univoco' : 'Il cliente letto non è univoco'}: scegli fra i candidati.</Nota>
         {doc.proposta.integra_non_raggiungibile && <Nota>Integra non raggiungibile: i candidati sono solo del CRM.</Nota>}
         <Elenco voci={candidati.map((c) => ({
           testo: <><b>{c.ragione_sociale ?? '—'}</b><span className="sec-riga">{[c.piva, c.citta, c.motivo, c.punteggio != null ? 'somiglianza ' + Math.round(c.punteggio * 100) + '%' : null].filter(Boolean).join(' · ')}</span></>,
@@ -716,12 +717,12 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
         </div>
       </div>
     );
-    if (doc.proposta.candidati_fornitore.length) return riquadroScelta('fornitore', doc.proposta.candidati_fornitore);
+    if (doc.proposta.candidati_mandante.length) return riquadroScelta('mandante', doc.proposta.candidati_mandante);
     if (doc.proposta.candidati_cliente.length) return riquadroScelta('cliente', doc.proposta.candidati_cliente);
     return (
       <>
         {fna && (
-          <Nota>Fornitore non abilitato alla {fna.linea === 'distribuzione' ? 'Distribuzione' : 'Rappresentanza'}: <Link href={'/fornitori/' + fna.fornitore_id}>abilitalo in Fornitori</Link> prima di creare la pratica.</Nota>
+          <Nota>Mandante non abilitato alla {fna.linea === 'distribuzione' ? 'Distribuzione' : 'Rappresentanza'}: <Link href={'/mandanti/' + fna.mandante_id}>abilitalo in Mandanti</Link> prima di creare la pratica.</Nota>
         )}
         {doc.integra === 'non_disponibile' && (
           <Nota>Integra non raggiungibile: i candidati da importare non sono aggiornati.</Nota>
@@ -734,18 +735,18 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
           </div>
         )}
         {doc.scaglioni_mancanti && doc.fornitore && !boll && !fd && ['ordine', 'conferma', 'fattura', 'nota_credito'].includes(t.tipo ?? '') && (
-          <Nota>Mancano gli scaglioni del fornitore: configurali nella <Link href={'/fornitori/' + doc.fornitore.id}>scheda del fornitore</Link> prima di aprire la pratica.</Nota>
+          <Nota>Mancano gli scaglioni del mandante: configurali nella <Link href={'/mandanti/' + doc.fornitore.id}>scheda del mandante</Link> prima di aprire la pratica.</Nota>
         )}
         {fd ? (
           <div className="pila">
-            <Nota>Il fornitore non è in anagrafica. In Integra c'è: <b>{fd.ragione_sociale ?? '—'}</b>{fd.piva ? `, P.IVA ${fd.piva}` : ''}.</Nota>
+            <Nota>Il mandante non è in anagrafica. In Integra c'è: <b>{fd.ragione_sociale ?? '—'}</b>{fd.piva ? `, P.IVA ${fd.piva}` : ''}.</Nota>
             <div className="azioni-riga">
-              <button type="button" className="btn primario" disabled={!puoImporta || importando} title={!puoImporta ? 'Serve il permesso di importare da Integra' : undefined} onClick={() => void importaFornitore()}>{importando ? 'Importo…' : 'Importa da Integra'}</button>
+              <button type="button" className="btn primario" disabled={!puoImporta || importando} title={!puoImporta ? 'Serve il permesso di importare da Integra' : undefined} onClick={() => void importaMandante()}>{importando ? 'Importo…' : 'Importa da Integra'}</button>
             </div>
           </div>
         ) : nr ? (
           <div className="pila">
-            <Nota>Questo fornitore non è rappresentato per questo cliente: senza agenzia il documento non entra in una pratica.</Nota>
+            <Nota>Questo mandante non è rappresentato per questo cliente: senza agenzia il documento non entra in una pratica.</Nota>
             <div className="azioni-riga">
               <button type="button" className="btn primario" disabled={!puoAgenzia} title={!puoAgenzia ? 'Serve il livello operatore in Dati' : undefined} onClick={configuraAgenzia}>Configura l’agenzia</button>
             </div>
@@ -764,7 +765,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
           </div>
         ) : doc.proposta.esito === 'manca_agenzia' ? (
           <div className="pila">
-            <Nota>Il cliente non ha un’agenzia con questo fornitore: senza, il documento non entra in una pratica. È normale al primo ordine.</Nota>
+            <Nota>Il cliente non ha un’agenzia con questo mandante: senza, il documento non entra in una pratica. È normale al primo ordine.</Nota>
             <div className="azioni-riga">
               <button type="button" className="btn primario" disabled={!puoAgenzia} title={!puoAgenzia ? 'Serve il livello operatore in Dati' : undefined} onClick={configuraAgenzia}>Configura l’agenzia</button>
             </div>
@@ -799,16 +800,16 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
             ) : (
               <>
                 {!ab && (doc.proposta.cliente_riconosciuto
-                  ? <Nota>Il codice {t.codice_cliente ?? '—'} non è abbinato a {nomeFornitore}, ma il cliente è <b>{doc.proposta.cliente_riconosciuto.ragione ?? ''}</b>. Aggiungi l’agenzia nella <Link href={'/clienti/' + doc.proposta.cliente_riconosciuto.cliente_id}>scheda del cliente</Link>, oppure scegli cliente e fornitore qui sotto.</Nota>
+                  ? <Nota>Il codice {t.codice_cliente ?? '—'} non è abbinato a {nomeFornitore}, ma il cliente è <b>{doc.proposta.cliente_riconosciuto.ragione ?? ''}</b>. Aggiungi l’agenzia nella <Link href={'/clienti/' + doc.proposta.cliente_riconosciuto.cliente_id}>scheda del cliente</Link>, oppure scegli cliente e mandante qui sotto.</Nota>
                   : doc.fornitore
-                    ? <Nota>Il codice {t.codice_cliente ?? '—'} non corrisponde a nessun cliente di {nomeFornitore}. Correggi il codice letto oppure scegli cliente e fornitore qui sotto.</Nota>
-                    : <Nota>Fornitore e codice cliente non letti: correggi i dati letti oppure scegli cliente e fornitore qui sotto.</Nota>)}
+                    ? <Nota>Il codice {t.codice_cliente ?? '—'} non corrisponde a nessun cliente di {nomeFornitore}. Correggi il codice letto oppure scegli cliente e mandante qui sotto.</Nota>
+                    : <Nota>Mandante e codice cliente non letti: correggi i dati letti oppure scegli cliente e mandante qui sotto.</Nota>)}
                 <Scelte voci={[{
                   titolo: (t.numero ?? 'Ordine') + ' · ' + (ab?.cliente ?? 'cliente da scegliere'),
                   sottotitolo: <Stato v="attesa">Nuova pratica</Stato>,
                   consigliata: true,
                   punti: [
-                    ab ? `codice cliente ${ab.codice ?? ''} = ${ab.cliente ?? ''}` : 'cliente e fornitore da scegliere',
+                    ab ? `codice cliente ${ab.codice ?? ''} = ${ab.cliente ?? ''}` : 'cliente e mandante da scegliere',
                     'con l’ordine nasce la pratica e parte l’attesa della conferma',
                   ],
                   azione: { etichetta: 'Apri la pratica', onClick: () => void seAffidabile(apriNuova) },
@@ -828,7 +829,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
               : t.codice_cliente
                 ? <Nota>{doc.fornitore
                   ? <>Il codice {t.codice_cliente} non corrisponde a nessun cliente di {nomeFornitore}. Scegli la pratica a mano oppure correggi il codice.</>
-                  : <>Fornitore e codice cliente non letti: scegli la pratica a mano oppure correggi il codice.</>}</Nota>
+                  : <>Mandante e codice cliente non letti: scegli la pratica a mano oppure correggi il codice.</>}</Nota>
                 // 15/11/2026: codice vuoto (es. il pagamento non ce l'ha) → niente rilievo se il cliente è già scelto
                 : !clienteAssociato && <Nota>Manca il codice cliente: scegli il cliente o la pratica a mano.</Nota>)}
             {doc.proposta.esito === 'doppio' && (doppio ? (
@@ -860,13 +861,13 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
             </div>
           </>
         )}
-        {!boll && doc.stato === 'da_controllare' && !['manca_agenzia', 'manca_rappresentanza', 'fornitore_da_integra', 'cliente_da_integra'].includes(doc.proposta.esito) && (
+        {!boll && doc.stato === 'da_controllare' && !['manca_agenzia', 'manca_rappresentanza', 'mandante_da_integra', 'cliente_da_integra'].includes(doc.proposta.esito) && (
           <div className="abbina-altra">
             <span className="testo-tenue">{clienteAssociato?.id
-              ? (t.fornitore_id ? `Oppure abbina a un’altra pratica di ${clienteAssociato.nome} con ${nomeFornitore}:` : `Oppure abbina a un’altra pratica di ${clienteAssociato.nome}:`)
-              : (t.fornitore_id ? `Oppure abbina a un’altra pratica di ${nomeFornitore}:` : 'Oppure abbina a un’altra pratica:')}</span>
-            <CampoRicerca entita={PRATICA} contesto={{ fornitore_id: t.fornitore_id, cliente_id: clienteAssociato?.id, stato: statoFiltro || undefined }}
-              vincoli={t.fornitore_id ? (clienteAssociato?.id ? `Pratiche di ${clienteAssociato.nome} con ${nomeFornitore}` : `Pratiche con ${nomeFornitore} · cliente non ancora scelto`) : undefined}
+              ? (t.mandante_id ? `Oppure abbina a un’altra pratica di ${clienteAssociato.nome} con ${nomeFornitore}:` : `Oppure abbina a un’altra pratica di ${clienteAssociato.nome}:`)
+              : (t.mandante_id ? `Oppure abbina a un’altra pratica di ${nomeFornitore}:` : 'Oppure abbina a un’altra pratica:')}</span>
+            <CampoRicerca entita={PRATICA} contesto={{ mandante_id: t.mandante_id, cliente_id: clienteAssociato?.id, stato: statoFiltro || undefined }}
+              vincoli={t.mandante_id ? (clienteAssociato?.id ? `Pratiche di ${clienteAssociato.nome} con ${nomeFornitore}` : `Pratiche con ${nomeFornitore} · cliente non ancora scelto`) : undefined}
               valore={altra} onChange={setAltra}
               apriVoce={(id) => '/pratiche/' + id + '?vista=sola'}
               segmenti={{ voci: STATI_ABBUNA, valore: statoFiltro, onCambia: setStatoFiltro }} />
@@ -910,8 +911,8 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     {
       id: 'azioni',
       etichetta: boll ? 'Cosa farne'
-        : doc.proposta.esito === 'fornitore_da_integra' ? 'Fornitore da importare'
-        : doc.proposta.esito === 'fornitore_da_scegliere' ? 'Fornitore da scegliere'
+        : doc.proposta.esito === 'mandante_da_integra' ? 'Mandante da importare'
+        : doc.proposta.esito === 'mandante_da_scegliere' ? 'Mandante da scegliere'
         : doc.proposta.esito === 'manca_rappresentanza' ? 'Configura l’agenzia'
         : doc.proposta.esito === 'cliente_da_integra' ? 'Cliente da importare'
         : doc.proposta.esito === 'cliente_da_scegliere' ? 'Cliente da scegliere'
@@ -929,7 +930,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   ];
 
   // D-178 §19: il filtro delle pratiche suggerite sta a destra della barra, solo quando ci sono candidate da proporre
-  const mostraFiltro = !boll && t.tipo !== 'ordine' && !doc.proposta.candidati_fornitore.length && !doc.proposta.candidati_cliente.length;
+  const mostraFiltro = !boll && t.tipo !== 'ordine' && !doc.proposta.candidati_mandante.length && !doc.proposta.candidati_cliente.length;
   // 15/11/2026: la tendina mostra il predefinito dal tipo finché l'utente non ne sceglie uno
   const filtroEffettivo = filtro || (t.tipo ? FILTRO_DAL_TIPO[t.tipo] ?? 'aperte' : 'aperte');
   const filtroTendina = mostraFiltro ? (
@@ -980,7 +981,7 @@ function PivaSuggerita({ id, suggerimenti }: { id: string; suggerimenti: Dettagl
       {visibili.map((s) => (
         <div key={s.ruolo} className="avviso-variazioni" role="status">
           <Icona nome="avviso" />
-          <span>Il {s.ruolo === 'cliente' ? 'cliente' : 'fornitore'} <b>{s.ragione_sociale}</b> non ha la P.IVA nel CRM: il documento riporta <b>{s.piva}</b>.</span>
+          <span>Il {s.ruolo === 'cliente' ? 'cliente' : 'mandante'} <b>{s.ragione_sociale}</b> non ha la P.IVA nel CRM: il documento riporta <b>{s.piva}</b>.</span>
           <button type="button" className="btn sec piccolo" disabled={attesa === s.ruolo}
             onClick={() => void (async () => {
               setAttesa(s.ruolo);
@@ -1006,7 +1007,7 @@ function PivaSuggerita({ id, suggerimenti }: { id: string; suggerimenti: Dettagl
  *  D-159: un'agenzia del vecchio CRM da confermare non apre da sola la pratica: si conferma o si configura. */
 /** D-162: dati del 409 `scaglione_mancante` (server), per aprire la finestra delle percentuali lì. */
 interface ScaglioneMancante {
-  fornitore_id: string;
+  mandante_id: string;
   fornitore: string;
   sconto: number;
   data: string;
@@ -1017,26 +1018,26 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
   const router = useRouter();
   const puoAgenzia = usePuo()('dati.modifica'); // D-106: l'agenzia si salva con dati.modifica
   const puoPercentuali = usePuo()('dati.condizioni'); // D-162: le percentuali sono del responsabile in Dati
-  const [fornitoreId, setFornitoreId] = useState(t.fornitore_id ?? '');
+  const [fornitoreId, setFornitoreId] = useState(t.mandante_id ?? '');
   const [clienteId, setClienteId] = useState(clienteIniziale);
   // D-158: coppia senza agenzia (dall'errore di abbina): il pulsante apre FormAgenzia
-  const [manca, setManca] = useState<{ cliente_id: string; fornitore_id: string } | null>(null);
-  const [agenzia, setAgenzia] = useState<{ cliente_id: string; cliente: string | null; fornitore_id: string; fornitore: string } | null>(null);
+  const [manca, setManca] = useState<{ cliente_id: string; mandante_id: string } | null>(null);
+  const [agenzia, setAgenzia] = useState<{ cliente_id: string; cliente: string | null; mandante_id: string; fornitore: string } | null>(null);
   // D-159: agenzia del vecchio CRM da confermare, con la coppia scelta per confermarla o configurarla
-  const [daConfermare, setDaConfermare] = useState<{ agenzia: Agenzia; cliente_id: string; fornitore_id: string } | null>(null);
-  const [modifica, setModifica] = useState<{ agenzia: Agenzia; cliente_id: string; cliente: string | null; fornitore_id: string; fornitore: string } | null>(null);
+  const [daConfermare, setDaConfermare] = useState<{ agenzia: Agenzia; cliente_id: string; mandante_id: string } | null>(null);
+  const [modifica, setModifica] = useState<{ agenzia: Agenzia; cliente_id: string; cliente: string | null; mandante_id: string; fornitore: string } | null>(null);
   // D-162: scaglione del fornitore mancante, con la coppia scelta per configurare le percentuali lì
-  const [scaglione, setScaglione] = useState<{ d: ScaglioneMancante; cliente_id: string; fornitore_id: string } | null>(null);
-  const [configuraPct, setConfiguraPct] = useState<{ d: ScaglioneMancante; cliente_id: string; fornitore_id: string } | null>(null);
+  const [scaglione, setScaglione] = useState<{ d: ScaglioneMancante; cliente_id: string; mandante_id: string } | null>(null);
+  const [configuraPct, setConfiguraPct] = useState<{ d: ScaglioneMancante; cliente_id: string; mandante_id: string } | null>(null);
   // D-170 §19: lasciare la finestra (link del pallino) con una scelta già fatta chiede conferma
   const [conferma, setConferma] = useState<{ risolvi: (si: boolean) => void } | null>(null);
   const linkConferma = () => new Promise<boolean>((risolvi) => setConferma({ risolvi }));
 
   async function apriAgenzia() {
     if (!manca) return;
-    const r = await api<{ cliente: string | null; fornitore: string | null }>('clienti/' + manca.cliente_id + '/agenzia-nuova?fornitore_id=' + manca.fornitore_id);
+    const r = await api<{ cliente: string | null; fornitore: string | null }>('clienti/' + manca.cliente_id + '/agenzia-nuova?mandante_id=' + manca.mandante_id);
     if (!r.ok) { avviso(r.messaggio, true); return; }
-    setAgenzia({ cliente_id: manca.cliente_id, cliente: r.dati.cliente, fornitore_id: manca.fornitore_id, fornitore: r.dati.fornitore ?? 'Fornitore' });
+    setAgenzia({ cliente_id: manca.cliente_id, cliente: r.dati.cliente, mandante_id: manca.mandante_id, fornitore: r.dati.fornitore ?? 'Mandante' });
   }
 
   /** Apre la pratica (abbina l'ordine). Ritorna il messaggio d'errore o niente; al 409 dell'agenzia
@@ -1044,20 +1045,20 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
   async function apri(cliente: string, fornitore: string, primoDocumentoConferma?: boolean) {
     const r = await api<{ pratica: { id: string; numero: string } }>('documenti/' + id + '/abbina', {
       tipo: 'ordine', numero: t.numero, data: t.data, importo: t.importo ?? undefined,
-      cliente_id: Number(cliente), fornitore_id: Number(fornitore),
+      cliente_id: Number(cliente), mandante_id: Number(fornitore),
       ...(primoDocumentoConferma !== undefined ? { primo_documento_conferma: primoDocumentoConferma } : {}),
     });
     if (!r.ok) {
       const d = r.dati as { code?: string; agenzia?: Agenzia; scaglione?: ScaglioneMancante } | null;
       if (r.stato === 409 && d?.code === 'agenzia_da_confermare' && d.agenzia) {
-        setDaConfermare({ agenzia: d.agenzia, cliente_id: cliente, fornitore_id: fornitore });
+        setDaConfermare({ agenzia: d.agenzia, cliente_id: cliente, mandante_id: fornitore });
         return r.messaggio;
       }
       if (r.stato === 409 && d?.code === 'scaglione_mancante' && d.scaglione) {
-        setScaglione({ d: d.scaglione, cliente_id: cliente, fornitore_id: fornitore });
+        setScaglione({ d: d.scaglione, cliente_id: cliente, mandante_id: fornitore });
         return r.messaggio;
       }
-      if (r.stato === 409 && /agenzia/.test(r.messaggio)) setManca({ cliente_id: cliente, fornitore_id: fornitore });
+      if (r.stato === 409 && /agenzia/.test(r.messaggio)) setManca({ cliente_id: cliente, mandante_id: fornitore });
       return r.messaggio;
     }
     avviso('Aperta la pratica ' + r.dati.pratica.numero);
@@ -1069,7 +1070,7 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
     const r = await api('clienti/' + daConfermare.cliente_id + '/agenzie/' + daConfermare.agenzia.id + '/conferma', {});
     if (!r.ok) { avviso(r.messaggio, true); return; }
     setDaConfermare(null);
-    await apri(daConfermare.cliente_id, daConfermare.fornitore_id);
+    await apri(daConfermare.cliente_id, daConfermare.mandante_id);
   }
 
   function configura() {
@@ -1078,8 +1079,8 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
       agenzia: daConfermare.agenzia,
       cliente_id: daConfermare.cliente_id,
       cliente: null,
-      fornitore_id: daConfermare.fornitore_id,
-      fornitore: t.fornitore ?? 'Fornitore',
+      mandante_id: daConfermare.mandante_id,
+      fornitore: t.fornitore ?? 'Mandante',
     });
   }
 
@@ -1088,12 +1089,12 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
       <FormAgenzia
         cliente={{ id: modifica.cliente_id, nome: modifica.cliente }}
         agenzia={modifica.agenzia}
-        fornitoreFisso={{ id: modifica.fornitore_id, nome: modifica.fornitore }}
+        fornitoreFisso={{ id: modifica.mandante_id, nome: modifica.fornitore }}
         bloccati={['cliente', 'fornitore', 'codice']}
         onSalvata={() => {
           const dc = modifica;
           setModifica(null); setDaConfermare(null); setManca(null); onFatto?.();
-          void apri(dc.cliente_id, dc.fornitore_id);
+          void apri(dc.cliente_id, dc.mandante_id);
         }}
         onChiudi={() => setModifica(null)}
       />
@@ -1104,7 +1105,7 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
     return (
       <FormAgenzia
         cliente={{ id: agenzia.cliente_id, nome: agenzia.cliente }}
-        fornitoreFisso={{ id: agenzia.fornitore_id, nome: agenzia.fornitore }}
+        fornitoreFisso={{ id: agenzia.mandante_id, nome: agenzia.fornitore }}
         iniziali={{ codice_cliente_fornitore: t.codice_cliente, valido_dal: t.data }}
         bloccati={['cliente', 'fornitore', 'codice']}
         onSalvata={() => { setAgenzia(null); setManca(null); onFatto?.(); }}
@@ -1117,7 +1118,7 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
   if (configuraPct) {
     return (
       <FormPercentuali
-        idFornitore={configuraPct.d.fornitore_id}
+        idFornitore={configuraPct.d.mandante_id}
         ragioneSociale={configuraPct.d.fornitore}
         validoDal={configuraPct.d.data}
         validoDalFisso
@@ -1126,7 +1127,7 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
         onSalvata={() => {
           const s = configuraPct;
           setConfiguraPct(null); setScaglione(null); setManca(null); onFatto?.();
-          void apri(s.cliente_id, s.fornitore_id);
+          void apri(s.cliente_id, s.mandante_id);
         }}
         onChiudi={() => setConfiguraPct(null)}
       />
@@ -1137,21 +1138,21 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
     <>
     <FormModal titolo="Apri la pratica" conferma="Apri la pratica" colonne={2}
       testo={<>
-        La pratica nasce dall’ordine. Cliente e fornitore servono per l’agenzia e la provvigione.
+        La pratica nasce dall’ordine. Cliente e mandante servono per l’agenzia e la provvigione.
         <PivaSuggerita id={id} suggerimenti={pivaDaSalvare} />
       </>}
       campi={[
-        { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'ricerca', entita: entitaFornitore, largo: true, valore: fornitoreId,
+        { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'ricerca', entita: entitaMandante, largo: true, valore: fornitoreId,
           testoIniziale: t.fornitore ? { q: t.fornitore, mostra: t.fornitore } : undefined,
           nomeIniziale: t.fornitore ?? undefined,
-          onCambia: (v) => setFornitoreId(v), link: (id) => '/fornitori/' + id, linkConferma },
+          onCambia: (v) => setFornitoreId(v), link: (id) => '/mandanti/' + id, linkConferma },
         { nome: 'cliente_id', etichetta: 'Cliente', tipo: 'ricerca', entita: entitaCliente, largo: true, valore: clienteId,
-          contesto: { fornitore_id: fornitoreId, codice_cliente: t.codice_cliente },
+          contesto: { mandante_id: fornitoreId, codice_cliente: t.codice_cliente },
           testoIniziale: t.cliente ? { q: t.cliente, mostra: t.cliente } : undefined,
           nomeIniziale: t.cliente ?? undefined,
           onCambia: (v) => setClienteId(v), link: (id) => '/clienti/' + id, linkConferma },
         { nome: 'primo_documento_conferma', etichetta: 'Vale come conferma', tipo: 'select', valore: '', largo: true, opzioni: [
-          { value: '', label: 'Come il fornitore' },
+          { value: '', label: 'Come il mandante' },
           { value: 'true', label: 'Sì, è già la conferma' },
           { value: 'false', label: 'No' },
         ] },
@@ -1188,8 +1189,8 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
       ) : null}
       onChiudi={onChiudi}
       onConferma={async (v) => {
-        const fornitoreIdFinale = v.fornitore_id || t.fornitore_id;
-        if (!v.cliente_id || !fornitoreIdFinale) return 'Scegli cliente e fornitore.';
+        const fornitoreIdFinale = v.mandante_id || t.mandante_id;
+        if (!v.cliente_id || !fornitoreIdFinale) return 'Scegli cliente e mandante.';
         const primoDocumentoConferma = v.primo_documento_conferma === 'true' ? true : v.primo_documento_conferma === 'false' ? false : undefined;
         return apri(v.cliente_id, fornitoreIdFinale, primoDocumentoConferma);
       }} />
@@ -1204,7 +1205,7 @@ interface BozzaRiga {
   sconto: string; numero_fattura: string; data_fattura: string; provvigione: string; spesa: boolean;
 }
 interface Bozza {
-  testata: { tipo: string; numero: string; numero_ordine_fornitore: string; data: string; fornitore_id: string; codice_cliente: string; cliente: string; cliente_id: string; piva_cliente: string; piva_fornitore: string; fornitore: string; importo: string; mese: string; anno: string; riferimento_fattura: string };
+  testata: { tipo: string; numero: string; numero_ordine_fornitore: string; data: string; mandante_id: string; codice_cliente: string; cliente: string; cliente_id: string; piva_cliente: string; piva_fornitore: string; fornitore: string; importo: string; mese: string; anno: string; riferimento_fattura: string };
   righe: BozzaRiga[];
 }
 const RIGA_KEYS = ['codice', 'descrizione', 'quantita', 'prezzo', 'importo', 'sconto', 'numero_fattura', 'data_fattura', 'provvigione'] as const;
@@ -1253,7 +1254,7 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
     testata: {
       tipo: d.testata.tipo ?? 'altro', numero: d.testata.numero ?? '', data: d.testata.data ?? '',
       numero_ordine_fornitore: d.testata.numero_ordine_fornitore ?? '',
-      fornitore_id: d.testata.fornitore_id ?? '', codice_cliente: d.testata.codice_cliente ?? '',
+      mandante_id: d.testata.mandante_id ?? '', codice_cliente: d.testata.codice_cliente ?? '',
       cliente: d.testata.cliente ?? '', cliente_id: d.testata.cliente_id ?? d.proposta.abbinamento?.cliente_id ?? d.proposta.cliente_riconosciuto?.cliente_id ?? '', piva_cliente: d.testata.piva_cliente ?? '', piva_fornitore: d.testata.piva_fornitore ?? '', fornitore: d.testata.fornitore ?? '',
       importo: d.testata.importo == null ? '' : String(d.testata.importo),
       mese: d.testata.mese == null ? '' : String(d.testata.mese), anno: d.testata.anno == null ? '' : String(d.testata.anno),
@@ -1386,9 +1387,9 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
     setErrore(''); setAttesa(true);
     try {
       const testata = boll
-        ? { tipo: 'bollettino', fornitore_id: b.testata.fornitore_id || null, fornitore: b.testata.fornitore, mese: b.testata.mese || null, anno: b.testata.anno || null }
+        ? { tipo: 'bollettino', mandante_id: b.testata.mandante_id || null, fornitore: b.testata.fornitore, mese: b.testata.mese || null, anno: b.testata.anno || null }
         : {
-          tipo: b.testata.tipo, numero: b.testata.numero, data: b.testata.data, fornitore_id: b.testata.fornitore_id || null,
+          tipo: b.testata.tipo, numero: b.testata.numero, data: b.testata.data, mandante_id: b.testata.mandante_id || null,
           numero_ordine_fornitore: b.testata.numero_ordine_fornitore,
           fornitore: b.testata.fornitore, piva_cliente: b.testata.piva_cliente, piva_fornitore: b.testata.piva_fornitore,
           codice_cliente: b.testata.codice_cliente, cliente: b.testata.cliente, cliente_id: b.testata.cliente_id || null, importo: b.testata.importo,
@@ -1479,9 +1480,9 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
             <h3>Testata</h3>
             {boll ? (
               <div className="griglia-letti">
-                {campoSi('fornitore_id', 'Fornitore',
-                  <CampoRicerca entita={entitaFornitore} valore={b.testata.fornitore_id} onChange={(v) => t('fornitore_id', v)} testoIniziale={lettoFornitore} link={(id) => '/fornitori/' + id} />)}
-                {campoSi('fornitore', 'Fornitore letto',
+                {campoSi('mandante_id', 'Mandante',
+                  <CampoRicerca entita={entitaMandante} valore={b.testata.mandante_id} onChange={(v) => t('mandante_id', v)} testoIniziale={lettoFornitore} link={(id) => '/mandanti/' + id} />)}
+                {campoSi('fornitore', 'Mandante letto',
                   <input data-campo="fornitore" value={b.testata.fornitore} onFocus={() => setCampo('fornitore')} onChange={(e) => t('fornitore', e.target.value)} />)}
                 {campoSi('mese', 'Mese',
                   <select data-campo="mese" value={b.testata.mese} onFocus={() => setCampo('mese')} onChange={(e) => t('mese', e.target.value)}>
@@ -1499,7 +1500,7 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
                     </select>, true)}
                   {campoSi('numero', b.testata.tipo === 'pagamento' ? 'Riferimento (facoltativo)' : 'Numero',
                     <input data-campo="numero" value={b.testata.numero} onFocus={() => setCampo('numero')} onChange={(e) => t('numero', e.target.value)} />)}
-                  <CampoLetto x={af.get('numero_ordine_fornitore')} etichetta="Ordine fornitore" verificato={verificato('numero_ordine_fornitore')} onConferma={() => conferma('numero_ordine_fornitore')} soglie={d.soglie}
+                  <CampoLetto x={af.get('numero_ordine_fornitore')} etichetta="Ordine mandante" verificato={verificato('numero_ordine_fornitore')} onConferma={() => conferma('numero_ordine_fornitore')} soglie={d.soglie}
                     sopra={!b.testata.numero_ordine_fornitore.trim() && d.lettura_grezza ? (
                       <button type="button" className="btn testo piccolo" disabled={ricavando} onClick={() => void ricavaOrdine()}
                         title="Ricava il numero d’ordine dal testo già letto">
@@ -1523,7 +1524,7 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
                   <button type="button" className="btn-arrow" aria-label="Cerca il cliente letto" title="Cerca il cliente letto"
                     disabled={!b.testata.cliente.trim() || !!b.testata.cliente_id} onClick={() => setCercaCliente((n) => n + 1)}>›</button>
                   {campoSi('cliente_id', 'Cliente',
-                    <CampoRicerca entita={entitaCliente} contesto={{ fornitore_id: b.testata.fornitore_id, codice_cliente: b.testata.codice_cliente }} valore={b.testata.cliente_id} onChange={(v) => t('cliente_id', v)} cerca={{ q: b.testata.cliente, n: cercaCliente }} link={(id) => '/clienti/' + id} linkConferma={linkConferma}
+                    <CampoRicerca entita={entitaCliente} contesto={{ mandante_id: b.testata.mandante_id, codice_cliente: b.testata.codice_cliente }} valore={b.testata.cliente_id} onChange={(v) => t('cliente_id', v)} cerca={{ q: b.testata.cliente, n: cercaCliente }} link={(id) => '/clienti/' + id} linkConferma={linkConferma}
                       onScelto={(r) => { const c = r as { piva?: string }; if (!b.testata.piva_cliente.trim()) t('piva_cliente', c.piva ?? ''); }} />)}
                   {campoSi('codice_cliente', 'Codice cliente',
                     <input data-campo="codice_cliente" value={b.testata.codice_cliente} onFocus={() => setCampo('codice_cliente')} onChange={(e) => t('codice_cliente', e.target.value)} />)}
@@ -1531,13 +1532,13 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
                     <input data-campo="piva_cliente" value={b.testata.piva_cliente} onFocus={() => setCampo('piva_cliente')} onChange={(e) => t('piva_cliente', e.target.value)} />)}
                 </div>
                 <div className="riga-letti fornitore">
-                  {campoSi('fornitore', 'Fornitore letto',
+                  {campoSi('fornitore', 'Mandante letto',
                     <input data-campo="fornitore" value={b.testata.fornitore} onFocus={() => setCampo('fornitore')} onChange={(e) => t('fornitore', e.target.value)} />)}
-                  <button type="button" className="btn-arrow" aria-label="Cerca il fornitore letto" title="Cerca il fornitore letto"
-                    disabled={!b.testata.fornitore.trim() || !!b.testata.fornitore_id} onClick={() => setCercaFornitore((n) => n + 1)}>›</button>
-                  {campoSi('fornitore_id', 'Fornitore',
-                    <CampoRicerca entita={entitaFornitore} valore={b.testata.fornitore_id} onChange={(v) => t('fornitore_id', v)} cerca={{ q: b.testata.fornitore, n: cercaFornitore }} link={(id) => '/fornitori/' + id} linkConferma={linkConferma} />)}
-                  {campoSi('piva_fornitore', 'P.IVA fornitore',
+                  <button type="button" className="btn-arrow" aria-label="Cerca il mandante letto" title="Cerca il mandante letto"
+                    disabled={!b.testata.fornitore.trim() || !!b.testata.mandante_id} onClick={() => setCercaFornitore((n) => n + 1)}>›</button>
+                  {campoSi('mandante_id', 'Mandante',
+                    <CampoRicerca entita={entitaMandante} valore={b.testata.mandante_id} onChange={(v) => t('mandante_id', v)} cerca={{ q: b.testata.fornitore, n: cercaFornitore }} link={(id) => '/mandanti/' + id} linkConferma={linkConferma} />)}
+                  {campoSi('piva_fornitore', 'P.IVA mandante',
                     <input data-campo="piva_fornitore" value={b.testata.piva_fornitore} onFocus={() => setCampo('piva_fornitore')} onChange={(e) => t('piva_fornitore', e.target.value)} />)}
                 </div>
               </>

@@ -50,7 +50,7 @@ with sync_playwright() as p:
     ok(argomenti(pg) == 1 and 'Bollettini' in pg.locator('.selezionabile').inner_text(), 'la ricerca trova un pulsante: «Prepara la contestazione» → Bollettini')
     pg.click('.selezionabile a:has-text("Bollettini")'); pg.wait_for_function("location.pathname === '/guida/bollettini'")
     pg.wait_for_selector('.guida-finestra')
-    ok(titolo(pg) == 'Bollettini' and 'Ogni mese ogni fornitore comunica' in pg.locator('.guida-sintesi').inner_text(), 'argomento aperto: sintesi')
+    ok(titolo(pg) == 'Bollettini' and 'Ogni mese ogni mandante comunica' in pg.locator('.guida-sintesi').inner_text(), 'argomento aperto: sintesi')
     ok(pg.input_value('.filtri input[type=search]') == 'Prepara la contestazione', 'la ricerca resta passando da un argomento all’altro')
     ok(pg.locator('.guida-finestra:has-text("Sollecito · Contestazione")').count() == 1 and 'si apre da' in pg.locator('.guida-finestra').first.inner_text(), 'finestre: si apre da, campi, pulsanti')
     pg.fill('.filtri input[type=search]', ''); pg.wait_for_timeout(200)

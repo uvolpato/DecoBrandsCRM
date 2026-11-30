@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
-import { fornitore, subagente } from '@/lib/entita';
+import { mandante, subagente } from '@/lib/entita';
 import { oggi } from '@/lib/formati';
 import type { CampoProps } from './Campo';
 import { FormModal } from './FormModal';
@@ -20,7 +20,7 @@ export interface Agenzia {
   subagente_id: string | null;
   subagente: string | null;
   subagente_codice: string | null;
-  fornitore_id: string;
+  mandante_id: string;
   fornitore: string | null;
   codice_cliente_fornitore: string | null;
   sconto: number;
@@ -35,7 +35,7 @@ export interface Agenzia {
 interface Fornitore { id: string; ragione_sociale: string | null; }
 interface Subagente { id: string; codice: string; nome: string; cognome: string; }
 /** Sconti degli scaglioni in vigore, calcolati dal server (R2-06, V12). */
-interface ScontiFornitore { fornitore_id: string; sconti: number[]; }
+interface ScontiFornitore { mandante_id: string; sconti: number[]; }
 /** Riga dello storico dei legami (D-112): propone subagente, codice e sconto del vecchio CRM. */
 interface RigaStorico {
   id: string;
@@ -69,7 +69,7 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
   // sconti in vigore per fornitore (V12) e fornitore scelto (o fisso dal documento): servono all'aiuto
   // dello sconto, che mostra gli scaglioni del fornitore scelto e non di tutti (15/11/2026).
   const [sconti, setSconti] = useState<Map<string, number[]>>(new Map());
-  const [fornitoreScelto, setFornitoreScelto] = useState<string>(fornitoreFisso?.id ?? agenzia?.fornitore_id ?? '');
+  const [fornitoreScelto, setFornitoreScelto] = useState<string>(fornitoreFisso?.id ?? agenzia?.mandante_id ?? '');
   // subagente scelto: se vuoto, pct_subagente e regola_mensile si disattivano (provvigione tutta di Decobrands)
   const [subagenteScelto, setSubagenteScelto] = useState<string>(agenzia?.subagente_id ?? '');
   const [errore, setErrore] = useState('');
@@ -109,16 +109,16 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
     void (async () => {
       // V12: fornitori, subagenti e sconti in vigore si rileggono dal server a ogni apertura
       const [f, s, sc] = await Promise.all([
-        api<Fornitore[]>('fornitori'),
+        api<Fornitore[]>('mandanti'),
         api<Subagente[]>('subagenti'),
-        api<ScontiFornitore[]>('fornitori/sconti-in-vigore' + (linea ? '?linea=' + linea : '')),
+        api<ScontiFornitore[]>('mandanti/sconti-in-vigore' + (linea ? '?linea=' + linea : '')),
       ]);
       if (!vivo) return;
       if (!f.ok || !s.ok || !sc.ok) { setErrore(f.messaggio || s.messaggio || sc.messaggio); return; }
       setFornitori(f.dati);
       setSubagenti(s.dati);
-      setSconti(new Map(sc.dati.map((x) => [x.fornitore_id, x.sconti])));
-      setFornitoreScelto((prev) => prev || fornitoreFisso?.id || agenzia?.fornitore_id || f.dati[0]?.id || '');
+      setSconti(new Map(sc.dati.map((x) => [x.mandante_id, x.sconti])));
+      setFornitoreScelto((prev) => prev || fornitoreFisso?.id || agenzia?.mandante_id || f.dati[0]?.id || '');
     })();
     return () => { vivo = false; };
   }, [agenzia, fornitoreFisso]);
@@ -135,8 +135,8 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
       return x;
     });
     const campoFornitore: CampoProps = fornitoreFisso
-      ? { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'testo', valore: fornitoreFisso.nome, disabilitato: true }
-      : { nome: 'fornitore_id', etichetta: 'Fornitore', tipo: 'ricerca', entita: fornitore, valore: agenzia?.fornitore_id ?? fornitori[0]?.id ?? '', nomeIniziale: agenzia?.fornitore ?? fornitori[0]?.ragione_sociale ?? undefined, onCambia: (v) => setFornitoreScelto(v), link: (id) => '/fornitori/' + id, linkConferma };
+      ? { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'testo', valore: fornitoreFisso.nome, disabilitato: true }
+      : { nome: 'mandante_id', etichetta: 'Mandante', tipo: 'ricerca', entita: mandante, valore: agenzia?.mandante_id ?? fornitori[0]?.id ?? '', nomeIniziale: agenzia?.fornitore ?? fornitori[0]?.ragione_sociale ?? undefined, onCambia: (v) => setFornitoreScelto(v), link: (id) => '/mandanti/' + id, linkConferma };
     // D-112, D-134: si precompila solo dalla riga con subagente che il server ha risolto; se resta
     // vuoto lo sceglie l'operatore (mai il primo dell'elenco)
     const pro = legame?.rappresentato ? legame : null;
@@ -144,17 +144,17 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
     // percentuali, nella stessa scheda con conferma se ci sono dati non salvati — D-166, 15/11/2026
     const scaglioniScelti = sconti.get(fornitoreScelto) ?? [];
     const aiutoSconto: ReactNode = fornitoreScelto
-      ? <Link href={'/fornitori/' + fornitoreScelto + '?scheda=percentuali'} title="Apri le percentuali del fornitore"
-          onClick={async (e) => { e.preventDefault(); if (await linkConferma()) window.location.assign('/fornitori/' + fornitoreScelto + '?scheda=percentuali'); }}>
+      ? <Link href={'/mandanti/' + fornitoreScelto + '?scheda=percentuali'} title="Apri le percentuali del mandante"
+          onClick={async (e) => { e.preventDefault(); if (await linkConferma()) window.location.assign('/mandanti/' + fornitoreScelto + '?scheda=percentuali'); }}>
         {scaglioniScelti.length ? 'Scaglioni in vigore: ' + scaglioniScelti.join(' · ') + ' %' : 'Nessuno scaglione in vigore'}
       </Link>
       : null;
     return conResp([
       campoFornitore,
       { nome: 'subagente_id', etichetta: 'Subagente', tipo: 'ricerca', entita: subagente, valore: agenzia?.subagente_id ?? pro?.subagente_id ?? '', nomeIniziale: agenzia?.subagente ?? undefined, onCambia: (v) => setSubagenteScelto(v), link: (id) => '/subagenti/' + id, linkConferma },
-      { nome: 'codice_cliente_fornitore', etichetta: 'Codice cliente presso il fornitore', tipo: 'testo', disabilitato: bloccati?.includes('codice'), valore: agenzia?.codice_cliente_fornitore ?? iniziali?.codice_cliente_fornitore ?? pro?.cliente_codice_fornitore ?? '' },
+      { nome: 'codice_cliente_fornitore', etichetta: 'Codice cliente presso il mandante', tipo: 'testo', disabilitato: bloccati?.includes('codice'), valore: agenzia?.codice_cliente_fornitore ?? iniziali?.codice_cliente_fornitore ?? pro?.cliente_codice_fornitore ?? '' },
       { nome: 'sconto', etichetta: 'Sconto %', tipo: 'testo', valore: agenzia ? String(agenzia.sconto) : pro ? String(pro.sconto_1) : '0', aiuto: aiutoSconto },
-      { nome: 'pct_subagente', etichetta: 'Al subagente per questo cliente %', tipo: 'testo', valore: agenzia ? (agenzia.pct_subagente === null ? '' : String(agenzia.pct_subagente)) : '', aiuto: 'Vuoto = lo scaglione del fornitore.' },
+      { nome: 'pct_subagente', etichetta: 'Al subagente per questo cliente %', tipo: 'testo', valore: agenzia ? (agenzia.pct_subagente === null ? '' : String(agenzia.pct_subagente)) : '', aiuto: 'Vuoto = lo scaglione del mandante.' },
       { nome: 'regola_mensile', etichetta: 'Provvigione al subagente', tipo: 'select', valore: agenzia?.regola_mensile ?? '', opzioni: [{ value: '', label: 'Su ogni fattura' }, { value: 'prima', label: 'Una fattura al mese: la prima' }, { value: 'piu_alta', label: 'Una fattura al mese: la più alta' }] },
       { nome: 'valido_dal', etichetta: 'Valido dal', tipo: 'data', valore: agenzia?.valido_dal ?? iniziali?.valido_dal ?? oggi() },
       { nome: 'valido_al', etichetta: 'Valido al (vuoto = oggi)', tipo: 'data', valore: agenzia?.valido_al ?? '' },
@@ -164,7 +164,7 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
   const testoStorico = legame
     ? legame.rappresentato
       ? `Dal vecchio CRM: subagente ${legame.subagente_nome ?? '—'}, sconto ${legame.sconto_1}%`
-      : 'Questo fornitore non era rappresentato per questo cliente'
+      : 'Questo mandante non era rappresentato per questo cliente'
     : undefined;
 
   const titolo = agenzia ? 'Modifica agenzia' : 'Nuova agenzia per ' + (cliente.nome ?? '');
@@ -184,7 +184,7 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
           const senzaSub = !v.subagente_id;
           const corpo: Record<string, unknown> = {
             linea: agenzia?.linea ?? linea, // D-226 §19: in modifica la linea è quella della riga
-            fornitore_id: Number(fornitoreFisso?.id ?? v.fornitore_id),
+            mandante_id: Number(fornitoreFisso?.id ?? v.mandante_id),
             subagente_id: senzaSub ? null : Number(v.subagente_id),
             // D-158: il campo bloccato non è nel form (disabilitato): si riprende il valore iniziale
             codice_cliente_fornitore: (bloccati?.includes('codice') ? (agenzia?.codice_cliente_fornitore ?? iniziali?.codice_cliente_fornitore) : v.codice_cliente_fornitore) || null,

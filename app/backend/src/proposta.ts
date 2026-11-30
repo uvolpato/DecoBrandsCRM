@@ -119,7 +119,7 @@ export interface PraticaOrdine {
   data_ordine: string;
 }
 
-export type Esito = 'doppio' | 'bollettino' | 'nuova' | 'certo' | 'probabile' | 'ambiguo' | 'nessuno' | 'manca_agenzia' | 'manca_rappresentanza' | 'fornitore_da_integra' | 'cliente_da_integra' | 'fornitore_da_scegliere' | 'cliente_da_scegliere' | 'fornitore_non_abilitato';
+export type Esito = 'doppio' | 'bollettino' | 'nuova' | 'certo' | 'probabile' | 'ambiguo' | 'nessuno' | 'manca_agenzia' | 'manca_rappresentanza' | 'mandante_da_integra' | 'cliente_da_integra' | 'mandante_da_scegliere' | 'cliente_da_scegliere' | 'fornitore_non_abilitato';
 
 /** Filtro per stato delle pratiche suggerite nella scheda «Pratica proposta» (D-178 §19): il browser
  *  manda solo la scelta (lista chiusa), il server filtra le candidate prima di ordinarle (V12). */
@@ -186,7 +186,7 @@ export interface RigaStorico {
 /** Contesto che `documenti.ts` prepara (Integra e storico) e passa a `propostaDocumento` (D-111/D-112).
  *  `propostaDocumento` resta pura: qui non si tocca né il ponte né lo storico. */
 export interface Contesto {
-  fornitore_su_integra?: RigaIntegra[];
+  mandante_su_integra?: RigaIntegra[];
   cliente_su_integra?: RigaIntegra[];
   storico?: RigaStorico[];
   /** D-152: il ponte di Integra non ha risposto → candidati solo dal CRM e una nota, niente errore. */
@@ -203,13 +203,13 @@ export interface Proposta {
   /** D-106: senza agenzia il documento non entra in pratica; porta i dati per configurarla dal documento. */
   agenzia_mancante: AgenziaMancante | null;
   /** D-111: fornitore letto non in anagrafica, una sola riga delle viste di Integra. */
-  fornitore_da_integra: { id_integra: number; ragione_sociale: string | null; piva: string | null } | null;
+  mandante_da_integra: { id_integra: number; ragione_sociale: string | null; piva: string | null } | null;
   /** D-111/D-112: cliente non riconosciuto, candidato in Integra o nel vecchio CRM, con subagente e sconto dello storico. */
   cliente_da_integra: { id_integra: number | null; ragione_sociale: string | null; piva: string | null; subagente: string | null; sconto: number | null } | null;
   /** D-112: coppia cliente-fornitore nello storico senza subagente (non rappresentata). */
   manca_rappresentanza: { cliente: string | null; fornitore: string | null; codice_cliente: string | null } | null;
   /** D-152: fornitore non riconosciuto in modo univoco → candidati dal CRM e da Integra da scegliere. */
-  candidati_fornitore: CandidatoSoggetto[];
+  candidati_mandante: CandidatoSoggetto[];
   /** D-152: cliente non riconosciuto in modo univoco → candidati dal CRM e da Integra da scegliere. */
   candidati_cliente: CandidatoSoggetto[];
   /** D-152: il ponte di Integra non ha risposto (i candidati sono solo del CRM). */
@@ -862,7 +862,7 @@ async function doppioDocumento(db: Db, l: Letto, tipo: string): Promise<Document
 export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {}, filtro: FiltroPratiche = 'tutte', linea: Linea = LINEA_RAPPRESENTANZA): Promise<Proposta> {
   const imp = importoDocumento(l);
   // base della risposta: i campi nuovi (D-111/D-112) sono null finché un esito non li riempie
-  const base: Proposta = { esito: 'nessuno', candidati: [], importo: imp, abbinamento: null, cliente_riconosciuto: null, agenzia_mancante: null, fornitore_da_integra: null, cliente_da_integra: null, manca_rappresentanza: null, candidati_fornitore: [], candidati_cliente: [], integra_non_raggiungibile: !!contesto.integra_non_raggiungibile, pratica_ordine: null, doppio: null, fornitore_non_abilitato: null };
+  const base: Proposta = { esito: 'nessuno', candidati: [], importo: imp, abbinamento: null, cliente_riconosciuto: null, agenzia_mancante: null, mandante_da_integra: null, cliente_da_integra: null, manca_rappresentanza: null, candidati_mandante: [], candidati_cliente: [], integra_non_raggiungibile: !!contesto.integra_non_raggiungibile, pratica_ordine: null, doppio: null, fornitore_non_abilitato: null };
   if (l.tipo === 'bollettino') {
     const gia = l.mandante_id != null && l.mese != null && l.anno != null
       ? await db.bollettini_testata.findFirst({ where: { mandante_id: l.mandante_id, mese: l.mese, anno: l.anno }, select: { id: true } })
@@ -903,13 +903,13 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
   // D-152: fornitore non in anagrafica → candidati dal CRM (nome) e da Integra; una sola riga di
   // Integra senza candidati CRM resta l'import certo di oggi (D-111); mai una scelta a caso (D-111).
   if (l.mandante_id == null) {
-    const c = (contesto.fornitore_su_integra ?? []).filter((x) => x.id_integra != null);
+    const c = (contesto.mandante_su_integra ?? []).filter((x) => x.id_integra != null);
     const crm = await candidatiFornitoreCrm(db, l.fornitore ?? '');
     if (crm.length === 0 && c.length === 1) {
-      return { ...base, esito: 'fornitore_da_integra', fornitore_da_integra: { id_integra: c[0].id_integra, ragione_sociale: c[0].ragione_sociale, piva: c[0].piva } };
+      return { ...base, esito: 'mandante_da_integra', mandante_da_integra: { id_integra: c[0].id_integra, ragione_sociale: c[0].ragione_sociale, piva: c[0].piva } };
     }
     const tutti = [...crm, ...c.map(candidatoIntegra)];
-    if (tutti.length) return { ...base, esito: 'fornitore_da_scegliere', candidati_fornitore: tutti };
+    if (tutti.length) return { ...base, esito: 'mandante_da_scegliere', candidati_mandante: tutti };
   }
 
   // Cliente scelto a mano nella correzione: certo, vince su codice/P.IVA/nome (come il fornitore scelto).

@@ -405,10 +405,12 @@ const rigaStorico = (r: { cliente_codice_fornitore: string | null; cliente_ragio
 async function contestoDocumento(db: DbLetto, ponte: Ponte | null, letto: Letto, fornitoreNome: string | null): Promise<ContestoProposta> {
   const c: ContestoProposta = {};
   if (letto.mandante_id == null) {
-    // D-111: fornitore non riconosciuto → ricerca mirata sul nome letto
-    if (ponte && fornitoreNome) {
-      const r = await cerca(db as PrismaService, ponte.pool, ponte.schema, 'fornitore', fornitoreNome, TEMPO_AUTO_MS, true);
-      if (!('errore' in r)) c.fornitore_su_integra = r.righe;
+    // D-243 §19: il mandante è un cliente di Integra: si cerca fra i clienti prima per P.IVA, poi per nome
+    const piva = normalizzaPiva(letto.piva_fornitore ?? '');
+    const q = piva.length >= 11 ? piva : fornitoreNome;
+    if (ponte && q) {
+      const r = await cerca(db as PrismaService, ponte.pool, ponte.schema, 'cliente', q, TEMPO_AUTO_MS, true);
+      if (!('errore' in r)) c.mandante_su_integra = r.righe;
       else c.integra_non_raggiungibile = true; // D-152: candidati solo dal CRM, con la nota
     }
     return c;
@@ -446,7 +448,7 @@ async function esitiImportazione(
     // fornitore non riconosciuto → una ricerca per nome distinto (di norma una per pagina)
     const senzaFornitore = righe.filter((r) => r.mandante_id == null && r.fornitore_letto);
     for (const nome of new Set(senzaFornitore.map((r) => r.fornitore_letto!))) {
-      const r = await cerca(db, ponte.pool, ponte.schema, 'fornitore', nome, TEMPO_AUTO_MS, true);
+      const r = await cerca(db, ponte.pool, ponte.schema, 'cliente', nome, TEMPO_AUTO_MS, true);
       if ('errore' in r) { ponteGiu = true; ponteKo = true; break; }
       if (r.righe.length === 1) {
         for (const d of senzaFornitore) if (d.fornitore_letto === nome) fornitore.add(d.id);
@@ -909,7 +911,7 @@ export class DocumentiController {
         confronto_n: confrontiFalliti(r.controlli),
         manca_agenzia: manca.has(r.id) && !nonRappresentata.has(r.id),
         manca_rappresentanza: nonRappresentata.has(r.id),
-        fornitore_da_integra: importa.fornitore.has(r.id),
+        mandante_da_integra: importa.fornitore.has(r.id),
         cliente_da_integra: importa.cliente.has(r.id),
       })),
       conteggi, totale, pagina, per_pagina: perPagina, lettura_configurata,
