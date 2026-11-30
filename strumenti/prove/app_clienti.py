@@ -80,6 +80,16 @@ with sync_playwright() as p:
         pg.wait_for_function("document.querySelectorAll('.velo .ricerca-menu:not([hidden])').length === 0")
         return nome, pg.locator('input[name=%s]' % campo).input_value()
 
+    def apri_cliente(pg, riga):
+        """Clic su una riga dell'elenco: aspetta che il pannello mostri PROPRIO quel cliente e lo ritorna.
+        La riga resta selezionata e il titolo invariato finché la nuova scheda non è arrivata: leggere
+        subito dopo il clic darebbe il cliente precedente."""
+        nome = riga.locator('b').first.inner_text()
+        riga.click()
+        pg.wait_for_function('(n) => document.querySelector(".pannello-testa h2")?.textContent === n', arg=nome, timeout=10000)
+        pg.wait_for_selector('.dt tbody tr.selezionata', timeout=10000)
+        return nome
+
     pg = entra(S + '-ammi')
     ok('Clienti' in testo(pg, '.testa h1'), 'titolo della pagina')
     n_tutti = nseg(pg, 'Tutti'); n_con = nseg(pg, 'Con agenzie'); n_senza = nseg(pg, 'Senza agenzie')
@@ -109,9 +119,8 @@ with sync_playwright() as p:
     ok(righe(pg) == n_senza, 'segmento Senza agenzie: %d righe' % n_senza)
 
     # scheda di un cliente senza agenzie
-    pg.click('.dt tbody tr.cliccabile'); pg.wait_for_function("/^\\/clienti\\/\\d+/.test(location.pathname)")
-    pg.wait_for_selector('.dt tbody tr.selezionata', timeout=10000)  # il pannello ha caricato il cliente scelto
-    cliente = testo(pg, '.pannello-testa h2'); url_cliente = pg.url
+    cliente = apri_cliente(pg, pg.locator('.dt tbody tr.cliccabile').first)
+    url_cliente = pg.url
     ok(cliente != 'Cliente' and pg.locator('.dt tbody tr.selezionata').count() == 1 and 'Integra' in testo(pg, '.pannello'), 'scheda del cliente «%s» aperta, riga evidenziata' % cliente)
     # D-230 (P8): ora ci sono quattro schede (Agenzie, Sedi, Pratiche, Storico)
     ok(pg.locator('.schede-barra [role=tab]').count() == 4 and pg.locator('.schede-corpo .dt').count() == 1 and 'Nessuna agenzia' in testo(pg, '.schede-corpo'), 'schede Agenzie, Sedi, Pratiche e Storico; senza agenzie')
@@ -235,8 +244,8 @@ with sync_playwright() as p:
     clic_seg(pg, 'Con agenzie'); pg.wait_for_timeout(300)
     for i in range(righe(pg)):
         if pg.locator('.dt tbody tr.cliccabile').nth(i).locator('td').last.inner_text().strip() not in ('0', ''):
-            pg.locator('.dt tbody tr.cliccabile').nth(i).click(); break
-    pg.wait_for_timeout(600); scheda(pg, 'Pratiche'); pg.wait_for_timeout(400)
+            apri_cliente(pg, pg.locator('.dt tbody tr.cliccabile').nth(i)); break
+    scheda(pg, 'Pratiche'); pg.wait_for_timeout(400)
     ok(pg.locator('.schede-corpo .dt tbody tr.cliccabile, .schede-corpo .dt tbody tr').count() >= 1 and 'Nessuna pratica' not in testo(pg, '.schede-corpo'), 'cliente con pratiche aperte: la scheda Pratiche le mostra')
     # A5-18: importo in euro e stato con l'etichetta, non il codice interno
     ok('€' in testo(pg, '.schede-corpo .dt tbody'), 'scheda Pratiche: importo formattato in euro')
@@ -244,7 +253,7 @@ with sync_playwright() as p:
 
     # elimina le due agenzie di prova
     clic_seg(pg, 'Senza agenzie'); pg.wait_for_timeout(200); clic_seg(pg, 'Tutti'); cerca(pg, cliente[:12])
-    pg.locator('.dt tbody tr.cliccabile', has_text=cliente).first.click(); pg.wait_for_timeout(600)
+    apri_cliente(pg, pg.locator('.dt tbody tr.cliccabile', has_text=cliente).first)
     scheda(pg, 'Agenzie'); pg.wait_for_selector('.schede-corpo .dt tbody tr:has-text("T%s")' % RUN)
     # D-227: il codice del cliente è uno per fornitore (sul soggetto), quindi compare su entrambe le
     # agenzie dello stesso fornitore; si elimina prima Ravelli (identificato dal subagente, non dal

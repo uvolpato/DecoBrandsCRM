@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DataTable, type Colonna } from '@/componenti/DataTable';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { FormAgenzia, type Agenzia } from '@/componenti/FormAgenzia';
@@ -114,10 +114,16 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
     if (r.ok) { setClienti(r.dati); setErrore(''); } else if (!clienti) setErrore(r.messaggio); else avviso(r.messaggio, true);
   }, [clienti]);
 
+  // ultimo cliente chiesto: la risposta di un cliente lasciato nel frattempo non deve sovrascrivere
+  const chiesto = useRef<string | null>(null);
   const caricaDettaglio = useCallback(async (id: string) => {
+    chiesto.current = id;
+    // mentre arrivano i dati del nuovo cliente il pannello non mostra quelli del precedente
+    setDettaglio((d) => (d && d.id !== id ? null : d));
     setPratiche(null);
     setSedi(null);
     const r = await api<Dettaglio>('clienti/' + id);
+    if (chiesto.current !== id) return;
     if (r.ok) setDettaglio(r.dati);
     else avviso(r.messaggio, true);
     // D-234: le sedi con il codice del fornitore arrivano da clienti/:id/sedi; le pratiche non dipendono
@@ -125,6 +131,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
       api<Pratica[]>('clienti/' + id + '/pratiche'),
       r.ok ? api<{ sedi: Sede[] }>('clienti/' + id + '/sedi') : Promise.resolve(null),
     ]);
+    if (chiesto.current !== id) return;
     setPratiche(p.ok ? p.dati : []);
     setSedi(s?.ok ? s.dati.sedi : []);
   }, []);
