@@ -24,22 +24,22 @@ const DOMINIO = '@coerente-prova.it';
 const giorno = (s: string) => new Date(s + 'T00:00:00Z');
 
 const L = (over: Partial<Letto>): Letto => ({
-  tipo: null, fornitore_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null, data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
+  tipo: null, mandante_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null, data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
   importo: null, mese: null, anno: null, riferimento_fattura: null, righe: [],
   ...over,
 });
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } }, abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: nome    } } } }, attivo: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string) {
-  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: nome   } } } });
   return { id: c.id };
 }
 async function creaAgenzia(f: { id: bigint }, c: { id: bigint }, codice: string, daConfermare = false) {
   const sub = await db.agenti.findFirst({ where: { codice: 'SUB1' } }) ?? await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
-  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: codice, valido_dal: giorno('2025-01-01'), da_confermare: daConfermare } });
+  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, mandante_id: f.id, codice_cliente_fornitore: codice, valido_dal: giorno('2025-01-01'), da_confermare: daConfermare } });
   return sub.id;
 }
 
@@ -47,19 +47,19 @@ async function creaAgenzia(f: { id: bigint }, c: { id: bigint }, codice: string,
 async function creaPratica(f: { id: bigint }, c: { id: bigint }, numeroOrdine: string, numero = 'OF/2026/001') {
   return db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: '', cliente_ragione_sociale: '',
+      mandante_id: f.id, cliente_id: c.id, mandante_ragione_sociale: '', cliente_ragione_sociale: '',
       numero_ordine: numero, numero_ordine_fornitore: numeroOrdine, data_ordine: giorno('2026-04-08'),
     },
   });
 }
 
-async function arrivo(opts: { stato?: string; tipo?: string | null; fornitore_id?: bigint | null; campi?: [string, string | null][] } = {}) {
+async function arrivo(opts: { stato?: string; tipo?: string | null; mandante_id?: bigint | null; campi?: [string, string | null][] } = {}) {
   const r = await db.documenti_in_arrivo.create({
     data: {
       origine: 'email', file_nome: `d${++n}.pdf`, stato: opts.stato ?? 'da_controllare',
       ricevuto_il: new Date('2026-09-04T10:00:00Z'),
       file_hash: createHash('sha256').update(String(n)).digest('hex'), file_percorso: `in_arrivo/d${n}.pdf`,
-      tipo: opts.tipo ?? null, fornitore_id: opts.fornitore_id ?? null,
+      tipo: opts.tipo ?? null, mandante_id: opts.mandante_id ?? null,
     },
   });
   if (opts.campi?.length) {
@@ -119,31 +119,31 @@ describe('esitoCodiceCliente (D-175)', () => {
   });
 
   it('senza codice cliente: assente', async () => {
-    expect(await esitoCodiceCliente(db, L({ fornitore_id: arte.id }), null)).toEqual({ stato: 'assente' });
+    expect(await esitoCodiceCliente(db, L({ mandante_id: arte.id }), null)).toEqual({ stato: 'assente' });
   });
 
   it('codice del cliente associato: corrisponde', async () => {
-    const l = L({ tipo: 'proforma', fornitore_id: arte.id, codice_cliente: '45172' });
+    const l = L({ tipo: 'proforma', mandante_id: arte.id, codice_cliente: '45172' });
     expect(await esitoCodiceCliente(db, l, agri.id)).toEqual({ stato: 'corrisponde', cliente: 'Agri Aggio SNC di Aggio Mauro & C.' });
   });
 
   it('codice di un altro cliente: altro_cliente', async () => {
     const altro = await creaCliente('Altro Cliente snc');
-    const l = L({ tipo: 'proforma', fornitore_id: arte.id, codice_cliente: '45172' });
+    const l = L({ tipo: 'proforma', mandante_id: arte.id, codice_cliente: '45172' });
     const e = await esitoCodiceCliente(db, l, altro.id);
     expect(e.stato).toBe('altro_cliente');
     expect((e as { cliente: string }).cliente).toBe('Agri Aggio SNC di Aggio Mauro & C.');
   });
 
   it('codice senza agenzia: senza_agenzia', async () => {
-    const l = L({ tipo: 'proforma', fornitore_id: arte.id, codice_cliente: '99999' });
+    const l = L({ tipo: 'proforma', mandante_id: arte.id, codice_cliente: '99999' });
     expect(await esitoCodiceCliente(db, l, null)).toEqual({ stato: 'senza_agenzia' });
   });
 
   it('agenzia da confermare: da_confermare', async () => {
     const c = await creaCliente('Cliente Da Confermare srl');
     await creaAgenzia(arte, c, '45173', true);
-    const l = L({ tipo: 'proforma', fornitore_id: arte.id, codice_cliente: '45173' });
+    const l = L({ tipo: 'proforma', mandante_id: arte.id, codice_cliente: '45173' });
     expect(await esitoCodiceCliente(db, l, null)).toEqual({ stato: 'da_confermare', cliente: 'Cliente Da Confermare srl' });
   });
 });
@@ -161,7 +161,7 @@ describe('riconosciuto all’apertura (D-175)', () => {
     expect(r.body.codice_cliente_esito.stato).toBe('corrisponde');
     // …e salva il fornitore: l'elenco ora vede il nome, non «non riconosciuto»
     const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
-    expect(dopo.fornitore_id).toBe(arte.id);
+    expect(dopo.mandante_id).toBe(arte.id);
     const elenco = await op.get('/documenti?stato=da_controllare').expect(200);
     const riga = (elenco.body.documenti as { id: string; fornitore: string | null }[]).find((x) => x.id === String(d.id));
     expect(riga?.fornitore).toBe('ARTE WOHNACCESSORIES GMBH & CO.KG');
@@ -175,9 +175,9 @@ describe('riconosciuto all’apertura (D-175)', () => {
   it('una scelta a mano non si sovrascrive', async () => {
     const arte = await creaFornitore('ARTE WOHNACCESSORIES GMBH & CO.KG');
     const f2 = await creaFornitore('Gasper GmbH');
-    const d = await arrivo({ tipo: 'proforma', fornitore_id: f2.id, campi: [['fornitore', 'ARTE WOHNACCESSOIRES GMBH & CO.KG'], ['numero', 'PR102813']] });
+    const d = await arrivo({ tipo: 'proforma', mandante_id: f2.id, campi: [['fornitore', 'ARTE WOHNACCESSOIRES GMBH & CO.KG'], ['numero', 'PR102813']] });
     await op.get('/documenti/' + d.id).expect(200);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).fornitore_id).toBe(f2.id);
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).mandante_id).toBe(f2.id);
   });
 });
 
@@ -201,11 +201,11 @@ describe('abbinare PR102813 così com’è (D-175)', () => {
     const arr = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
     expect(arr.stato).toBe('abbinato');
     expect(arr.abbinato_pratica_id).toBe(pratica.id);
-    expect(arr.fornitore_id).toBeNull();
+    expect(arr.mandante_id).toBeNull();
     // la pratica conserva cliente, fornitore e numero d'ordine: sono quelli giusti (dal primo ordine)
     const p = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: pratica.id } });
     expect(p.cliente_id).toBe(agri.id);
-    expect(p.fornitore_id).toBe(arte.id);
+    expect(p.mandante_id).toBe(arte.id);
     expect(p.numero_ordine_fornitore).toBe('AU276839');
     expect(r.body.pratica.numero).toBe('OF/2026/001');
   });

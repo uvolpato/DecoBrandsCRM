@@ -50,12 +50,12 @@ async function entra() {
 let n = 0;
 async function fornitore() {
   const sf = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: `Fornitore P5b ${++n}` } });
-  return (await db.fornitori.create({ data: { soggetto_id: sf.id, tipo_provvigione: 'fatturato', abilitato_rappresentanza: true } })).id;
+  return (await db.mandanti.create({ data: { cliente: { create: { soggetto_id: sf.id } }, tipo_provvigione: 'fatturato', attivo: true } })).id;
 }
 
 // Una chiusura è un bollettino con chiuso_il valorizzato (D-11): nessuna liquidazione, che vale per tutti i fornitori.
 async function chiudiBollettino(fid: bigint, linea: string) {
-  await db.bollettini_testata.create({ data: { fornitore_id: fid, linea, anno: 2026, mese: 1, stato: 'verificato', chiuso_il: new Date('2026-02-01'), chiuso_da: uid } });
+  await db.bollettini_testata.create({ data: { mandante_id: fid, linea, anno: 2026, mese: 1, stato: 'verificato', chiuso_il: new Date('2026-02-01'), chiuso_da: uid } });
 }
 
 describe('tipo di provvigione si blocca con una chiusura di qualsiasi linea (D-226, D-121)', () => {
@@ -63,14 +63,14 @@ describe('tipo di provvigione si blocca con una chiusura di qualsiasi linea (D-2
     const fid = await fornitore();
     await chiudiBollettino(fid, 'distribuzione');
     const a = await entra();
-    const r = await a.put('/fornitori/' + fid, { tipo_provvigione: 'maturato' }).expect(409);
+    const r = await a.put('/mandanti/' + fid, { tipo_provvigione: 'maturato' }).expect(409);
     expect(r.body.message).toBe(MESSAGGIO);
   });
 
   it('nessuna chiusura → cambio accettato', async () => {
     const fid = await fornitore();
     const a = await entra();
-    const r = await a.put('/fornitori/' + fid, { tipo_provvigione: 'maturato' }).expect(200);
+    const r = await a.put('/mandanti/' + fid, { tipo_provvigione: 'maturato' }).expect(200);
     expect(r.body.tipo_provvigione).toBe('maturato');
   });
 
@@ -78,6 +78,6 @@ describe('tipo di provvigione si blocca con una chiusura di qualsiasi linea (D-2
     const fid = await fornitore();
     await chiudiBollettino(fid, 'rappresentanza');
     const a = await entra();
-    await a.put('/fornitori/' + fid, { tipo_provvigione: 'maturato' }).expect(409);
+    await a.put('/mandanti/' + fid, { tipo_provvigione: 'maturato' }).expect(409);
   });
 });

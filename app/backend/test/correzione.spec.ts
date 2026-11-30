@@ -40,12 +40,12 @@ async function entra(utente: string) {
 }
 let op: Awaited<ReturnType<typeof entra>>, lett: Awaited<ReturnType<typeof entra>>;
 
-const fornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
+const fornitore = async (nome: string) => (await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: nome  } } } } })).id;
 const rigaDi = (S: any, id: string) => righeLiquidazione(S, 2026, 3).find((r: any) => r.documento_id === id);
 /** Una fattura liquidabile del 3° trimestre di un fornitore che paga sul fatturato (non maturato). */
 const fatturaFatturato = async () => {
   const S = await caricaDati(db);
-  return righeLiquidazione(S, 2026, 3).find((r) => r.tipo === 'fattura' && r.liquidabile && !r.voce && S.fornitori.get(r.fornitore_id)!.maturazione !== 'maturato')!;
+  return righeLiquidazione(S, 2026, 3).find((r) => r.tipo === 'fattura' && r.liquidabile && !r.voce && S.fornitori.get(r.mandante_id)!.maturazione !== 'maturato')!;
 };
 
 beforeAll(async () => {
@@ -123,7 +123,7 @@ describe('PUT /api/documenti-fiscali/:id/correzione', () => {
   it('«una fattura al mese» resta invariata; la correzione la supera (D-27)', async () => {
     const gries = await fornitore('Gries');
     const { pratica: p, doc } = trovaDocumento(await caricaDati(db), 'F-2026-0858')!;
-    const ab = await db.interscambio.findFirstOrThrow({ where: { cliente_id: BigInt(p.cliente_id), fornitore_id: BigInt(p.fornitore_id) } });
+    const ab = await db.interscambio.findFirstOrThrow({ where: { cliente_id: BigInt(p.cliente_id), mandante_id: BigInt(p.mandante_id) } });
     await db.interscambio.update({ where: { id: ab.id }, data: { regola_mensile: 'prima' } });
     try {
       const S = await caricaDati(db);
@@ -154,7 +154,7 @@ describe('PUT /api/documenti-fiscali/:id/correzione', () => {
 
   it('importo fisso su una nota di credito: provvigione negativa (A2-03)', async () => {
     const S = await caricaDati(db);
-    const riga = righeLiquidazione(S, 2026, 3).find((r) => r.tipo === 'nota_credito' && r.liquidabile && !r.voce && S.fornitori.get(r.fornitore_id)!.maturazione !== 'maturato')!;
+    const riga = righeLiquidazione(S, 2026, 3).find((r) => r.tipo === 'nota_credito' && r.liquidabile && !r.voce && S.fornitori.get(r.mandante_id)!.maturazione !== 'maturato')!;
     expect(riga).toBeTruthy();
     const id = riga.documento_id;
     const prima = Number(riga.provvigione);
@@ -168,12 +168,12 @@ describe('PUT /api/documenti-fiscali/:id/correzione', () => {
   });
 
   it('senza subagente: la correzione della quota è rifiutata (400)', async () => {
-    const cli = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Senza Sub' } } } });
-    const forn = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Sub' } }, abilitato_rappresentanza: true } });
-    await db.interscambio.create({ data: { subagente_id: null, cliente_id: cli.id, fornitore_id: forn.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
+    const cli = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'Cliente Senza Sub'   } } } });
+    const forn = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Senza Sub'    } } } }, attivo: true } });
+    await db.interscambio.create({ data: { subagente_id: null, cliente_id: cli.id, mandante_id: forn.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
     const t = await db.ordini_fornitore_testata.create({ data: {
-      fornitore_id: forn.id, cliente_id: cli.id,
-      fornitore_ragione_sociale: 'Fornitore Senza Sub', cliente_ragione_sociale: 'Cliente Senza Sub',
+      mandante_id: forn.id, cliente_id: cli.id,
+      mandante_ragione_sociale: 'Fornitore Senza Sub', cliente_ragione_sociale: 'Cliente Senza Sub',
       numero_ordine: 'OF-SS/2026/001', data_ordine: new Date('2026-01-10'), importo_merce: 1000,
     } });
     const d = await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'fattura', numero: 'F-SS-1', data: new Date('2026-07-15'), importo: 1000 } });

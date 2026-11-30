@@ -10,11 +10,11 @@ const dec = (x: number) => new Dec(x);
 const n = (x: Prisma.Decimal | null | undefined) => (x == null ? null : x.toNumber());
 
 const sc = (sconto: number, pct_agente: number, pct_sub: number) =>
-  ({ id: `s-${sconto}`, fornitore_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
+  ({ id: `s-${sconto}`, mandante_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
 const SCAGLIONI = [sc(0, 18, 10)]; // sconto 0 → 18 % a Decobrands, 10 % al subagente
 
 const agenzia = (subagente_id: string | null, valido_dal: string, valido_al: string | null) =>
-  ({ id: `i-${valido_dal}`, subagente_id, cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal, valido_al });
+  ({ id: `i-${valido_dal}`, subagente_id, cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal, valido_al });
 
 const S = (interscambio: any[]): any => ({
   oggi: '2026-09-04',
@@ -31,7 +31,7 @@ const documento = (numero: string, importo: number, data: string): any =>
   ({ id: numero, tipo: 'fattura', numero, data, importo: dec(importo), fattura_id: null, liquidazione_id: null, incasso: null, solleciti: 0, sollecitata_il: null, correzione: null, calcolo: null, congelato_il: null, righe: [] });
 
 const pratica = (d: any, data = '2026-01-01'): any => ({
-  id: 'p1', numero: 'OF/2026/999', fornitore_id: 'f1', cliente_id: 'c1', data,
+  id: 'p1', numero: 'OF/2026/999', mandante_id: 'f1', cliente_id: 'c1', data,
   raggruppamento: null, ordini: [], conferme: [], proforma: [], pagamenti: [],
   righe: { ordine: [], conferma: [], fattura: [] }, documenti: [d],
 });
@@ -98,7 +98,7 @@ describe('agenzia senza subagente (motore)', () => {
 
   it('bollettino: riconciliazione normale (noi = base × pct_agente)', () => {
     const b: any = {
-      id: 'b1', fornitore_id: 'f1', anno: 2026, mese: 7, stato: 'da_verificare', ricevuto: '2026-08-01', chiuso_il: null,
+      id: 'b1', mandante_id: 'f1', anno: 2026, mese: 7, stato: 'da_verificare', ricevuto: '2026-08-01', chiuso_il: null,
       righe: [{ id: 'r1', documento_id: null, liquidazione_id: null, numero: 'F1', data: '2026-07-15', imponibile: dec(1000), pct: dec(18), importo: dec(180), quota_pagata: null, tipo: null, pct_calcolata: null, importo_calcolato: null, decisione: null }],
       attese: [],
     };

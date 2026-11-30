@@ -56,7 +56,7 @@ async function scartato(opzioni: { nome: string; numero: string; cliente?: strin
   const d = await db.documenti_in_arrivo.create({
     data: {
       origine: 'caricamento', file_nome: `Prova_${opzioni.nome}.pdf`, file_hash: hash, file_percorso: percorso,
-      stato: 'scartato', tipo: 'fattura', fornitore_id: fornitore.id,
+      stato: 'scartato', tipo: 'fattura', mandante_id: fornitore.id,
       ricevuto_il: new Date('2026-09-01T08:00:00Z'), scartato_il: opzioni.quando ?? new Date(), scartato_da: ammiId,
       motivo_scarto: opzioni.motivo ?? 'Doppione', nota_scarto: opzioni.nome === 'x' ? null : 'nota ' + opzioni.nome,
     },
@@ -118,8 +118,8 @@ beforeAll(async () => {
   await creaUtente('lett-sc', 'utente', [{ area: 'provvigioni', livello: 'lettura' }]);
   [ammi, resp, oper, lett] = await Promise.all([entra('ammi-sc'), entra('resp-sc'), entra('oper-sc'), entra('lett-sc')]);
   ammiId = ammiU.id;
-  const f = await db.fornitori.findFirstOrThrow({ include: { soggetto: true } });
-  fornitore = { id: f.id, nome: f.soggetto.ragione_sociale };
+  const f = await db.mandanti.findFirstOrThrow({ include: { cliente: { include: { soggetto: true } } }});
+  fornitore = { id: f.id, nome: f.cliente.soggetto.ragione_sociale };
 }, 120_000);
 
 afterAll(async () => {

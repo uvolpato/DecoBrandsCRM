@@ -118,10 +118,10 @@ describe('cercaLegame', () => {
   let clienteId: bigint;
 
   beforeAll(async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Precedenza' } }, abilitato_rappresentanza: true } });
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Precedenza'    } } } }, attivo: true } });
     fornitoreId = f.id;
 
-    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'NEGOZIO FIORI', piva_paese: 'IT', piva_numero: '12345678901' } } } });
+    const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'NEGOZIO FIORI', piva_paese: 'IT', piva_numero: '12345678901'   } } } });
     clienteId = c.id;
 
     // tre righe: una riconoscibile per codice, una per P.IVA, una per ragione sociale.
@@ -145,7 +145,7 @@ describe('cercaLegame', () => {
   });
 
   it('la ragione sociale vale quando non c\'è né codice né P.IVA', async () => {
-    const c2 = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'NEGOZIO FIORI' } } } });
+    const c2 = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'NEGOZIO FIORI'   } } } });
     const r = await cercaLegame(db, { fornitoreId, clienteId: c2.id });
     expect(r.map((x) => x.subagente_nome)).toEqual(['SUB-NOME']);
   });
@@ -171,7 +171,7 @@ describe('rotta /api/interscambio/storico', () => {
   });
 
   it('rappresentato falso quando il subagente è vuoto', async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Rappresentanza' } }, abilitato_rappresentanza: true } });
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Rappresentanza'    } } } }, attivo: true } });
     await db.interscambio_storico.create({ data: {
       fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 8001n, fornitore_legacy_id: 8001n,
       fornitore_ragione_sociale: 'Fornitore Rappresentanza', cliente_codice_fornitore: 'RAP-1', cliente_ragione_sociale: 'Cliente senza rappresentanza',
@@ -184,7 +184,7 @@ describe('rotta /api/interscambio/storico', () => {
   });
 
   it('D-134: subagente_id dal nome se è uno solo; omonimi o assente → null', async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Nomi' } }, abilitato_rappresentanza: true } });
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Nomi'    } } } }, attivo: true } });
     const unico = await creaSubagente(db, { codice: 'PROVA-UNICO', nome: 'Provaunico', cognome: 'Cognomeunico' });
     await creaSubagente(db, { codice: 'PROVA-OM-1', nome: 'Omonimo', cognome: 'Prova' });
     await creaSubagente(db, { codice: 'PROVA-OM-2', nome: 'Omonimo', cognome: 'Prova' });

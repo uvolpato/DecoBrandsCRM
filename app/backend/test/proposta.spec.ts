@@ -11,7 +11,7 @@ import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { IntegraService } from '../src/integra';
 import {
-  controlliFissi, filtroDalTipo, lettoDaCampi, normalizzaNome, propostaDocumento, riconosciCliente, risolviFornitore, valutaLettura,
+  controlliFissi, filtroDalTipo, lettoDaCampi, normalizzaNome, propostaDocumento, riconosciCliente, risolviMandante, valutaLettura,
   type Contesto, type Letto, type RigaIntegra, type RigaLetta, type RigaStorico, type Soglie,
 } from '../src/proposta';
 import { svuota } from './svuota';
@@ -31,7 +31,7 @@ let c1: { id: bigint };
 let c2: { id: bigint };
 
 const L = (over: Partial<Letto>): Letto => ({
-  tipo: null, fornitore_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null, data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
+  tipo: null, mandante_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null, data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
   importo: null, mese: null, anno: null, riferimento_fattura: null, righe: [],
   ...over,
 });
@@ -41,25 +41,25 @@ const R = (over: Partial<RigaLetta>): RigaLetta => ({
 });
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } }, abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: nome    } } } }, attivo: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string) {
-  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '') } } } });
+  const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '')   } } } });
   return { id: c.id };
 }
 
 /** Una pratica con righe per fase e (facoltativi) documenti, per la proposta e i controlli. */
 async function creaPratica(opts: {
-  fornitore_id: bigint; cliente_id: bigint;
+  mandante_id: bigint; cliente_id: bigint;
   numero: string; data: string;
   righe?: { fase: string; codice: string; quantita: number; prezzo: number }[];
   documenti?: { tipo: string; numero: string; data: string }[];
 }) {
   const t = await db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: opts.fornitore_id, cliente_id: opts.cliente_id,
-      fornitore_ragione_sociale: '', cliente_ragione_sociale: '',
+      mandante_id: opts.mandante_id, cliente_id: opts.cliente_id,
+      mandante_ragione_sociale: '', cliente_ragione_sociale: '',
       numero_ordine: opts.numero, data_ordine: giorno(opts.data),
     },
   });
@@ -73,12 +73,12 @@ async function creaPratica(opts: {
 }
 
 /** Un documento in arrivo con i suoi campi, per lettoDaCampi e valutaLettura. */
-async function creaArrivo(opts: { tipo?: string | null; fornitore_id?: bigint | null; campi?: [string, string | null, number | null][]; verificati?: string[] }) {
+async function creaArrivo(opts: { tipo?: string | null; mandante_id?: bigint | null; campi?: [string, string | null, number | null][]; verificati?: string[] }) {
   const r = await db.documenti_in_arrivo.create({
     data: {
       origine: 'email', file_nome: `d${++n}.pdf`, stato: 'da_controllare',
       file_hash: createHash('sha256').update(String(n)).digest('hex'), file_percorso: `in_arrivo/d${n}.pdf`,
-      tipo: opts.tipo ?? null, fornitore_id: opts.fornitore_id ?? null,
+      tipo: opts.tipo ?? null, mandante_id: opts.mandante_id ?? null,
     },
   });
   if (opts.campi?.length) {
@@ -108,38 +108,38 @@ beforeEach(async () => {
   c1 = await creaCliente('Verde Vita snc', 'IT00000000001');
   c2 = await creaCliente('Il Giardino di Sofia srl', 'IT00000000002');
   const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
-  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-100', valido_dal: giorno('2025-01-01') } });
-  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c2.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-200', valido_dal: giorno('2025-01-01') } });
+  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, mandante_id: gries.id, codice_cliente_fornitore: 'K-100', valido_dal: giorno('2025-01-01') } });
+  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c2.id, mandante_id: gries.id, codice_cliente_fornitore: 'K-200', valido_dal: giorno('2025-01-01') } });
 });
 
-describe('normalizzaNome e risolviFornitore', () => {
+describe('normalizzaNome e risolviMandante', () => {
   it('normalizza: minuscole, niente accenti, punteggiatura e spazi ridotti', () => {
     expect(normalizzaNome('  Gries  GmbH & Co. KG ')).toBe('gries gmbh co kg');
     expect(normalizzaNome('Àlbero S.à.r.l.')).toBe('albero s a r l');
   });
 
   it('riconosce il fornitore per nome normalizzato', async () => {
-    expect(await risolviFornitore(db, 'gries gmbh & co. kg')).toEqual({ fornitore_id: gries.id });
+    expect(await risolviMandante(db, 'gries gmbh & co. kg')).toEqual({ mandante_id: gries.id });
   });
 
   it('nome sconosciuto: null', async () => {
-    expect(await risolviFornitore(db, 'Sconosciuto S.p.A.')).toBeNull();
-    expect(await risolviFornitore(db, '')).toBeNull();
+    expect(await risolviMandante(db, 'Sconosciuto S.p.A.')).toBeNull();
+    expect(await risolviMandante(db, '')).toBeNull();
   });
 
   it('due fornitori con lo stesso nome normalizzato: null', async () => {
     await creaFornitore('Doppio SRL');
     await creaFornitore('Doppio SRL');
-    expect(await risolviFornitore(db, 'Doppio srl')).toBeNull();
+    expect(await risolviMandante(db, 'Doppio srl')).toBeNull();
   });
 
   it('nome troncato dal modello: ripiego senza sigle societarie, solo con un match unico', async () => {
     // sui documenti veri il modello ha letto «ARTE GmbH & Co.KG» per «Arte Wohnaccessoires GmbH & Co. KG»
     const arte = await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
-    expect(await risolviFornitore(db, 'ARTE GmbH & Co.KG')).toEqual({ fornitore_id: arte.id });
+    expect(await risolviMandante(db, 'ARTE GmbH & Co.KG')).toEqual({ mandante_id: arte.id });
     // un secondo nome che comincia con la stessa parola: ambiguo, si sceglie a mano
     await creaFornitore('Arte della Casa SRL');
-    expect(await risolviFornitore(db, 'ARTE GmbH')).toBeNull();
+    expect(await risolviMandante(db, 'ARTE GmbH')).toBeNull();
   });
 });
 
@@ -192,13 +192,13 @@ describe('riconosciCliente (D-92)', () => {
 
 describe('proposta — ordine', () => {
   it('nuova con codice cliente riconosciuto', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gries.id, numero: 'OF-999', codice_cliente: 'K-100' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gries.id, numero: 'OF-999', codice_cliente: 'K-100' }));
     expect(p.esito).toBe('nuova');
     expect(p.abbinamento).toMatchObject({ cliente_id: c1.id, codice: 'K-100' });
   });
 
   it('nessuno senza codice cliente', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gries.id, numero: 'OF-998', codice_cliente: null }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gries.id, numero: 'OF-998', codice_cliente: null }));
     expect(p.esito).toBe('nessuno');
     expect(p.abbinamento).toBeNull();
   });
@@ -206,49 +206,49 @@ describe('proposta — ordine', () => {
   it('doppio se lo stesso ordine è già registrato in una pratica', async () => {
     // il numero del documento è quello del fornitore, non il numero della pratica (D-60)
     await creaPratica({
-      fornitore_id: gries.id, cliente_id: c1.id,
+      mandante_id: gries.id, cliente_id: c1.id,
       numero: 'OF/2026/777', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU278233', data: '2026-05-01' }],
     });
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gries.id, numero: 'AU278233', codice_cliente: 'K-100' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gries.id, numero: 'AU278233', codice_cliente: 'K-100' }));
     expect(p.esito).toBe('doppio');
   });
 });
 
 describe('proposta — conferma e fattura', () => {
   it('certo con un solo candidato', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
-    const p = await propostaDocumento(db, L({ tipo: 'fattura', fornitore_id: gries.id, numero: 'F-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] }));
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
+    const p = await propostaDocumento(db, L({ tipo: 'fattura', mandante_id: gries.id, numero: 'F-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] }));
     expect(p.esito).toBe('certo');
     expect(p.candidati).toHaveLength(1);
     expect(p.candidati[0].pratica.numero).toBe('OF-1');
   });
 
   it('probabile: il primo distanzia il secondo di almeno 0,5', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 1, prezzo: 10 }] });
-    const p = await propostaDocumento(db, L({ tipo: 'fattura', fornitore_id: gries.id, numero: 'F-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] }));
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 1, prezzo: 10 }] });
+    const p = await propostaDocumento(db, L({ tipo: 'fattura', mandante_id: gries.id, numero: 'F-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] }));
     expect(p.esito).toBe('probabile');
     expect(p.candidati[0].pratica.numero).toBe('OF-1'); // 2/2 articoli contro 1/2
   });
 
   it('ambiguo: candidati vicini', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }, { fase: 'ordine', codice: 'A3', quantita: 1, prezzo: 1 }] });
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
-    const p = await propostaDocumento(db, L({ tipo: 'fattura', fornitore_id: gries.id, numero: 'F-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] }));
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }, { fase: 'ordine', codice: 'A3', quantita: 1, prezzo: 1 }] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
+    const p = await propostaDocumento(db, L({ tipo: 'fattura', mandante_id: gries.id, numero: 'F-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] }));
     expect(p.esito).toBe('ambiguo');
   });
 
   it('pratica già fatturata: −0,5 e motivo', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'fattura', numero: 'F-VECCHIA', data: '2026-06-01' }] });
-    const p = await propostaDocumento(db, L({ tipo: 'fattura', fornitore_id: gries.id, numero: 'F-NUOVA', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] }));
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'fattura', numero: 'F-VECCHIA', data: '2026-06-01' }] });
+    const p = await propostaDocumento(db, L({ tipo: 'fattura', mandante_id: gries.id, numero: 'F-NUOVA', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] }));
     expect(p.candidati[0].punteggio).toBe(0.5); // 1/1 articolo, −0,5 già fatturata
     expect(p.candidati[0].motivi).toContain('pratica già fatturata');
   });
 
   it('conferma: la pratica già confermata non è più esclusa (D-174), col suggerimento del ruolo', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'conferma', numero: 'C-1', data: '2026-05-15' }] });
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
-    const p = await propostaDocumento(db, L({ tipo: 'conferma', fornitore_id: gries.id, numero: 'C-NUOVA', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] }));
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'conferma', numero: 'C-1', data: '2026-05-15' }] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const p = await propostaDocumento(db, L({ tipo: 'conferma', mandante_id: gries.id, numero: 'C-NUOVA', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] }));
     expect(p.candidati).toHaveLength(2);
     const gia = p.candidati.find((c) => c.pratica.numero === 'OF-1')!;
     const libera = p.candidati.find((c) => c.pratica.numero === 'OF-2')!;
@@ -257,9 +257,9 @@ describe('proposta — conferma e fattura', () => {
   });
 
   it('nota di credito con riferimento: certa e prima', async () => {
-    const p1 = await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'fattura', numero: 'F-100', data: '2026-06-01' }] });
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
-    const p = await propostaDocumento(db, L({ tipo: 'nota_credito', fornitore_id: gries.id, numero: 'NC-1', codice_cliente: 'K-100', riferimento_fattura: 'F-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] }));
+    const p1 = await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'fattura', numero: 'F-100', data: '2026-06-01' }] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-2', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const p = await propostaDocumento(db, L({ tipo: 'nota_credito', mandante_id: gries.id, numero: 'NC-1', codice_cliente: 'K-100', riferimento_fattura: 'F-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] }));
     expect(p.esito).toBe('certo');
     expect(p.candidati[0].pratica.id).toBe(String(p1));
     expect(p.candidati[0].motivi[0]).toBe('storna la fattura F-100 di questa pratica');
@@ -268,8 +268,8 @@ describe('proposta — conferma e fattura', () => {
 
 describe('proposta — proforma come conferma (D-60)', () => {
   it('proforma con cliente scelto a mano e agenzia per il codice: propone l\'unica pratica aperta della coppia', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF/2026/001', data: '2026-02-17', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
-    const l = L({ tipo: 'proforma', fornitore_id: gries.id, numero: 'PR102848', codice_cliente: 'K-100', cliente: 'Verde Vita snc', cliente_id: String(c1.id), data: '2026-04-08' });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF/2026/001', data: '2026-02-17', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const l = L({ tipo: 'proforma', mandante_id: gries.id, numero: 'PR102848', codice_cliente: 'K-100', cliente: 'Verde Vita snc', cliente_id: String(c1.id), data: '2026-04-08' });
     const p = await propostaDocumento(db, l);
     expect(p.esito).toBe('certo');
     expect(p.candidati).toHaveLength(1);
@@ -280,10 +280,10 @@ describe('proposta — proforma come conferma (D-60)', () => {
   });
 
   it('proforma su una pratica che ha già una proforma: ora si propone, con il suggerimento del ruolo (D-174)', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF/2026/001', data: '2026-02-17', documenti: [{ tipo: 'ordine', numero: 'AU', data: '2026-02-17' }, { tipo: 'proforma', numero: 'P-1', data: '2026-03-01' }] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF/2026/001', data: '2026-02-17', documenti: [{ tipo: 'ordine', numero: 'AU', data: '2026-02-17' }, { tipo: 'proforma', numero: 'P-1', data: '2026-03-01' }] });
     const d = await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { tipo: 'ordine' } });
     await db.ordini_fornitore_documenti.update({ where: { id: d.id }, data: { importo: 2154.5 } });
-    const p = await propostaDocumento(db, L({ tipo: 'proforma', fornitore_id: gries.id, numero: 'PR102849', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 1, prezzo: 37.2, importo: 37.2 })] }));
+    const p = await propostaDocumento(db, L({ tipo: 'proforma', mandante_id: gries.id, numero: 'PR102849', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 1, prezzo: 37.2, importo: 37.2 })] }));
     expect(p.esito).toBe('certo');
     expect(p.candidati).toHaveLength(1);
     expect(p.candidati[0].ruolo).toBe('parziale'); // la somma (37,20) resta entro l'ordine (2.154,50)
@@ -292,14 +292,14 @@ describe('proposta — proforma come conferma (D-60)', () => {
 
 describe('proposta — conferme/proforme multiple (D-174)', () => {
   async function praticaCon(doc: { tipo: string; numero: string; importo: number }[]) {
-    const tid = await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-9', data: '2026-05-01' });
+    const tid = await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-9', data: '2026-05-01' });
     for (const x of doc) await db.ordini_fornitore_documenti.create({ data: { testata_id: tid, tipo: x.tipo, numero: x.numero, data: giorno('2026-05-10'), importo: x.importo } });
     return tid;
   }
 
   it('seconda proforma parziale: propone «parziale» con i numeri (somma attuale, importo ordine)', async () => {
     await praticaCon([{ tipo: 'ordine', numero: 'AU276839', importo: 2154.5 }, { tipo: 'proforma', numero: 'PR102813', importo: 2117.3 }]);
-    const p = await propostaDocumento(db, L({ tipo: 'proforma', fornitore_id: gries.id, numero: 'PR102848', codice_cliente: 'K-100', righe: [R({ codice: 'A1', importo: 37.2 })] }));
+    const p = await propostaDocumento(db, L({ tipo: 'proforma', mandante_id: gries.id, numero: 'PR102848', codice_cliente: 'K-100', righe: [R({ codice: 'A1', importo: 37.2 })] }));
     expect(p.esito).toBe('certo');
     expect(p.candidati).toHaveLength(1);
     expect(p.candidati[0].ruolo).toBe('parziale');
@@ -308,13 +308,13 @@ describe('proposta — conferme/proforme multiple (D-174)', () => {
 
   it('proforma ≈ all\'ordine totale: propone «sostituisce»', async () => {
     await praticaCon([{ tipo: 'ordine', numero: 'AU', importo: 100 }, { tipo: 'proforma', numero: 'P-1', importo: 60 }]);
-    const p = await propostaDocumento(db, L({ tipo: 'proforma', fornitore_id: gries.id, numero: 'P-2', codice_cliente: 'K-100', righe: [R({ codice: 'A1', importo: 100 })] }));
+    const p = await propostaDocumento(db, L({ tipo: 'proforma', mandante_id: gries.id, numero: 'P-2', codice_cliente: 'K-100', righe: [R({ codice: 'A1', importo: 100 })] }));
     expect(p.candidati[0].ruolo).toBe('sostituisce');
   });
 
   it('prima conferma (nessuna conferma/proforma precedente): ruolo null', async () => {
     await praticaCon([{ tipo: 'ordine', numero: 'AU', importo: 100 }]);
-    const p = await propostaDocumento(db, L({ tipo: 'conferma', fornitore_id: gries.id, numero: 'C-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', importo: 100 })] }));
+    const p = await propostaDocumento(db, L({ tipo: 'conferma', mandante_id: gries.id, numero: 'C-1', codice_cliente: 'K-100', righe: [R({ codice: 'A1', importo: 100 })] }));
     expect(p.esito).toBe('certo');
     expect(p.candidati).toHaveLength(1);
     expect(p.candidati[0].ruolo).toBe(null);
@@ -323,48 +323,48 @@ describe('proposta — conferme/proforme multiple (D-174)', () => {
 
 describe('proposta — bollettino', () => {
   it('bollettino non ancora registrato', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'bollettino', fornitore_id: gries.id, mese: 6, anno: 2026, righe: [R({ numero_fattura: 'F-1', importo: 100, provvigione: 5 })] }));
+    const p = await propostaDocumento(db, L({ tipo: 'bollettino', mandante_id: gries.id, mese: 6, anno: 2026, righe: [R({ numero_fattura: 'F-1', importo: 100, provvigione: 5 })] }));
     expect(p.esito).toBe('bollettino');
     expect(p.importo).toBe(5); // il totale riconosciuto sono le provvigioni, non gli imponibili
   });
 
   it('doppio se già registrato per fornitore+mese+anno', async () => {
-    await db.bollettini_testata.create({ data: { fornitore_id: gries.id, mese: 6, anno: 2026 } });
-    const p = await propostaDocumento(db, L({ tipo: 'bollettino', fornitore_id: gries.id, mese: 6, anno: 2026 }));
+    await db.bollettini_testata.create({ data: { mandante_id: gries.id, mese: 6, anno: 2026 } });
+    const p = await propostaDocumento(db, L({ tipo: 'bollettino', mandante_id: gries.id, mese: 6, anno: 2026 }));
     expect(p.esito).toBe('doppio');
   });
 });
 
 describe('proposta — agenzia mancante (D-106)', () => {
   it('agenzia valida alla data: esito normale e agenzia_mancante null', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gries.id, numero: 'OF-901', codice_cliente: 'K-100' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gries.id, numero: 'OF-901', codice_cliente: 'K-100' }));
     expect(p.esito).toBe('nuova');
     expect(p.agenzia_mancante).toBeNull();
   });
 
   it('agenzia assente (cliente riconosciuto per P.IVA): manca_agenzia con i dati giusti', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-902', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-902', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }));
     expect(p.esito).toBe('manca_agenzia');
-    expect(p.agenzia_mancante).toMatchObject({ cliente_id: c1.id, fornitore_id: gasper.id, cliente: 'Verde Vita snc', fornitore: 'Gasper GmbH', codice_cliente: 'K-100', data: '2026-06-01' });
+    expect(p.agenzia_mancante).toMatchObject({ cliente_id: c1.id, mandante_id: gasper.id, cliente: 'Verde Vita snc', fornitore: 'Gasper GmbH', codice_cliente: 'K-100', data: '2026-06-01' });
   });
 
   it('agenzia presente ma non valida alla data: manca_agenzia', async () => {
     const sub = await db.agenti.findFirstOrThrow();
-    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gasper.id, codice_cliente_fornitore: 'K-G', valido_dal: giorno('2026-01-01') } });
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-903', codice_cliente: 'K-G', cliente: 'Verde Vita snc', data: '2025-06-01' }));
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, mandante_id: gasper.id, codice_cliente_fornitore: 'K-G', valido_dal: giorno('2026-01-01') } });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-903', codice_cliente: 'K-G', cliente: 'Verde Vita snc', data: '2025-06-01' }));
     expect(p.esito).toBe('manca_agenzia');
-    expect(p.agenzia_mancante).toMatchObject({ cliente_id: c1.id, fornitore_id: gasper.id, data: '2025-06-01' });
+    expect(p.agenzia_mancante).toMatchObject({ cliente_id: c1.id, mandante_id: gasper.id, data: '2025-06-01' });
   });
 
   it('cliente non riconosciuto: esito attuale, senza agenzia_mancante', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-904', codice_cliente: 'ZZZ-9', cliente: 'Sconosciuto SRL' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-904', codice_cliente: 'ZZZ-9', cliente: 'Sconosciuto SRL' }));
     expect(p.esito).toBe('nessuno');
     expect(p.agenzia_mancante).toBeNull();
   });
 
   it('pagamento/altro: mai manca_agenzia', async () => {
     for (const tipo of ['pagamento', 'altro']) {
-      const p = await propostaDocumento(db, L({ tipo: tipo as 'pagamento' | 'altro', fornitore_id: gasper.id, codice_cliente: 'K-100', piva_cliente: 'IT00000000001' }));
+      const p = await propostaDocumento(db, L({ tipo: tipo as 'pagamento' | 'altro', mandante_id: gasper.id, codice_cliente: 'K-100', piva_cliente: 'IT00000000001' }));
       expect(p.esito).toBe('nessuno');
       expect(p.agenzia_mancante).toBeNull();
     }
@@ -373,25 +373,25 @@ describe('proposta — agenzia mancante (D-106)', () => {
 
 describe('controlliFissi', () => {
   it('totale diverso dalla somma delle righe: grave', async () => {
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 523.7, righe: [R({ codice: 'A1', quantita: 1, prezzo: 471.7, importo: 471.7 })] });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'K-100', importo: 523.7, righe: [R({ codice: 'A1', quantita: 1, prezzo: 471.7, importo: 471.7 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'totale', campo: 'totale', testo: 'Totale del documento 523,70 € diverso dalla somma delle righe 471,70 €', grave: true, gruppo: 'lettura' });
   });
 
   it('riga: quantità × prezzo diverso dall\'importo, non grave', async () => {
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 25, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 25 })] });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'K-100', importo: 25, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 25 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'riga', campo: 'righe[0]', testo: 'Riga 1: quantità × prezzo 20,00 € diverso dall\'importo 25,00 €', grave: false, gruppo: 'lettura' });
   });
 
   it('riga con sconto: quantità × prezzo × (1 − sconto/100) quadra, nessun rilievo', async () => {
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 26.82, righe: [R({ codice: 'A1', quantita: 2, prezzo: 14.9, sconto: 10, importo: 26.82 })] });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'K-100', importo: 26.82, righe: [R({ codice: 'A1', quantita: 2, prezzo: 14.9, sconto: 10, importo: 26.82 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c.filter((x) => x.codice === 'riga')).toEqual([]);
   });
 
   it('riga senza importo letto, con sconto: il totale è calcolato, nessun rilievo riga', async () => {
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 26.82, righe: [R({ codice: 'A1', quantita: 2, prezzo: 14.9, sconto: 10 })] });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'K-100', importo: 26.82, righe: [R({ codice: 'A1', quantita: 2, prezzo: 14.9, sconto: 10 })] });
     const p = await propostaDocumento(db, l);
     const c = await controlliFissi(db, l, p);
     expect(p.importo).toBe(26.82); // importoRigaLetta: 2 × 14,9 × (1 − 10/100)
@@ -399,76 +399,76 @@ describe('controlliFissi', () => {
   });
 
   it('codice cliente assente: grave', async () => {
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'ZZZ-999' });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'ZZZ-999' });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'codice_cliente', campo: 'codice_cliente', testo: 'Codice cliente ZZZ-999 non presente fra i clienti del fornitore', grave: true, gruppo: 'lettura' });
   });
 
   it('cliente scelto a mano con agenzia per quel codice: nessun rilievo', async () => {
-    const l = L({ tipo: 'proforma', fornitore_id: gries.id, codice_cliente: 'K-100', cliente_id: String(c1.id) });
+    const l = L({ tipo: 'proforma', mandante_id: gries.id, codice_cliente: 'K-100', cliente_id: String(c1.id) });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c.map((x) => x.codice)).not.toContain('codice_cliente');
   });
 
   it('agenzia da confermare per il cliente scelto: testo «da confermare», non «non presente»', async () => {
     const sub = await db.agenti.findFirstOrThrow();
-    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gasper.id, codice_cliente_fornitore: 'K-DC', valido_dal: giorno('2025-01-01'), da_confermare: true } });
-    const l = L({ tipo: 'proforma', fornitore_id: gasper.id, codice_cliente: 'K-DC', cliente_id: String(c1.id) });
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, mandante_id: gasper.id, codice_cliente_fornitore: 'K-DC', valido_dal: giorno('2025-01-01'), da_confermare: true } });
+    const l = L({ tipo: 'proforma', mandante_id: gasper.id, codice_cliente: 'K-DC', cliente_id: String(c1.id) });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'codice_cliente', campo: 'codice_cliente', testo: 'Codice cliente K-DC: agenzia dal vecchio CRM, da confermare', grave: false, gruppo: 'lettura' });
   });
 
   it('codice di un altro cliente: il testo dice di chi è', async () => {
-    const l = L({ tipo: 'proforma', fornitore_id: gries.id, codice_cliente: 'K-200', cliente_id: String(c1.id) });
+    const l = L({ tipo: 'proforma', mandante_id: gries.id, codice_cliente: 'K-200', cliente_id: String(c1.id) });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'codice_cliente', campo: 'codice_cliente', testo: 'Il codice K-200 presso Gries GmbH & Co. KG è di Il Giardino di Sofia srl', grave: true, gruppo: 'lettura' });
   });
 
   it('articolo assente fra le righe dell\'ordine: avviso con il numero dell\'ordine', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 10, righe: [R({ codice: 'A9', quantita: 1, prezzo: 10, importo: 10 })] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'K-100', importo: 10, righe: [R({ codice: 'A9', quantita: 1, prezzo: 10, importo: 10 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'articolo', campo: 'righe[0]', testo: "L'articolo A9 non c'è nell'ordine AU276839: controlla se è un'aggiunta del fornitore", grave: false, gruppo: 'confronto' });
   });
 
   it('codici uguali a quelli dell\'ordine: nessun punto articolo', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
-    const l = L({ tipo: 'proforma', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 25, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }, { fase: 'ordine', codice: 'A2', quantita: 1, prezzo: 5 }] });
+    const l = L({ tipo: 'proforma', mandante_id: gries.id, codice_cliente: 'K-100', importo: 25, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 }), R({ codice: 'A2', quantita: 1, prezzo: 5, importo: 5 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c.map((x) => x.codice)).not.toContain('articolo');
   });
 
   it('codici con spazi: trattati come uguali (nessun punto articolo)', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: ' A1 ', quantita: 2, prezzo: 10 }] });
-    const l = L({ tipo: 'proforma', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 20, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: ' A1 ', quantita: 2, prezzo: 10 }] });
+    const l = L({ tipo: 'proforma', mandante_id: gries.id, codice_cliente: 'K-100', importo: 20, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c.map((x) => x.codice)).not.toContain('articolo');
   });
 
   it('molti articoli assenti: un solo punto riassuntivo', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
-    const l = L({ tipo: 'proforma', fornitore_id: gries.id, codice_cliente: 'K-100', importo: 30, righe: [R({ codice: 'B1', quantita: 1, prezzo: 10, importo: 10 }), R({ codice: 'B2', quantita: 1, prezzo: 10, importo: 10 }), R({ codice: 'B3', quantita: 1, prezzo: 10, importo: 10 })] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-05-01', documenti: [{ tipo: 'ordine', numero: 'AU276839', data: '2026-05-01' }], righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const l = L({ tipo: 'proforma', mandante_id: gries.id, codice_cliente: 'K-100', importo: 30, righe: [R({ codice: 'B1', quantita: 1, prezzo: 10, importo: 10 }), R({ codice: 'B2', quantita: 1, prezzo: 10, importo: 10 }), R({ codice: 'B3', quantita: 1, prezzo: 10, importo: 10 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c.filter((x) => x.codice === 'articolo')).toEqual([{ codice: 'articolo', campo: 'righe', testo: "Nessuna riga in comune con l'ordine AU276839: forse la pratica non è quella giusta", grave: false, gruppo: 'confronto' }]);
   });
 
   it('data precedente alla data dell\'ordine: non grave', async () => {
-    await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
-    const l = L({ tipo: 'fattura', fornitore_id: gries.id, codice_cliente: 'K-100', data: '2026-05-15', importo: 20, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] });
+    await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-1', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const l = L({ tipo: 'fattura', mandante_id: gries.id, codice_cliente: 'K-100', data: '2026-05-15', importo: 20, righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'data', campo: 'data', testo: 'Data del documento 2026-05-15 precedente alla data dell\'ordine 2026-06-01', grave: false, gruppo: 'confronto' });
   });
 
   it('fornitore non riconosciuto: salta codice cliente, articolo e bollettino', async () => {
-    const l = L({ tipo: 'fattura', fornitore_id: null, codice_cliente: 'ZZZ-999', importo: 10, righe: [R({ codice: 'A9', quantita: 1, prezzo: 10, importo: 10 })] });
+    const l = L({ tipo: 'fattura', mandante_id: null, codice_cliente: 'ZZZ-999', importo: 10, righe: [R({ codice: 'A9', quantita: 1, prezzo: 10, importo: 10 })] });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c.map((x) => x.codice)).not.toContain('codice_cliente');
     expect(c.map((x) => x.codice)).not.toContain('articolo');
   });
 
   it('bollettino già registrato: grave', async () => {
-    await db.bollettini_testata.create({ data: { fornitore_id: gries.id, mese: 6, anno: 2026 } });
-    const l = L({ tipo: 'bollettino', fornitore_id: gries.id, mese: 6, anno: 2026 });
+    await db.bollettini_testata.create({ data: { mandante_id: gries.id, mese: 6, anno: 2026 } });
+    const l = L({ tipo: 'bollettino', mandante_id: gries.id, mese: 6, anno: 2026 });
     const c = await controlliFissi(db, l, await propostaDocumento(db, l));
     expect(c).toContainEqual({ codice: 'bollettino', campo: 'mese', testo: 'Bollettino già registrato per questo fornitore e mese', grave: true, gruppo: 'lettura' });
   });
@@ -476,7 +476,7 @@ describe('controlliFissi', () => {
 
 describe('lettoDaCampi', () => {
   it('costruisce il Letto con conversioni difensive', async () => {
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi: [
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi: [
       ['numero', 'F-1', 0.95], ['data', '2026-06-01', 0.95], ['codice_cliente', 'K-100', 0.95],
       ['importo_totale', '523,70', 0.95], ['riferimento_fattura', null, 0.95],
       ['righe[0].codice', 'A1', 0.95], ['righe[0].quantita', '4', 0.95], ['righe[0].prezzo', '12.5', 0.95],
@@ -485,7 +485,7 @@ describe('lettoDaCampi', () => {
     ] });
     const l = await lettoDaCampi(db, r.id);
     expect(l.tipo).toBe('fattura');
-    expect(l.fornitore_id).toBe(gries.id);
+    expect(l.mandante_id).toBe(gries.id);
     expect(l.numero).toBe('F-1');
     expect(l.data).toBe('2026-06-01');
     expect(l.importo).toBe(523.7); // virgola → punto
@@ -532,13 +532,13 @@ describe('valutaLettura', () => {
     campi.map(([c, v, a]): [string, string | null, number | null] => (c === campo ? [c, valore, aff] : [c, v, a]));
 
   it('affidabile: tutti i campi ≥ soglia e nessun controllo', async () => {
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi: campiPuliti() });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi: campiPuliti() });
     expect((await valutaLettura(db, r.id, SOGLIE)).livello).toBe('affidabile');
   });
 
   it('da_controllare: un campo fra le soglie', async () => {
     const campi = cambia(campiPuliti(), 'numero', 'F-1', 0.8);
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi });
     const val = await valutaLettura(db, r.id, SOGLIE);
     expect(val.livello).toBe('da_controllare');
     expect(val.campi).toEqual(['numero']);
@@ -547,20 +547,20 @@ describe('valutaLettura', () => {
 
   it('bassa: un campo sotto la soglia bassa', async () => {
     const campi = cambia(campiPuliti(), 'numero', 'F-1', 0.5);
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi });
     expect((await valutaLettura(db, r.id, SOGLIE)).livello).toBe('bassa');
   });
 
   it('bassa per un controllo grave (codice cliente non presente)', async () => {
     const campi = cambia(campiPuliti(), 'codice_cliente', 'ZZZ-999', 0.95);
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi });
     const val = await valutaLettura(db, r.id, SOGLIE);
     expect(val.livello).toBe('bassa');
     expect(val.controlli.some((c) => c.codice === 'codice_cliente')).toBe(true);
   });
 
   it('tipo escluso dal conteggio anche se basso', async () => {
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi: campiPuliti() });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi: campiPuliti() });
     const val = await valutaLettura(db, r.id, SOGLIE);
     expect(val.livello).toBe('affidabile');
     expect(val.campi).not.toContain('tipo');
@@ -568,13 +568,13 @@ describe('valutaLettura', () => {
 
   it('campo verificato escluso dal conteggio', async () => {
     const campi = cambia(campiPuliti(), 'numero', 'F-1', 0.5);
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi, verificati: ['numero'] });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi, verificati: ['numero'] });
     expect((await valutaLettura(db, r.id, SOGLIE)).livello).toBe('affidabile');
   });
 
   it('affidabilità nulla: incerta ma non bassa', async () => {
     const campi = cambia(campiPuliti(), 'numero', 'F-1', null);
-    const r = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id, campi });
+    const r = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id, campi });
     const val = await valutaLettura(db, r.id, SOGLIE);
     expect(val.campi).toContain('numero');
     expect(val.livello).toBe('da_controllare'); // non bassa
@@ -590,44 +590,44 @@ describe('proposta — import da Integra e storico (D-111/D-112)', () => {
   });
 
   it('fornitore non in anagrafica con una sola riga in Integra: fornitore_da_integra', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, numero: 'OF-1' }), { fornitore_su_integra: [integraFornitore()] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-1' }), { fornitore_su_integra: [integraFornitore()] });
     expect(p.esito).toBe('fornitore_da_integra');
     expect(p.fornitore_da_integra).toMatchObject({ id_integra: 1, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' });
   });
 
   it('fornitore non in anagrafica senza candidati: esito di oggi (nessuno)', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, numero: 'OF-2' }), { fornitore_su_integra: [] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-2' }), { fornitore_su_integra: [] });
     expect(p.esito).toBe('nessuno');
     expect(p.fornitore_da_integra).toBeNull();
   });
 
   it('fornitore non in anagrafica con più righe: mai una scelta a caso', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, numero: 'OF-3' }), { fornitore_su_integra: [integraFornitore(1, 'Alfa SRL'), integraFornitore(2, 'Beta SRL')] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, numero: 'OF-3' }), { fornitore_su_integra: [integraFornitore(1, 'Alfa SRL'), integraFornitore(2, 'Beta SRL')] });
     expect(p.esito).not.toBe('fornitore_da_integra');
     expect(p.fornitore_da_integra).toBeNull();
   });
 
   it('cliente non riconosciuto con coppia nello storico (subagente): cliente_da_integra con sconto', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-4', codice_cliente: 'ZZZ-9', cliente: 'Sconosciuto SRL' }), { storico: [storico()] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-4', codice_cliente: 'ZZZ-9', cliente: 'Sconosciuto SRL' }), { storico: [storico()] });
     expect(p.esito).toBe('cliente_da_integra');
     expect(p.cliente_da_integra).toMatchObject({ id_integra: null, ragione_sociale: 'Verde Vita snc', subagente: 'Mario Rossi', sconto: 5 });
   });
 
   it('cliente non riconosciuto con una sola riga in Integra: cliente_da_integra senza storico', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-5', codice_cliente: 'ZZZ-9', cliente: 'Sconosciuto SRL' }), { cliente_su_integra: [integraCliente()] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-5', codice_cliente: 'ZZZ-9', cliente: 'Sconosciuto SRL' }), { cliente_su_integra: [integraCliente()] });
     expect(p.esito).toBe('cliente_da_integra');
     expect(p.cliente_da_integra).toMatchObject({ id_integra: 2, ragione_sociale: 'Cliente Nuovo SRL', subagente: null, sconto: null });
   });
 
   it('manca_rappresentanza: coppia nello storico senza subagente e senza agenzia', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-6', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }), { storico: [storico({ subagente_nome: null, rappresentato: false })] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-6', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }), { storico: [storico({ subagente_nome: null, rappresentato: false })] });
     expect(p.esito).toBe('manca_rappresentanza');
-    expect(p.agenzia_mancante).toMatchObject({ cliente_id: c1.id, fornitore_id: gasper.id });
+    expect(p.agenzia_mancante).toMatchObject({ cliente_id: c1.id, mandante_id: gasper.id });
     expect(p.manca_rappresentanza).toMatchObject({ cliente: 'Verde Vita snc', fornitore: 'Gasper GmbH' });
   });
 
   it('senza contesto gli esiti di oggi non cambiano (manca_agenzia resta)', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-7', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-7', codice_cliente: 'K-100', piva_cliente: 'IT00000000001', data: '2026-06-01' }));
     expect(p.esito).toBe('manca_agenzia');
     expect(p.manca_rappresentanza).toBeNull();
     expect(p.fornitore_da_integra).toBeNull();
@@ -637,18 +637,18 @@ describe('proposta — import da Integra e storico (D-111/D-112)', () => {
 
 describe('proposta — candidati da scegliere (D-152)', () => {
   it('cliente scelto a mano: certo, vince su codice/P.IVA/nome (come il fornitore scelto)', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gries.id, numero: 'OF-SCELTO', cliente_id: String(c1.id), piva_cliente: 'IT00000000002' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gries.id, numero: 'OF-SCELTO', cliente_id: String(c1.id), piva_cliente: 'IT00000000002' }));
     expect(p.cliente_riconosciuto).toEqual({ cliente_id: c1.id, ragione: 'Verde Vita snc' });
     expect(p.abbinamento).toBeNull(); // il codice non si usa: vale la scelta a mano
   });
 
   it('cliente scelto a mano inesistente o senza versione: si ignora e si riconosce per P.IVA', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gries.id, numero: 'OF-SCELTO2', cliente_id: '999999', piva_cliente: 'IT00000000001' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gries.id, numero: 'OF-SCELTO2', cliente_id: '999999', piva_cliente: 'IT00000000001' }));
     expect(p.cliente_riconosciuto).toEqual({ cliente_id: c1.id, ragione: 'Verde Vita snc' });
   });
 
   it('cliente riconosciuto per P.IVA unica: certo, nessun candidato', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: gasper.id, numero: 'OF-152', piva_cliente: 'IT00000000001' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: gasper.id, numero: 'OF-152', piva_cliente: 'IT00000000001' }));
     expect(p.cliente_riconosciuto).toMatchObject({ cliente_id: c1.id });
     expect(p.candidati_cliente).toEqual([]);
   });
@@ -656,14 +656,14 @@ describe('proposta — candidati da scegliere (D-152)', () => {
   it('fornitore con più nomi simili: candidati dal CRM (nome simile)', async () => {
     await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
     await creaFornitore('Arte della Casa SRL');
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, fornitore: 'ARTE GmbH', numero: 'OF-154' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE GmbH', numero: 'OF-154' }));
     expect(p.esito).toBe('fornitore_da_scegliere');
     expect(p.candidati_fornitore.length).toBeGreaterThanOrEqual(2);
     expect(p.candidati_fornitore.every((c) => c.fonte === 'crm' && c.motivo === 'nome simile')).toBe(true);
   });
 
   it('fornitore con una sola riga di Integra e nessun candidato CRM: certo (come oggi)', async () => {
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, fornitore: 'Nuovo Fornitore SRL', numero: 'OF-155' }), { fornitore_su_integra: [{ id_integra: 7, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' }] });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'Nuovo Fornitore SRL', numero: 'OF-155' }), { fornitore_su_integra: [{ id_integra: 7, ragione_sociale: 'Nuovo Fornitore SRL', piva: '12345678901' }] });
     expect(p.esito).toBe('fornitore_da_integra');
     expect(p.candidati_fornitore).toEqual([]);
   });
@@ -671,7 +671,7 @@ describe('proposta — candidati da scegliere (D-152)', () => {
   it('Integra giù: candidati solo dal CRM con la nota', async () => {
     await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
     await creaFornitore('Arte della Casa SRL');
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, fornitore: 'ARTE GmbH', numero: 'OF-156' }), { fornitore_su_integra: [], integra_non_raggiungibile: true });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE GmbH', numero: 'OF-156' }), { fornitore_su_integra: [], integra_non_raggiungibile: true });
     expect(p.esito).toBe('fornitore_da_scegliere');
     expect(p.integra_non_raggiungibile).toBe(true);
     expect(p.candidati_fornitore.every((c) => c.fonte === 'crm')).toBe(true);
@@ -682,13 +682,13 @@ describe('proposta — filtro per stato delle pratiche suggerite (D-178)', () =>
   // lo stato della pratica è la colonna della testata (aggiornaPratica, D-52): qui si imposta a mano
   async function praticaStato(stato: string, numero: string, documenti: { tipo: string; numero: string; data: string }[] = []) {
     const id = await creaPratica({
-      fornitore_id: gries.id, cliente_id: c1.id,
+      mandante_id: gries.id, cliente_id: c1.id,
       numero, data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti,
     });
     await db.ordini_fornitore_testata.update({ where: { id }, data: { stato } });
     return id;
   }
-  const fatturaNuova = () => L({ tipo: 'fattura', fornitore_id: gries.id, numero: 'F-NUOVA', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] });
+  const fatturaNuova = () => L({ tipo: 'fattura', mandante_id: gries.id, numero: 'F-NUOVA', codice_cliente: 'K-100', righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })] });
 
   it('predefinito «aperte»: la pratica fatturata non è proposta', async () => {
     await praticaStato('fatturato', 'OF-1', [{ tipo: 'fattura', numero: 'F-VECCHIA', data: '2026-06-01' }]);
@@ -709,7 +709,7 @@ describe('proposta — filtro per stato delle pratiche suggerite (D-178)', () =>
       { tipo: 'pagamento', numero: 'PAG-1', data: '2026-07-01' },
     ]);
     await praticaStato('fatturato', 'OF-2', [{ tipo: 'fattura', numero: 'F-2', data: '2026-06-01' }]);
-    const p = await propostaDocumento(db, L({ tipo: 'pagamento', fornitore_id: gries.id, codice_cliente: 'K-100' }), {}, 'fatturata');
+    const p = await propostaDocumento(db, L({ tipo: 'pagamento', mandante_id: gries.id, codice_cliente: 'K-100' }), {}, 'fatturata');
     expect(p.candidati.map((c) => c.pratica.numero)).toEqual(['OF-2']);
   });
 
@@ -718,7 +718,7 @@ describe('proposta — filtro per stato delle pratiche suggerite (D-178)', () =>
   it('pagamento senza cliente certo e senza articoli in comune: nessuna pratica proposta', async () => {
     await praticaStato('fatturato', 'OF-1', [{ tipo: 'fattura', numero: 'F-1', data: '2026-06-01' }]);
     await praticaStato('fatturato', 'OF-2', [{ tipo: 'fattura', numero: 'F-2', data: '2026-06-01' }]);
-    const p = await propostaDocumento(db, L({ tipo: 'pagamento', fornitore_id: gries.id }), {}, 'fatturata');
+    const p = await propostaDocumento(db, L({ tipo: 'pagamento', mandante_id: gries.id }), {}, 'fatturata');
     expect(p.candidati).toEqual([]);
     expect(p.esito).toBe('nessuno');
   });
@@ -733,11 +733,11 @@ describe('proposta — filtro per stato delle pratiche suggerite (D-178)', () =>
     ]);
     // pratica fatturata di un altro cliente dello stesso fornitore: fuori dalla proposta
     const altra = await creaPratica({
-      fornitore_id: gries.id, cliente_id: c2.id, 
+      mandante_id: gries.id, cliente_id: c2.id, 
       numero: 'OF-3', data: '2026-05-01', documenti: [{ tipo: 'fattura', numero: 'F-3', data: '2026-06-01' }],
     });
     await db.ordini_fornitore_testata.update({ where: { id: altra }, data: { stato: 'fatturato' } });
-    const p = await propostaDocumento(db, L({ tipo: 'pagamento', fornitore_id: gries.id, cliente: 'Verde Vita snc' }), {}, 'fatturata');
+    const p = await propostaDocumento(db, L({ tipo: 'pagamento', mandante_id: gries.id, cliente: 'Verde Vita snc' }), {}, 'fatturata');
     expect(p.cliente_riconosciuto).toMatchObject({ cliente_id: c1.id });
     expect(p.candidati.map((c) => c.pratica.numero)).toEqual(['OF-1']);
   });
@@ -746,13 +746,13 @@ describe('proposta — filtro per stato delle pratiche suggerite (D-178)', () =>
   // Una fattura resta al comportamento di prima (D-60): si confrontano gli articoli, non il cliente.
   it('fattura con il cliente riconosciuto per ragione sociale: propone anche la pratica di un altro cliente con articoli in comune', async () => {
     const altra = await creaPratica({
-      fornitore_id: gries.id, cliente_id: c2.id, 
+      mandante_id: gries.id, cliente_id: c2.id, 
       numero: 'OF-3', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }],
       documenti: [{ tipo: 'fattura', numero: 'F-3', data: '2026-06-01' }],
     });
     await db.ordini_fornitore_testata.update({ where: { id: altra }, data: { stato: 'fatturato' } });
     const p = await propostaDocumento(db, L({
-      tipo: 'fattura', fornitore_id: gries.id, numero: 'F-NUOVA', cliente: 'Verde Vita snc',
+      tipo: 'fattura', mandante_id: gries.id, numero: 'F-NUOVA', cliente: 'Verde Vita snc',
       righe: [R({ codice: 'A1', quantita: 2, prezzo: 10, importo: 20 })],
     }), {}, 'tutte');
     expect(p.cliente_riconosciuto).toMatchObject({ cliente_id: c1.id });
@@ -778,7 +778,7 @@ describe('proposta — filtro per stato delle pratiche suggerite (D-178)', () =>
     } });
     const agente = request.agent(app.getHttpServer());
     await agente.post('/api/accesso/entra').send({ utente: 'filtro-178', password: 'password-di-prova' }).expect(200);
-    const arrivo = await creaArrivo({ tipo: 'fattura', fornitore_id: gries.id });
+    const arrivo = await creaArrivo({ tipo: 'fattura', mandante_id: gries.id });
     await agente.get(`/api/documenti/${arrivo.id}?filtro=strano`).expect(400);
   });
 });
@@ -796,9 +796,9 @@ describe('proposta — predefinito dal tipo (15/11/2026)', () => {
   });
 
   it('nota di credito senza filtro: il server propone solo le pratiche fatturate', async () => {
-    const aperta = await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-APERTA', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
+    const aperta = await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-APERTA', data: '2026-05-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }] });
     await db.ordini_fornitore_testata.update({ where: { id: aperta }, data: { stato: 'inviato' } });
-    const fatta = await creaPratica({ fornitore_id: gries.id, cliente_id: c1.id, numero: 'OF-FATT', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'fattura', numero: 'F-1', data: '2026-06-15' }] });
+    const fatta = await creaPratica({ mandante_id: gries.id, cliente_id: c1.id, numero: 'OF-FATT', data: '2026-06-01', righe: [{ fase: 'ordine', codice: 'A1', quantita: 2, prezzo: 10 }], documenti: [{ tipo: 'fattura', numero: 'F-1', data: '2026-06-15' }] });
     await db.ordini_fornitore_testata.update({ where: { id: fatta }, data: { stato: 'fatturato' } });
 
     jest.spyOn(IntegraService.prototype, 'ponte').mockResolvedValue(null);
@@ -809,7 +809,7 @@ describe('proposta — predefinito dal tipo (15/11/2026)', () => {
     } });
     const agente = request.agent(app.getHttpServer());
     await agente.post('/api/accesso/entra').send({ utente: 'pred-178', password: 'password-di-prova' }).expect(200);
-    const arrivo = await creaArrivo({ tipo: 'nota_credito', fornitore_id: gries.id, campi: [
+    const arrivo = await creaArrivo({ tipo: 'nota_credito', mandante_id: gries.id, campi: [
       ['numero', 'NC-1', 0.95], ['codice_cliente', 'K-100', 0.95],
       ['righe[0].codice', 'A1', 0.95], ['righe[0].quantita', '2', 0.95], ['righe[0].prezzo', '10', 0.95], ['righe[0].importo', '20', 0.95],
     ] });

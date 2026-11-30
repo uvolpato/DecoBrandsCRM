@@ -49,7 +49,7 @@ class Chiusura {
 export function riconciliazione(S: Dati, id: string) {
   const b = S.bollettini.find((x) => x.id === id);
   if (!b) return null;
-  const f = S.fornitori.get(b.fornitore_id)!;
+  const f = S.fornitori.get(b.mandante_id)!;
   const r = riconcilia(S, b);
   const aperto = b.stato === 'da_verificare';
   const lato = (l: Riconciliata['loro']) => l && { imponibile: num(l.imponibile), pct: num(l.pct), pct_nominale: num(l.pct_nominale), importo: Number(l.importo) };
@@ -64,7 +64,7 @@ export function riconciliazione(S: Dati, id: string) {
       : contestate ? { tipo: 'contesta', testo: `${n(contestate, 'riga da contestare', 'righe da contestare')} a ${f.nome}.` }
         : { tipo: 'verifica', testo: 'Tutte le righe sono quadrate o decise.' };
   return {
-    id: b.id, fornitore_id: b.fornitore_id, fornitore: f.nome, maturazione: f.maturazione, mese: b.mese, anno: b.anno,
+    id: b.id, mandante_id: b.mandante_id, fornitore: f.nome, maturazione: f.maturazione, mese: b.mese, anno: b.anno,
     linea: b.linea, // D-226 §19: in testata in sola lettura (il bollettino è di una linea sola)
     stato: b.stato, // da_verificare | verificato | contestato
     badge: aperto ? (r.aperte ? 'da_verificare' : 'pronto') : b.stato,
@@ -95,15 +95,15 @@ export function riconciliazione(S: Dati, id: string) {
   };
 }
 
-const etichetta = (S: Dati, b: Dati['bollettini'][number]) => `${b.mese}/${b.anno} · ${S.fornitori.get(b.fornitore_id)!.nome}`;
+const etichetta = (S: Dati, b: Dati['bollettini'][number]) => `${b.mese}/${b.anno} · ${S.fornitori.get(b.mandante_id)!.nome}`;
 
 /** Blocchi in ordine fisso (D-51): prima la riga del fornitore, poi il bollettino; poi rilegge e ricalcola
  *  dal database. Solo un bollettino da verificare si modifica: chiuso = periodo chiuso. */
 async function blocca(tx: Tx, id: bigint) {
   // ponytail: il fornitore di un bollettino non cambia, si legge prima del blocco; tutto il resto dopo
-  const t = await tx.bollettini_testata.findUnique({ where: { id }, select: { fornitore_id: true } });
+  const t = await tx.bollettini_testata.findUnique({ where: { id }, select: { mandante_id: true } });
   if (!t) throw new NotFoundException('Bollettino non trovato');
-  await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${t.fornitore_id} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${t.mandante_id} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM bollettini_testata WHERE id = ${id} FOR UPDATE`;
   const S = (await caricaDatiBollettino(tx, id))!; // una lettura sola del bollettino, dopo i blocchi
   const b = S.bollettini.find((x) => x.id === String(id))!;
@@ -117,7 +117,7 @@ async function blocca(tx: Tx, id: bigint) {
  *  dal database. Gira dentro la transazione di chi chiama, con la testata già bloccata (V13). */
 export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId: bigint): Promise<number> {
   if (await tx.bollettini_righe.count({ where: { testata_id: bollettinoId } })) return 0;
-  const t = await tx.bollettini_testata.findUnique({ where: { id: bollettinoId }, select: { fornitore_id: true, mese: true, anno: true } });
+  const t = await tx.bollettini_testata.findUnique({ where: { id: bollettinoId }, select: { mandante_id: true, mese: true, anno: true } });
   const d = await tx.documenti_in_arrivo.findUnique({ where: { id: arrivoId }, select: { lettura_grezza: true } });
   if (!t || !d) return 0;
   const lette = (d.lettura_grezza as { extract_result?: { righe?: unknown } } | null)?.extract_result?.righe;
@@ -134,7 +134,7 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
     const imponibile = numeroLetto(x.importo), provvigione = numeroLetto(x.provvigione), quota = numeroLetto(x.quota_pagata);
     // documento del fornitore: quello con la stessa data, altrimenti il più recente entro la fine del mese
     const candidati = numero ? await tx.ordini_fornitore_documenti.findMany({
-      where: { tipo: 'fattura', numero, testata: { fornitore_id: t.fornitore_id } },
+      where: { tipo: 'fattura', numero, testata: { mandante_id: t.mandante_id } },
       select: { id: true, data: true, testata: { select: { cliente_id: true } } },
       orderBy: { data: 'desc' },
     }) : [];
@@ -344,15 +344,15 @@ export class BollettinoController {
       const { S, b, r } = await blocca(tx, BigInt(id));
       const riga = await tx.bollettini_righe.findUnique({ where: { id: BigInt(rid) } });
       if (!riga || riga.testata_id !== BigInt(id)) throw new NotFoundException('Riga non trovata');
-      const doc = await tx.ordini_fornitore_documenti.findUnique({ where: { id: BigInt(a.documento_id) }, include: { testata: { select: { fornitore_id: true } } } });
+      const doc = await tx.ordini_fornitore_documenti.findUnique({ where: { id: BigInt(a.documento_id) }, include: { testata: { select: { mandante_id: true } } } });
       if (!doc) throw new NotFoundException('Documento non trovato');
       if (!fiscale(doc.tipo)) throw new BadRequestException('Una riga del bollettino va su una fattura o una nota di credito'); // D-60
-      if (String(doc.testata.fornitore_id) !== b.fornitore_id) throw new BadRequestException('Il documento è di un altro fornitore');
+      if (String(doc.testata.mandante_id) !== b.mandante_id) throw new BadRequestException('Il documento è di un altro fornitore');
       // lo stesso documento sta su una sola riga dello stesso tipo (storno e riaccredito sono righe a parte, §5.14):
       // per id, o per numero se l'altra riga non è ancora abbinata (come suDocumento del motore). D-201 §19: nello
       // stesso bollettino più righe per la stessa fattura sono ammesse (Arte); il doppione resta solo fra bollettini diversi.
       const altra = await tx.bollettini_righe.findFirst({
-        where: { id: { not: riga.id }, testata_id: { not: riga.testata_id }, tipo_riga: riga.tipo_riga, OR: [{ documento_id: doc.id }, { documento_id: null, fattura_numero: doc.numero, testata: { fornitore_id: doc.testata.fornitore_id } }] },
+        where: { id: { not: riga.id }, testata_id: { not: riga.testata_id }, tipo_riga: riga.tipo_riga, OR: [{ documento_id: doc.id }, { documento_id: null, fattura_numero: doc.numero, testata: { mandante_id: doc.testata.mandante_id } }] },
         include: { testata: { select: { mese: true, anno: true } } },
       });
       if (altra) throw new ConflictException(`Il documento ${doc.numero} è già sulla riga ${altra.fattura_numero} del bollettino ${altra.testata.mese}/${altra.testata.anno}`);

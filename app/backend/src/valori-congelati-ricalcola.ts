@@ -14,10 +14,10 @@ const Dec = Prisma.Decimal;
 const n = (x: Prisma.Decimal | null | undefined) => (x == null ? null : Number(x));
 
 /** La vecchia regola (prima di D-183): lo scaglione con la soglia più alta ≤ sconto dell'agenzia. */
-function scaglioneVecchio(S: Dati, fornitore_id: string, sconto: Prisma.Decimal, data: string) {
+function scaglioneVecchio(S: Dati, mandante_id: string, sconto: Prisma.Decimal, data: string) {
   const perSoglia = new Map<string, Dati['scaglioni'][number]>();
   for (const s of S.scaglioni) {
-    if (s.fornitore_id !== fornitore_id || s.valido_dal > data) continue;
+    if (s.mandante_id !== mandante_id || s.valido_dal > data) continue;
     const k = s.sconto.toString(), x = perSoglia.get(k);
     if (!x || x.valido_dal < s.valido_dal) perSoglia.set(k, s);
   }
@@ -35,8 +35,8 @@ function congelato(S: Dati, d: D) {
 
 /** Calcolo con le regole di prima di D-183 (spese comprese, scaglione dallo sconto dell'agenzia). */
 function calcoloVecchio(S: Dati, p: P, d: D): CalcoloDocumento {
-  const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
-  const sc = ab ? scaglioneVecchio(S, p.fornitore_id, ab.sconto, d.data) : null;
+  const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
+  const sc = ab ? scaglioneVecchio(S, p.mandante_id, ab.sconto, d.data) : null;
   const base = d.importo; // spese comprese
   return {
     base: base.toFixed(2), spese: '0.00', netto: base.toFixed(2),

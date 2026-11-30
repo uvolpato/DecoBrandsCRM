@@ -44,8 +44,8 @@ let op: Awaited<ReturnType<typeof entra>>;
 let lett: Awaited<ReturnType<typeof entra>>;
 let dati: Awaited<ReturnType<typeof entra>>; // responsabile dei dati, senza l'area provvigioni
 
-const fornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
-const bollettino = async (nome: string, mese: number) => (await db.bollettini_testata.findFirstOrThrow({ where: { fornitore_id: await fornitore(nome), mese, anno: 2026 } })).id;
+const fornitore = async (nome: string) => (await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: nome  } } } } })).id;
+const bollettino = async (nome: string, mese: number) => (await db.bollettini_testata.findFirstOrThrow({ where: { mandante_id: await fornitore(nome), mese, anno: 2026 } })).id;
 const documento = async (numero: string) => (await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { numero } })).id;
 const eventi = (codice: string, entita_id: bigint) => db.registro.count({ where: { codice, entita_id } });
 const riga = (b: any, numero: string) => b.righe.find((x: any) => x.numero === numero);
@@ -261,7 +261,7 @@ describe('documento mancante, abbinamento e chiusura (Gasper agosto, fatturato)'
     expect((await attese()).map((x) => x.documento_id)).toEqual([await documento('F-2026-0933')]);
     expect(await ultimaChiusura(db, gasper)).toBe('2026-08-31');
     // nuove percentuali dentro il mese chiuso: 409
-    await dati.post(`/fornitori/${gasper}/percentuali`, { valido_dal: '2026-08-15', scaglioni: [{ sconto_min: 0, pct_agente: 10, pct_subagente: 5 }] }).expect(409);
+    await dati.post(`/mandanti/${gasper}/percentuali`, { valido_dal: '2026-08-15', scaglioni: [{ sconto_min: 0, pct_agente: 10, pct_subagente: 5 }] }).expect(409);
   });
 
   it('bollettino chiuso: decisioni, abbinamenti e nuova chiusura 409; la riconciliazione resta uguale', async () => {
@@ -325,7 +325,7 @@ describe('due chiusure insieme (V13, D-36)', () => {
   it('una 200 e una 409: il bollettino si chiude una volta, con un solo evento', async () => {
     const gries = await fornitore('Gries');
     // ottobre 2026: nessuna riga e nessun documento, si chiude senza decisioni (i bollettini del seed restano 7)
-    const id = (await db.bollettini_testata.create({ data: { fornitore_id: gries, mese: 10, anno: 2026 } })).id;
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: gries, mese: 10, anno: 2026 } })).id;
     const esiti = await Promise.allSettled([
       op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }),
       op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }),

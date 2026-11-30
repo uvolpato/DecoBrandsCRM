@@ -41,7 +41,7 @@ async function apri(utente: string) {
 const entra = async (u: string) => (sessioni[u] ??= await apri(u));
 
 const LETTO = (l: Partial<Letto>): Letto => ({
-  tipo: 'ordine', fornitore_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null,
+  tipo: 'ordine', mandante_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null,
   data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
   importo: null, mese: null, anno: null, riferimento_fattura: null, righe: [], ...l,
 });
@@ -86,25 +86,25 @@ describe('codice del fornitore per sede (D-234)', () => {
   let sedeB: { sedeSoggettoId: bigint; sedeId: bigint };
 
   beforeAll(async () => {
-    const f = await db.fornitori.findFirstOrThrow({ orderBy: { id: 'asc' } });
+    const f = await db.mandanti.findFirstOrThrow({ orderBy: { id: 'asc' } });
     fornitoreId = f.id;
     const soggetto = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Padrone Sede', piva_paese: 'IT', piva_numero: '99999999991', paese: 'IT' } });
     clienteSoggettoId = soggetto.id;
     const cliente = await db.clienti.create({ data: { soggetto_id: soggetto.id, codice: 'PADRE', attivo: true } });
     clienteId = cliente.id;
-    await db.interscambio.create({ data: { cliente_id: cliente.id, fornitore_id: fornitoreId, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') } });
+    await db.interscambio.create({ data: { cliente_id: cliente.id, mandante_id: fornitoreId, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') } });
     sedeA = await creaSede(soggetto.id, 'Via Alfa 1');
     sedeB = await creaSede(soggetto.id, 'Via Beta 2');
   });
 
   it('codice proprio della sede: si scrive e si legge dal dettaglio del cliente', async () => {
     const a = await entra('oper-sede');
-    await a.put(`/clienti/${clienteId}/sedi/${sedeA.sedeId}/codice-fornitore`, { fornitore_id: Number(fornitoreId), codice: 'K-A1' }).expect(200);
+    await a.put(`/clienti/${clienteId}/sedi/${sedeA.sedeId}/codice-fornitore`, { mandante_id: Number(fornitoreId), codice: 'K-A1' }).expect(200);
     const r = await a.get(`/clienti/${clienteId}/sedi`).expect(200);
     const rigaA = r.body.sedi.find((s: { id: string }) => s.id === String(sedeA.sedeId));
     const rigaB = r.body.sedi.find((s: { id: string }) => s.id === String(sedeB.sedeId));
-    expect(rigaA.codici).toContainEqual({ fornitore_id: String(fornitoreId), fornitore: expect.any(String), codice: 'K-A1', proprio: true });
-    expect(rigaB.codici).toContainEqual({ fornitore_id: String(fornitoreId), fornitore: expect.any(String), codice: 'K-100', proprio: false });
+    expect(rigaA.codici).toContainEqual({ mandante_id: String(fornitoreId), fornitore: expect.any(String), codice: 'K-A1', proprio: true });
+    expect(rigaB.codici).toContainEqual({ mandante_id: String(fornitoreId), fornitore: expect.any(String), codice: 'K-100', proprio: false });
   });
 
   it('sede senza codice → eredita quello del cliente padrone', async () => {
@@ -115,7 +115,7 @@ describe('codice del fornitore per sede (D-234)', () => {
   });
 
   it('documento con il codice di una sede → riconosce il cliente padrone', async () => {
-    const p = await propostaDocumento(db, LETTO({ fornitore_id: fornitoreId, codice_cliente: 'K-A1' }));
+    const p = await propostaDocumento(db, LETTO({ mandante_id: fornitoreId, codice_cliente: 'K-A1' }));
     expect(p.abbinamento?.cliente_id).toBe(clienteId);
   });
 
@@ -124,24 +124,24 @@ describe('codice del fornitore per sede (D-234)', () => {
     const s2 = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Padrone Due', piva_paese: 'IT', piva_numero: '99999999992', paese: 'IT' } });
     const c2 = await db.clienti.create({ data: { soggetto_id: s2.id, attivo: true } });
     const sede2 = await creaSede(s2.id, 'Via Gamma 3');
-    await db.codici_fornitore.upsert({
-      where: { fornitore_id_soggetto_id: { fornitore_id: fornitoreId, soggetto_id: sedeA.sedeSoggettoId } },
-      create: { fornitore_id: fornitoreId, soggetto_id: sedeA.sedeSoggettoId, codice: 'K-DOPPIO' },
+    await db.codici_mandante.upsert({
+      where: { mandante_id_soggetto_id: { mandante_id: fornitoreId, soggetto_id: sedeA.sedeSoggettoId } },
+      create: { mandante_id: fornitoreId, soggetto_id: sedeA.sedeSoggettoId, codice: 'K-DOPPIO' },
       update: { codice: 'K-DOPPIO' },
     });
-    await db.codici_fornitore.create({ data: { fornitore_id: fornitoreId, soggetto_id: sede2.sedeSoggettoId, codice: 'K-DOPPIO' } });
+    await db.codici_mandante.create({ data: { mandante_id: fornitoreId, soggetto_id: sede2.sedeSoggettoId, codice: 'K-DOPPIO' } });
     const sedi = await sediPerCodice(db, fornitoreId, 'K-DOPPIO');
     const padroni = [...new Set(sedi.map((s) => String(s.cliente_id)))];
     expect(sedi.length).toBe(2);
     expect(padroni).toContain(String(clienteId));
     expect(padroni).toContain(String(c2.id));
-    const p = await propostaDocumento(db, LETTO({ fornitore_id: fornitoreId, codice_cliente: 'K-DOPPIO' }));
+    const p = await propostaDocumento(db, LETTO({ mandante_id: fornitoreId, codice_cliente: 'K-DOPPIO' }));
     expect(p.abbinamento).toBeNull();
   });
 
   it('codice vuoto annulla: la sede torna a ereditare', async () => {
     const a = await entra('oper-sede');
-    await a.put(`/clienti/${clienteId}/sedi/${sedeA.sedeId}/codice-fornitore`, { fornitore_id: Number(fornitoreId), codice: null }).expect(200);
+    await a.put(`/clienti/${clienteId}/sedi/${sedeA.sedeId}/codice-fornitore`, { mandante_id: Number(fornitoreId), codice: null }).expect(200);
     const va = await codiceValidoSede(db, fornitoreId, sedeA.sedeSoggettoId);
     expect(va).toEqual({ codice: 'K-100', proprio: false });
   });

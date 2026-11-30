@@ -27,8 +27,8 @@ beforeAll(async () => {
   try {
     await q(`TRUNCATE bollettini_righe, bollettini_testata, ordini_fornitore_righe, provvigioni_correzioni, ordini_fornitore_documenti, ordini_fornitore_testata,
       documenti_campi, documenti_in_arrivo, liquidazioni, interscambio, provvigioni_eccezioni, provvigioni_scaglioni, agenti,
-      codici_esterni, alias_letti, servizi_esecuzioni, impostazioni, registro, clienti, fornitori,
-      modifiche, sconti, recapiti, persone_contatti, fatturazione, sedi, persone, soggetti, gruppi, settori,
+      codici_esterni, alias_letti, servizi_esecuzioni, impostazioni, registro, mandanti, clienti, fornitori,
+      modifiche, sconti, recapiti, persone_contatti, fatturazione, sedi, codici_mandante, persone, soggetti, gruppi, settori,
       interscambio_storico, soggetti_storico RESTART IDENTITY CASCADE`);
   } finally {
     await q(`ALTER TABLE registro ENABLE TRIGGER USER`);
@@ -45,17 +45,18 @@ beforeEach(async () => {
   await q(`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (1, 'azienda', 'Gries'), (2, 'azienda', 'Vivaio Rossi'), (3, 'azienda', 'Garden Bianchi')`);
   await q(`INSERT INTO fornitori (id, soggetto_id) VALUES (1, 1)`);
   await q(`INSERT INTO clienti (id, soggetto_id) VALUES (1, 2), (2, 3)`);
+  await q(`INSERT INTO mandanti (id, cliente_id) VALUES (1, 1)`);
   await q(`INSERT INTO soggetti (id, natura, ragione_sociale) VALUES (10, 'persona', 'S1'), (11, 'persona', 'S2')`);
   await q(`INSERT INTO agenti (id, soggetto_id, codice) VALUES (1, 10, 'S1'), (2, 11, 'S2')`);
-  await q(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id, fornitore_ragione_sociale, cliente_ragione_sociale) VALUES (1, 1, 'O1', '2026-03-01', 1, 'Gries', 'Vivaio Rossi')`);
+  await q(`INSERT INTO ordini_fornitore_testata (id, mandante_id, numero_ordine, data_ordine, cliente_id, mandante_ragione_sociale, cliente_ragione_sociale) VALUES (1, 1, 'O1', '2026-03-01', 1, 'Gries', 'Vivaio Rossi')`);
   await q(`INSERT INTO ordini_fornitore_documenti (id, testata_id, tipo, numero, data, importo) VALUES (1, 1, 'fattura', 'FT1', '2026-03-10', 1000)`);
-  await q(`INSERT INTO bollettini_testata (id, fornitore_id, mese, anno) VALUES (1, 1, 3, 2026)`);
+  await q(`INSERT INTO bollettini_testata (id, mandante_id, mese, anno) VALUES (1, 1, 3, 2026)`);
   await q(`INSERT INTO liquidazioni (id, anno, trimestre, chiusa_da, totali) VALUES (1, 2026, 1, 1, '{}')`);
 });
 afterEach(() => q('ROLLBACK'));
 
 describe('interscambio datato (D-35)', () => {
-  const ins = `INSERT INTO interscambio (subagente_id, cliente_id, fornitore_id, codice_cliente_fornitore, valido_dal, valido_al) VALUES ($1, $2, 1, $3, $4, $5)`;
+  const ins = `INSERT INTO interscambio (subagente_id, cliente_id, mandante_id, codice_cliente_fornitore, valido_dal, valido_al) VALUES ($1, $2, 1, $3, $4, $5)`;
 
   it('un solo subagente per cliente × fornitore in ogni giorno', async () => {
     expect(await errore(ins, [1, 1, 'C1', '2026-01-01', null])).toBe('');
@@ -79,7 +80,7 @@ describe('interscambio datato (D-35)', () => {
 
   it('periodo vuoto e sconto fuori scala rifiutati', async () => {
     expect(await errore(ins, [1, 1, 'C1', '2026-06-01', '2026-06-01'])).toMatch('interscambio_periodo_check');
-    expect(await errore(`INSERT INTO interscambio (subagente_id, cliente_id, fornitore_id, valido_dal, sconto) VALUES (1, 1, 1, '2026-01-01', 101)`))
+    expect(await errore(`INSERT INTO interscambio (subagente_id, cliente_id, mandante_id, valido_dal, sconto) VALUES (1, 1, 1, '2026-01-01', 101)`))
       .toMatch('interscambio_sconto_check');
   });
 
@@ -90,7 +91,7 @@ describe('interscambio datato (D-35)', () => {
 
   it('un\'agenzia con sconti storici non si elimina, si chiude (D-139, 23503)', async () => {
     await q(ins, [1, 1, 'C1', '2026-01-01', null]);
-    const { rows: [ag] } = await q(`SELECT id FROM interscambio WHERE cliente_id = 1 AND fornitore_id = 1`);
+    const { rows: [ag] } = await q(`SELECT id FROM interscambio WHERE cliente_id = 1 AND mandante_id = 1`);
     expect(await errore(`INSERT INTO sconti (interscambio_id, ordine, tipo, percentuale) VALUES ($1, 1, 'commerciale', 5)`, [ag.id])).toBe('');
     expect(await errore(`DELETE FROM interscambio WHERE id = $1`, [ag.id])).toMatch('sconti_interscambio_id_fkey');
     await q(`DELETE FROM sconti WHERE interscambio_id = $1`, [ag.id]);
@@ -100,14 +101,14 @@ describe('interscambio datato (D-35)', () => {
 
 describe('scaglioni ed eccezioni', () => {
   it('soglia unica per versione, percentuali 0–100', async () => {
-    const ins = `INSERT INTO provvigioni_scaglioni (fornitore_id, sconto_min, pct_agente, pct_subagente, valido_dal) VALUES (1, $1, $2, 0, '2025-01-01')`;
+    const ins = `INSERT INTO provvigioni_scaglioni (mandante_id, sconto_min, pct_agente, pct_subagente, valido_dal) VALUES (1, $1, $2, 0, '2025-01-01')`;
     expect(await errore(ins, [5, 13])).toBe('');
-    expect(await errore(ins, [5, 12])).toMatch('provvigioni_scaglioni_fornitore_id_linea_sconto_min_valido__key');
+    expect(await errore(ins, [5, 12])).toMatch('provvigioni_scaglioni_mandante_id_linea_sconto_min_valido__key');
     expect(await errore(ins, [10, 120])).toMatch('provvigioni_scaglioni_pct_check');
   });
 
   it('eccezioni: periodi senza sovrapposizioni per fornitore × subagente × sconto, valido_al escluso (D-51)', async () => {
-    const ins = `INSERT INTO provvigioni_eccezioni (fornitore_id, subagente_id, sconto_min, pct_personale, valido_dal, valido_al) VALUES (1, $1, $2, $3, $4, $5)`;
+    const ins = `INSERT INTO provvigioni_eccezioni (mandante_id, subagente_id, sconto_min, pct_personale, valido_dal, valido_al) VALUES (1, $1, $2, $3, $4, $5)`;
     expect(await errore(ins, [1, 1, 3, '2026-01-01', '2026-07-01'])).toBe('');
     expect(await errore(ins, [1, 1, 4, '2026-06-30', null])).toMatch('provvigioni_eccezioni_periodo_excl');
     expect(await errore(ins, [1, 1, 4, '2026-07-01', null])).toBe('');
@@ -120,9 +121,9 @@ describe('scaglioni ed eccezioni', () => {
 
 describe('linea Rappresentanza / Distribuzione (D-226)', () => {
   it('bollettini: uno per fornitore × linea × mese; linee diverse ammesse', async () => {
-    const ins = `INSERT INTO bollettini_testata (id, fornitore_id, linea, mese, anno) VALUES ($1, 1, $2, 3, 2026)`;
+    const ins = `INSERT INTO bollettini_testata (id, mandante_id, linea, mese, anno) VALUES ($1, 1, $2, 3, 2026)`;
     expect(await errore(ins, [2, 'distribuzione'])).toBe(''); // altra linea: stesso fornitore e mese
-    expect(await errore(ins, [3, 'rappresentanza'])).toMatch('bollettini_testata_fornitore_id_linea_mese_anno_key');
+    expect(await errore(ins, [3, 'rappresentanza'])).toMatch('bollettini_testata_mandante_id_linea_mese_anno_key');
   });
 
   it('liquidazioni: una per linea × trimestre; linee diverse ammesse', async () => {
@@ -132,14 +133,14 @@ describe('linea Rappresentanza / Distribuzione (D-226)', () => {
   });
 
   it('interscambio: periodi sovrapposti su linee diverse ammessi, sulla stessa linea no', async () => {
-    const ins = `INSERT INTO interscambio (subagente_id, cliente_id, fornitore_id, valido_dal, linea) VALUES (1, 1, 1, '2026-01-01', $1)`;
+    const ins = `INSERT INTO interscambio (subagente_id, cliente_id, mandante_id, valido_dal, linea) VALUES (1, 1, 1, '2026-01-01', $1)`;
     expect(await errore(ins, ['rappresentanza'])).toBe('');
     expect(await errore(ins, ['distribuzione'])).toBe('');
     expect(await errore(ins, ['rappresentanza'])).toMatch('interscambio_cliente_periodo_excl');
   });
 
   it('linea fuori dai valori ammessi rifiutata', async () => {
-    expect(await errore(`INSERT INTO bollettini_testata (fornitore_id, linea, mese, anno) VALUES (1, 'altro', 4, 2026)`))
+    expect(await errore(`INSERT INTO bollettini_testata (mandante_id, linea, mese, anno) VALUES (1, 'altro', 4, 2026)`))
       .toMatch('bollettini_testata_linea_check');
   });
 });
@@ -168,7 +169,7 @@ describe('documenti e liquidazione (D-34)', () => {
 
   it('il numero della pratica è unico anche nel database (A3-10, 23505)', async () => {
     // il numero non si ripete nemmeno per un seed o un import che salta il blocco consultivo di nuovaPratica
-    expect(await errore(`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id, fornitore_ragione_sociale, cliente_ragione_sociale) VALUES (2, 1, 'O1', '2026-03-02', 1, 'Gries', 'Vivaio Rossi')`))
+    expect(await errore(`INSERT INTO ordini_fornitore_testata (id, mandante_id, numero_ordine, data_ordine, cliente_id, mandante_ragione_sociale, cliente_ragione_sociale) VALUES (2, 1, 'O1', '2026-03-02', 1, 'Gries', 'Vivaio Rossi')`))
       .toMatch('ordini_fornitore_testata_numero_ordine_key');
   });
 });

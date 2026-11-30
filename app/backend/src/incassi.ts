@@ -51,7 +51,7 @@ export class IncassiController {
     return {
       voci: voci.map((v) => ({
         pratica_id: v.pratica_id, pratica: v.pratica, documento_id: v.documento_id, numero: v.numero, data: v.data,
-        cliente_id: v.cliente_id, cliente: v.cliente, fornitore_id: v.fornitore_id, fornitore: v.fornitore,
+        cliente_id: v.cliente_id, cliente: v.cliente, mandante_id: v.mandante_id, fornitore: v.fornitore,
         importo: Number(v.importo), stato: v.stato,
       })),
       per_cliente: [...per.entries()].map(([cliente_id, vv]) => {

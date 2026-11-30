@@ -63,8 +63,9 @@ export class ScartatiController {
     const join = Prisma.sql`
       FROM documenti_in_arrivo d
       LEFT JOIN campi c ON c.documento_id = d.id
-      LEFT JOIN fornitori f ON f.id = d.fornitore_id
-      LEFT JOIN soggetti fs ON fs.id = f.soggetto_id
+      LEFT JOIN mandanti m ON m.id = d.mandante_id
+      LEFT JOIN clienti mc ON mc.id = m.cliente_id
+      LEFT JOIN soggetti fs ON fs.id = mc.soggetto_id
       LEFT JOIN utenti u ON u.id = d.scartato_da
       WHERE d.stato = 'scartato'
         AND (${testo} = '' OR COALESCE(c.numero, '') ILIKE ${simile} OR d.file_nome ILIKE ${simile}
@@ -88,10 +89,10 @@ export class ScartatiController {
     const righe = await this.db.$queryRaw<{
       id: bigint; scartato_il: Date; motivo: string | null; nota: string | null; file_nome: string;
       tipo: string | null; numero: string | null; cliente: string | null; fornitore: string | null;
-      fornitore_id: bigint | null; da: string | null;
+      mandante_id: bigint | null; da: string | null;
     }[]>`WITH ${campi}
       SELECT d.id, d.scartato_il, d.motivo_scarto AS motivo, d.nota_scarto AS nota, d.file_nome, d.tipo,
-             c.numero, c.cliente, fs.ragione_sociale AS fornitore, d.fornitore_id, u.nome AS da
+             c.numero, c.cliente, fs.ragione_sociale AS fornitore, d.mandante_id, u.nome AS da
       ${join} AND (${motivo} = '' OR d.motivo_scarto = ${motivo})
       ${ordine}
       LIMIT ${perPagina} OFFSET ${(pagina - 1) * perPagina}`;
@@ -105,7 +106,7 @@ export class ScartatiController {
         numero: r.numero,
         cliente: r.cliente,
         fornitore: r.fornitore,
-        fornitore_id: r.fornitore_id != null ? String(r.fornitore_id) : null,
+        mandante_id: r.mandante_id != null ? String(r.mandante_id) : null,
         file_nome: r.file_nome,
         motivo: r.motivo,
         nota: r.nota,

@@ -16,15 +16,15 @@ const riga = (codice: string, qta: number, prezzo: number, importo?: number, spe
 const documento = (tipo: string, numero: string, data: string, importo: number, righe: any[] = []): any =>
   ({ id: numero, tipo, numero, data, importo: dec(importo), fattura_id: null, liquidazione_id: null, incasso: null, solleciti: 0, sollecitata_il: null, correzione: null, calcolo: null, congelato_il: null, righe });
 
-const pratica = (o: { righe?: { fattura?: any[] }; documenti?: any[]; fornitore_id?: string; cliente_id?: string; data?: string } = {}) => ({
-  id: 'p1', numero: 'OF/2026/999', fornitore_id: o.fornitore_id ?? 'f1', cliente_id: o.cliente_id ?? 'c1', data: o.data ?? '2026-01-01',
+const pratica = (o: { righe?: { fattura?: any[] }; documenti?: any[]; mandante_id?: string; cliente_id?: string; data?: string } = {}) => ({
+  id: 'p1', numero: 'OF/2026/999', mandante_id: o.mandante_id ?? 'f1', cliente_id: o.cliente_id ?? 'c1', data: o.data ?? '2026-01-01',
   raggruppamento: null, annullata: false, ordini: [], conferme: [], proforma: [], pagamenti: [],
   righe: { ordine: [], conferma: [], fattura: o.righe?.fattura ?? [] },
   documenti: o.documenti ?? [],
 });
 
-const sc = (fornitore_id: string, sconto: number, pct_agente: number, pct_sub: number, valido_dal = '2025-01-01') =>
-  ({ id: `s-${fornitore_id}-${sconto}`, fornitore_id, sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal });
+const sc = (mandante_id: string, sconto: number, pct_agente: number, pct_sub: number, valido_dal = '2025-01-01') =>
+  ({ id: `s-${mandante_id}-${sconto}`, mandante_id, sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal });
 
 /** Dati minimi con il fornitore f1 e scaglioni 0 e 5; `speseBase` decide l'accordo sulle spese. */
 const S = (speseBase: boolean) => ({
@@ -33,7 +33,7 @@ const S = (speseBase: boolean) => ({
   clienti: new Map([['c1', { id: 'c1', nome: 'C', piva: null }]]),
   subagenti: new Map([['s1', { id: 's1', nome: 'S', attivo: true }]]),
   eccezioni: [],
-  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
   bollettini: [], liquidazioni_chiuse: [],
 } as any);
 

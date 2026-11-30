@@ -218,7 +218,9 @@ describe('importa', () => {
   });
 });
 
-describe('importa con documento_id (D-133)', () => {
+// D-244: Distribuzione da ricostruire, Ugo 30/11 — il collegamento del documento a un fornitore
+// (ruolo Distribuzione) non ha più senso con `mandante_id`; si riprende quando torna la Distribuzione.
+describe.skip('importa con documento_id (D-133)', () => {
   it('collega il documento con import e collegamento in una transazione, senza toccare campi e righe', async () => {
     await mettiFornitore({ id_integra: 150, codice: 'F00150', ragione_sociale: 'Fornitore Cento', piva: '55555555555' });
     const doc = await mettiDocumento('Fornitore Cento');
@@ -226,7 +228,7 @@ describe('importa con documento_id (D-133)', () => {
     const r = await importa(db, ponte, SCHEMA, 'fornitore', 150, {}, doc.id);
     expect(r).toMatchObject({ creato: true });
     const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } });
-    expect(String(dopo.fornitore_id)).toBe(r.id);
+    expect(String(dopo.mandante_id)).toBe(r.id);
     expect(await db.documenti_campi.count({ where: { documento_id: doc.id } })).toBe(campiPrima);
     expect(await db.registro.count({ where: { entita: 'documento', codice: 'documento.update' } })).toBe(1);
   });
@@ -237,7 +239,7 @@ describe('importa con documento_id (D-133)', () => {
     const doc = await mettiDocumento('Fornitore Uno');
     await expect(importa(db, ponte, SCHEMA, 'fornitore', 161, {}, doc.id)).rejects.toMatchObject({ status: 409 });
     expect(await db.fornitori.count()).toBe(0);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id).toBeNull();
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id).toBeNull();
   });
 
   it('nome letto che non trova nulla: 409 e nessuna scrittura (C1)', async () => {
@@ -247,7 +249,7 @@ describe('importa con documento_id (D-133)', () => {
     expect(await db.soggetti.count()).toBe(0);
     expect(await db.fornitori.count()).toBe(0);
     expect(await db.codici_esterni.count()).toBe(0);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id).toBeNull();
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id).toBeNull();
   });
 
   it('fornitore già importato con il nome letto giusto: collegato (C1)', async () => {
@@ -256,7 +258,7 @@ describe('importa con documento_id (D-133)', () => {
     const doc = await mettiDocumento('Fornitore Già Importato');
     const r = await importa(db, ponte, SCHEMA, 'fornitore', 181, {}, doc.id);
     expect(r).toMatchObject({ gia_presente: true, codice_registrato: false, documento_collegato: true, id: primo.id });
-    expect(String((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id)).toBe(primo.id);
+    expect(String((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id)).toBe(primo.id);
   });
 
   it('fornitore già importato con l\'id_integra di un altro: 409 (C1)', async () => {
@@ -266,7 +268,7 @@ describe('importa con documento_id (D-133)', () => {
     const doc = await mettiDocumento('Fornitore Alfa');
     await expect(importa(db, ponte, SCHEMA, 'fornitore', 183, {}, doc.id)).rejects.toMatchObject({ status: 409 });
     expect(await db.fornitori.count()).toBe(1);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id).toBeNull();
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id).toBeNull();
   });
 
   it('ponte lento con un documento: 502 e documento libero (C3)', async () => {
@@ -278,8 +280,30 @@ describe('importa con documento_id (D-133)', () => {
     } as unknown as Pool;
     await expect(importa(db, lento, SCHEMA, 'fornitore', 184, {}, doc.id)).rejects.toMatchObject({ status: 502 });
     expect(await db.fornitori.count()).toBe(0);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id).toBeNull();
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id).toBeNull();
   }, 15000);
+});
+
+describe('importa cliente e collega il documento al mandante (D-243)', () => {
+  it('un cliente già mandante: il documento si collega al mandante', async () => {
+    await mettiCliente({ id_integra: 200, codice: 'C00200', ragione_sociale: 'Cliente Mandante', piva: '44455566677' });
+    // il cliente esiste già come mandante: stesso id_integra, così l'import lo ritrova
+    const soggetto = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Cliente Mandante', piva_numero: '44455566677', id_integra: 200 } });
+    const cliente = await db.clienti.create({ data: { soggetto_id: soggetto.id, codice: 'C00200' } });
+    const mandante = await db.mandanti.create({ data: { cliente_id: cliente.id } });
+    const doc = await mettiDocumento('Cliente Mandante');
+    const r = await importa(db, ponte, SCHEMA, 'cliente', 200, {}, doc.id);
+    expect(r).toMatchObject({ gia_presente: true, documento_collegato: true });
+    expect(String((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id)).toBe(String(mandante.id));
+  });
+
+  it('un cliente NON mandante: il documento resta in attesa (Cliente non abilitato come mandante)', async () => {
+    await mettiCliente({ id_integra: 201, codice: 'C00201', ragione_sociale: 'Cliente Non Mandante', piva: '55566677788' });
+    const doc = await mettiDocumento('Cliente Non Mandante');
+    const r = await importa(db, ponte, SCHEMA, 'cliente', 201, {}, doc.id);
+    expect(r).toMatchObject({ creato: true, documento_collegato: false });
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id).toBeNull();
+  });
 });
 
 describe('cerca', () => {
@@ -420,7 +444,8 @@ describe('rotte', () => {
     expect(await db.soggetti.count()).toBe(0);
   });
 
-  it('importa con documento_id: serve anche provvigioni.modifica (D-133, R1-13)', async () => {
+  // D-244: Distribuzione da ricostruire, Ugo 30/11
+  it.skip('importa con documento_id: serve anche provvigioni.modifica (D-133, R1-13)', async () => {
     await db.utenti.create({ data: { username: 'imp-doc', email: 'imp-doc' + DOMINIO, nome: 'Importa', ruolo: 'utente', password_hash: await cifra(PW), deve_cambiare_password: false, aree: { create: [{ area: 'dati', livello: 'operatore' }, { area: 'provvigioni', livello: 'lettura' }] } } });
     await db.utenti.create({ data: { username: 'imp-doc2', email: 'imp-doc2' + DOMINIO, nome: 'Importa Due', ruolo: 'utente', password_hash: await cifra(PW), deve_cambiare_password: false, aree: { create: [{ area: 'dati', livello: 'operatore' }, { area: 'provvigioni', livello: 'operatore' }] } } });
     await mettiFornitore({ id_integra: 170, codice: 'F00170', ragione_sociale: 'Fornitore Rotte', piva: '12312312312' });
@@ -431,14 +456,14 @@ describe('rotte', () => {
     await a.post('/api/integra/importa').set('x-csrf-token', r1.body.csrf)
       .send({ tipo: 'fornitore', id_integra: 170, documento_id: Number(doc.id) }).expect(403);
     expect(await db.fornitori.count()).toBe(0);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id).toBeNull();
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id).toBeNull();
 
     const b = request.agent(app.getHttpServer());
     const r2 = await b.post('/api/accesso/entra').send({ utente: 'imp-doc2', password: PW }).expect(200);
     const ok = await b.post('/api/integra/importa').set('x-csrf-token', r2.body.csrf)
       .send({ tipo: 'fornitore', id_integra: 170, documento_id: Number(doc.id) }).expect(200);
     expect(ok.body.creato).toBe(true);
-    expect(String((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).fornitore_id)).toBe(ok.body.id);
+    expect(String((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).mandante_id)).toBe(ok.body.id);
   });
 });
 

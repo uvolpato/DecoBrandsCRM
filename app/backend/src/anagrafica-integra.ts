@@ -175,17 +175,16 @@ export async function importa(
   // advisory lock, `FOR UPDATE` e il limite di 5 s della transazione di Prisma.
   let documento: { id: bigint; nome_letto: string } | null = null;
   if (documentoId != null) {
-    if (tipo !== 'fornitore') throw new BadRequestException('documento_id vale solo per un fornitore');
     const campo = await db.documenti_campi.findFirst({
       where: { documento_id: documentoId, campo: 'fornitore' }, select: { valore_letto: true, valore_finale: true },
     });
     const letto = testo(campo?.valore_finale ?? campo?.valore_letto);
     if (!letto) throw new ConflictException('Il documento non ha il nome del fornitore letto');
-    // V12: il nome letto lo rilegge il server; C1: la ricerca vede anche i fornitori già importati e
-    // deve trovare **questa** riga, con la stessa P.IVA normalizzata
+    // V12: il nome letto lo rilegge il server; C1: la ricerca vede anche i soggetti già importati e
+    // deve trovare **questa** riga, con la stessa P.IVA normalizzata. D-243 §19: il mandante è un cliente.
     let c: Riga[];
     try {
-      c = await righeVista(ponte, schema, 'fornitore', letto, TEMPO_MASSIMO_MS);
+      c = await righeVista(ponte, schema, tipo, letto, TEMPO_MASSIMO_MS);
     } catch {
       throw new BadGatewayException('Integra non risponde: riprova');
     }
@@ -207,10 +206,10 @@ export async function importa(
     if (documento) {
       await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${documento.id} FOR UPDATE`;
       const doc = await tx.documenti_in_arrivo.findUnique({
-        where: { id: documento.id }, select: { stato: true, fornitore_id: true, file_nome: true },
+        where: { id: documento.id }, select: { stato: true, mandante_id: true, file_nome: true },
       });
       if (!doc) throw new NotFoundException('Documento non trovato');
-      if (doc.stato !== 'da_controllare' || doc.fornitore_id != null) {
+      if (doc.stato !== 'da_controllare' || doc.mandante_id != null) {
         throw new ConflictException('Il documento non è più da controllare o ha già il fornitore');
       }
       // C3: se il nome letto è cambiato mentre si cercava sul ponte, il documento è un altro
@@ -223,18 +222,23 @@ export async function importa(
       nomeFile = doc.file_nome;
     }
 
-    /** D-133: del documento si scrive solo il fornitore, mai campi o righe. D-224 §19: niente versione. */
-    const collegaDocumento = async (f: { id: bigint }) => {
+    /** D-133: del documento si scrive solo il mandante, mai campi o righe. D-243 §19: il documento si collega
+     *  al MANDANTE (cliente) sullo stesso soggetto, non al ruolo grezzo: un cliente importato che non è
+     *  ancora mandante lascia il documento in attesa. */
+    const collegaDocumento = async (soggettoId: bigint): Promise<boolean> => {
       if (!documento) return false;
+      const cliente = await tx.clienti.findUnique({ where: { soggetto_id: soggettoId }, select: { id: true } });
+      const mandante = cliente ? await tx.mandanti.findUnique({ where: { cliente_id: cliente.id }, select: { id: true } }) : null;
+      if (!mandante) return false; // cliente non ancora mandante: il documento resta in attesa
       await tx.documenti_in_arrivo.update({
         where: { id: documento.id },
-        data: { fornitore_id: f.id },
+        data: { mandante_id: mandante.id },
       });
       await logEvent(tx, {
         tipo: 'documento', azione: 'update', entita: 'documento', entita_id: documento.id, esito: 'successo',
         dettaglio: {
           etichetta: nomeFile, documento_id: String(documento.id), pratica_id: null,
-          prima: { fornitore_id: null }, dopo: { fornitore_id: String(f.id) }, codice_integra: codice,
+          prima: { mandante_id: null }, dopo: { mandante_id: String(mandante.id) }, codice_integra: codice,
         },
       }, ctx);
       return true;
@@ -263,13 +267,10 @@ export async function importa(
 
     // D-228 §19: il codice di Integra sta sul ruolo, non in codici_esterni (svuotato dall'import massivo)
     const esistente = tipo === 'cliente'
-      ? await tx.clienti.findFirst({ where: { codice }, select: { id: true } })
-      : await tx.fornitori.findFirst({ where: { codice }, select: { id: true } });
+      ? await tx.clienti.findFirst({ where: { codice }, select: { id: true, soggetto_id: true } })
+      : await tx.fornitori.findFirst({ where: { codice }, select: { id: true, soggetto_id: true } });
     if (esistente) {
-      let documentoCollegato = false;
-      if (tipo === 'fornitore') {
-        documentoCollegato = await collegaDocumento({ id: esistente.id });
-      }
+      const documentoCollegato = await collegaDocumento(esistente.soggetto_id);
       return { gia_presente: true, codice_registrato: false, documento_collegato: documentoCollegato, id: String(esistente.id) };
     }
 
@@ -305,23 +306,25 @@ export async function importa(
       const gia = await tx.clienti.findFirst({ where: { soggetto_id: soggetto.id } });
       if (gia) {
         await registraCodice(gia.id); // idempotente anche per P.IVA
-        return { gia_presente: true, codice_registrato: true, documento_collegato: false, id: String(gia.id) };
+        const documentoCollegato = await collegaDocumento(soggetto.id);
+        return { gia_presente: true, codice_registrato: true, documento_collegato: documentoCollegato, id: String(gia.id) };
       }
       const ruolo = await tx.clienti.create({ data: { soggetto_id: soggetto.id, codice, codice_agente: testo(r.codice_agente) || null, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
+      const documentoCollegato = await collegaDocumento(soggetto.id);
       await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'cliente', entita_id: ruolo.id, esito: 'successo', dettaglio: { etichetta: nome, codice, id_integra: r.id_integra } }, ctx);
-      return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome };
+      return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome, documento_collegato: documentoCollegato };
     }
 
     const gia = await tx.fornitori.findFirst({ where: { soggetto_id: soggetto.id } });
     if (gia) {
       await registraCodice(gia.id);
-      const documentoCollegato = await collegaDocumento(gia);
+      const documentoCollegato = await collegaDocumento(soggetto.id);
       return { gia_presente: true, codice_registrato: true, documento_collegato: documentoCollegato, id: String(gia.id) };
     }
     const ruolo = await tx.fornitori.create({ data: { soggetto_id: soggetto.id, codice, attivo: r.attivo ?? true, modificato_il: r.modificato_il ?? ora, sincronizzato_il: ora } });
-    await collegaDocumento({ id: ruolo.id });
+    const documentoCollegato = await collegaDocumento(soggetto.id);
     await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'fornitore', entita_id: ruolo.id, esito: 'successo', dettaglio: { etichetta: nome, codice, id_integra: r.id_integra } }, ctx);
-    return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome };
+    return { creato: true, id: String(ruolo.id), soggetto_id: String(soggetto.id), codice, ragione_sociale: nome, documento_collegato: documentoCollegato };
   });
 }
 

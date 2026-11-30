@@ -39,11 +39,11 @@ async function entra(utente: string) {
 
 /* ---------- Dati di prova: fornitore, cliente e pratica freschi, come in proposta.spec ---------- */
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } }, abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: nome    } } } }, attivo: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string) {
-  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '') } } } });
+  const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '')   } } } });
   return { id: c.id };
 }
 
@@ -64,7 +64,7 @@ interface CampoProva {
   verificato?: boolean;
 }
 async function creaDoc(o: {
-  nome?: string; percorso?: string; stato?: string; tipo?: string | null; fornitore_id?: bigint | null;
+  nome?: string; percorso?: string; stato?: string; tipo?: string | null; mandante_id?: bigint | null;
   ricevuto?: string; livello?: string | null; campi?: CampoProva[]; controlli?: unknown;
 }) {
   const k = ++n;
@@ -73,7 +73,7 @@ async function creaDoc(o: {
       origine: 'email', file_nome: o.nome ?? `doc-${k}.pdf`, stato: o.stato ?? 'da_controllare',
       file_hash: createHash('sha256').update('doc-' + k).digest('hex'),
       file_percorso: o.percorso ?? `in_arrivo/2026/20260901/doc-${k}.pdf`,
-      tipo: o.tipo ?? null, fornitore_id: o.fornitore_id ?? null,
+      tipo: o.tipo ?? null, mandante_id: o.mandante_id ?? null,
       ricevuto_il: new Date(o.ricevuto ?? '2026-09-01T10:00:00Z'),
       livello: o.livello ?? null, controlli: o.controlli as never,
     },
@@ -113,12 +113,12 @@ beforeAll(async () => {
   cli = await creaCliente('Verde Prova snc', 'IT00000000091');
   const sub = await creaSubagente(db, { codice: 'SUB-PROVA', nome: 'Mario', cognome: 'Rossi' });
   await db.interscambio.create({
-    data: { subagente_id: sub.id, cliente_id: cli.id, fornitore_id: forn.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') },
+    data: { subagente_id: sub.id, cliente_id: cli.id, mandante_id: forn.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') },
   });
   const t = await db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: forn.id, cliente_id: cli.id,
-      fornitore_ragione_sociale: 'Gries Prova GmbH', cliente_ragione_sociale: 'Verde Prova snc',
+      mandante_id: forn.id, cliente_id: cli.id,
+      mandante_ragione_sociale: 'Gries Prova GmbH', cliente_ragione_sociale: 'Verde Prova snc',
       numero_ordine: 'OF/2026/900', data_ordine: new Date('2026-08-01'), importo_merce: 100,
     },
   });
@@ -132,7 +132,7 @@ beforeAll(async () => {
 
   // A: da controllare, con un valore finale che vince sul letto e una riga
   docA = await creaDoc({
-    nome: 'fattura-a.pdf', percorso: 'in_arrivo/2026/20260903/fattura-a.pdf', tipo: 'fattura', fornitore_id: forn.id,
+    nome: 'fattura-a.pdf', percorso: 'in_arrivo/2026/20260903/fattura-a.pdf', tipo: 'fattura', mandante_id: forn.id,
     ricevuto: '2026-09-03T10:00:00Z', livello: 'bassa',
     controlli: { falliti: [{ codice: 'totale', campo: 'totale', testo: 'x', grave: true }, { codice: 'riga', campo: 'righe[0]', testo: 'y', grave: false }] },
     campi: [
@@ -171,7 +171,7 @@ describe('GET /api/documenti — elenco', () => {
     const a = (await oper.get('/documenti').expect(200)).body.documenti[1];
     expect(a).toMatchObject({
       file_nome: 'fattura-a.pdf', file_tipo: 'pdf', tipo: 'fattura', numero: 'FIN-1', data: '2026-09-03',
-      fornitore_id: String(forn.id), fornitore: 'Gries Prova GmbH', codice_cliente: 'K-100', cliente: 'Alfa',
+      mandante_id: String(forn.id), fornitore: 'Gries Prova GmbH', codice_cliente: 'K-100', cliente: 'Alfa',
       importo: 100, livello: 'bassa', controlli_n: 2,
     });
     expect(a.letto_il).toBeNull();
@@ -225,7 +225,7 @@ describe('GET /api/documenti/:id — dettaglio', () => {
       fornitore: { id: String(forn.id), nome: 'Gries Prova GmbH' },
     });
     expect(r.body.testata).toMatchObject({
-      tipo: 'fattura', numero: 'FIN-1', data: '2026-09-03', fornitore_id: String(forn.id),
+      tipo: 'fattura', numero: 'FIN-1', data: '2026-09-03', mandante_id: String(forn.id),
       codice_cliente: 'K-100', cliente: 'Alfa', importo: 100, mese: null, anno: null, riferimento_fattura: null,
     });
     expect(r.body.righe).toHaveLength(1);
@@ -242,9 +242,9 @@ describe('GET /api/documenti/:id — dettaglio', () => {
 
   it('bollettino: proposta con esito e importo, e se è già registrato', async () => {
     let mese = 1;
-    while (await db.bollettini_testata.findFirst({ where: { fornitore_id: forn.id, mese, anno: 2026 } })) mese++;
+    while (await db.bollettini_testata.findFirst({ where: { mandante_id: forn.id, mese, anno: 2026 } })) mese++;
     const id = await creaDoc({
-      tipo: 'bollettino', fornitore_id: forn.id, campi: [
+      tipo: 'bollettino', mandante_id: forn.id, campi: [
         { campo: 'mese', letto: String(mese), aff: 0.95 }, { campo: 'anno', letto: '2026', aff: 0.95 },
         { campo: 'righe[0].numero_fattura', letto: 'F-1', aff: 0.95 }, { campo: 'righe[0].importo', letto: '10', aff: 0.95 },
         { campo: 'righe[0].provvigione', letto: '1', aff: 0.95 }, // §7.9: il totale riconosciuto è la provvigione (D-71)
@@ -254,7 +254,7 @@ describe('GET /api/documenti/:id — dettaglio', () => {
     expect(r.body.bollettino).toEqual({ esiste: false });
     expect(r.body.proposta).toMatchObject({ esito: 'bollettino', importo: 1 }); // la provvigione, non l'imponibile
     await db.bollettini_testata.create({
-      data: { fornitore_id: forn.id, mese, anno: 2026 },
+      data: { mandante_id: forn.id, mese, anno: 2026 },
     });
     r = await oper.get(`/documenti/${id}`).expect(200);
     expect(r.body.bollettino).toEqual({ esiste: true });
@@ -265,7 +265,7 @@ describe('GET /api/documenti/:id — dettaglio', () => {
 describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
   it('salva il finale e verifica, conserva il letto; aggiunge e toglie righe rinumerando; evento e livello', async () => {
     const id = await creaDoc({
-      tipo: 'fattura', fornitore_id: forn.id, campi: [
+      tipo: 'fattura', mandante_id: forn.id, campi: [
         { campo: 'numero', letto: 'F-1', aff: 0.5, posizione: { tipo: 'pdf', pagina: 1 } },
         { campo: 'data', letto: '2026-09-01', aff: 0.95 },
         { campo: 'importo_totale', letto: '50', aff: 0.95 },
@@ -281,7 +281,7 @@ describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
     });
     const r = await oper.put(`/documenti/${id}`, {
       testata: {
-        tipo: 'fattura', numero: 'F-1-CORRETTO', data: '2026-09-01', fornitore_id: Number(forn.id),
+        tipo: 'fattura', numero: 'F-1-CORRETTO', data: '2026-09-01', mandante_id: Number(forn.id),
         codice_cliente: '', cliente: '', importo: 110, mese: null, anno: null, riferimento_fattura: null,
       },
       righe: [
@@ -362,7 +362,7 @@ describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
 
   it('importo di riga vuoto con sconto: il server lo calcola, niente importo salvato (V12)', async () => {
     const id = await creaDoc({
-      tipo: 'fattura', fornitore_id: forn.id, campi: [
+      tipo: 'fattura', mandante_id: forn.id, campi: [
         { campo: 'importo_totale', letto: '26.82', aff: 0.95 },
         { campo: 'righe[0].codice', letto: 'A1', aff: 0.95 },
         { campo: 'righe[0].quantita', letto: '2', aff: 0.95 },
@@ -382,7 +382,7 @@ describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
 
   it('importo 0 letto su una riga che vale: non è letto, la riga è calcolata', async () => {
     const id = await creaDoc({
-      tipo: 'fattura', fornitore_id: forn.id, campi: [
+      tipo: 'fattura', mandante_id: forn.id, campi: [
         { campo: 'importo_totale', letto: '25.65', aff: 0.95 },
         { campo: 'righe[0].codice', letto: 'A1', aff: 0.95 },
         { campo: 'righe[0].quantita', letto: '54', aff: 0.95 },
@@ -399,7 +399,7 @@ describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
 
   it('importo 0 con prezzo 0 (riga omaggio): lo 0 è vero e resta', async () => {
     const id = await creaDoc({
-      tipo: 'fattura', fornitore_id: forn.id, campi: [
+      tipo: 'fattura', mandante_id: forn.id, campi: [
         { campo: 'importo_totale', letto: '0', aff: 0.95 },
         { campo: 'righe[0].codice', letto: 'A9', aff: 0.95 },
         { campo: 'righe[0].quantita', letto: '1', aff: 0.95 },
@@ -413,7 +413,7 @@ describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
 
   it('importo di riga letto discorde: resta scritto e resta il rilievo', async () => {
     const id = await creaDoc({
-      tipo: 'fattura', fornitore_id: forn.id, campi: [
+      tipo: 'fattura', mandante_id: forn.id, campi: [
         { campo: 'importo_totale', letto: '30', aff: 0.95 },
         { campo: 'righe[0].codice', letto: 'A1', aff: 0.95 },
         { campo: 'righe[0].quantita', letto: '2', aff: 0.95 },
@@ -435,8 +435,8 @@ describe('PUT /api/documenti/:id — correzione dei dati letti', () => {
 
     const id = await creaDoc({ tipo: 'fattura' });
     await oper.put(`/documenti/${id}`, { testata: { tipo: 'boh' }, righe: [] }).expect(400);
-    const f = await oper.put(`/documenti/${id}`, { testata: { tipo: 'fattura', fornitore_id: 999999 }, righe: [] }).expect(400);
-    expect(f.body.message).toMatch(/Fornitore/);
+    const f = await oper.put(`/documenti/${id}`, { testata: { tipo: 'fattura', mandante_id: 999999 }, righe: [] }).expect(400);
+    expect(f.body.message).toMatch(/Mandante/);
     const d = await oper.put(`/documenti/${id}`, { testata: { tipo: 'fattura', data: '2026-02-31' }, righe: [] }).expect(400);
     expect(d.body.message).toMatch(/Data/);
     // nessuna scrittura parziale rimasta dalle richieste fallite

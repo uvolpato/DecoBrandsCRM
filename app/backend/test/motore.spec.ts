@@ -70,9 +70,9 @@ describe('motore §10 = prototipo', () => {
     const subA = [...S.subagenti.keys()][0];
     const baseDoc = S.pratiche.find((x) => x.documenti.length)!.documenti[0];
     const d = { ...baseDoc, id: 'D144-d1', numero: 'D144-F1', data: '2026-09-15', importo: dec(1000), tipo: 'fattura' as const, fattura_id: null, liquidazione_id: null, incasso: null, correzione: null, calcolo: null, righe: [] };
-    const p = { ...pratica('OF/2026/041'), id: 'D144-p', numero: 'D144-P', fornitore_id: forn, cliente_id: cliente, data: '2026-05-10', documenti: [d], righe: { ordine: [], conferma: [], fattura: [] } };
+    const p = { ...pratica('OF/2026/041'), id: 'D144-p', numero: 'D144-P', mandante_id: forn, cliente_id: cliente, data: '2026-05-10', documenti: [d], righe: { ordine: [], conferma: [], fattura: [] } };
     // agenzia valida 01/01 → 30/06 (valido_al escluso): alla data della fattura non vale più
-    const agA = { id: 'D144-ag', subagente_id: subA, cliente_id: cliente, fornitore_id: forn, codice: 'D144', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: '2026-07-01' };
+    const agA = { id: 'D144-ag', subagente_id: subA, cliente_id: cliente, mandante_id: forn, codice: 'D144', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: '2026-07-01' };
     const S2 = { ...S, interscambio: [...S.interscambio, agA] };
     const perc = m.percentuali(S2, p, d.data)!;
     expect(perc).not.toBeNull();
@@ -85,8 +85,8 @@ describe('motore §10 = prototipo', () => {
     const [subA, subB] = [...S.subagenti.keys()];
     const baseDoc = S.pratiche.find((x) => x.documenti.length)!.documenti[0];
     const d = { ...baseDoc, id: 'D144b-d1', numero: 'D144b-F1', data: '2026-09-15', importo: dec(1000), tipo: 'fattura' as const, fattura_id: null, liquidazione_id: null, incasso: null, correzione: null, calcolo: null, righe: [] };
-    const p = { ...pratica('OF/2026/041'), id: 'D144b-p', numero: 'D144b-P', fornitore_id: forn, cliente_id: cliente, data: '2026-05-10', documenti: [d], righe: { ordine: [], conferma: [], fattura: [] } };
-    const ag = (id: string, sub: string, dal: string, al: string | null) => ({ id, subagente_id: sub, cliente_id: cliente, fornitore_id: forn, codice: 'D144b', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: dal, valido_al: al });
+    const p = { ...pratica('OF/2026/041'), id: 'D144b-p', numero: 'D144b-P', mandante_id: forn, cliente_id: cliente, data: '2026-05-10', documenti: [d], righe: { ordine: [], conferma: [], fattura: [] } };
+    const ag = (id: string, sub: string, dal: string, al: string | null) => ({ id, subagente_id: sub, cliente_id: cliente, mandante_id: forn, codice: 'D144b', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: dal, valido_al: al });
     const S2 = { ...S, interscambio: [...S.interscambio, ag('D144b-a', subA, '2026-01-01', '2026-07-01'), ag('D144b-b', subB, '2026-07-01', null)] };
     expect(m.percentuali(S2, p, d.data)!.subagente_id).toBe(subA);
   });
@@ -152,18 +152,18 @@ describe('motore §10 = prototipo', () => {
       expect(r.righe.map((y) => riga({ ...y, noi: y.noi && { importo: n(y.noi.importo) }, differenza: n(y.differenza) }))).toEqual(j(x.righe.map(riga)));
     });
     // Gries luglio: F-2026-0912 riconosciuta al 17,5 % invece del 18 % (promozione)
-    const luglio = m.riconcilia(S, S.bollettini.find((b) => b.fornitore_id === fornitore('Gries').id && b.mese === 7)!);
+    const luglio = m.riconcilia(S, S.bollettini.find((b) => b.mandante_id === fornitore('Gries').id && b.mese === 7)!);
     const f = luglio.righe.find((r) => r.numero === 'F-2026-0912')!;
     expect([f.categoria, n(f.noi!.importo), n(f.differenza)]).toEqual(['differenza', 1177.2, -32.7]);
     // Gries agosto (maturato): F-2026-0858 di giugno pagata ad agosto
-    const agosto = m.riconcilia(S, S.bollettini.find((b) => b.fornitore_id === fornitore('Gries').id && b.mese === 8)!);
+    const agosto = m.riconcilia(S, S.bollettini.find((b) => b.mandante_id === fornitore('Gries').id && b.mese === 8)!);
     expect(agosto.righe.find((r) => r.numero === 'F-2026-0858')!.pagamento).toBe(true);
   });
 
   it('D-119: riga del mese dopo con documento_id di un documento del mese prima si riconcilia (provvigione, non sconosciuta)', () => {
     const gries = fornitore('Gries').id;
     const { pratica: p, doc: d } = doc('F-2026-0858'); // Gries (maturato), giugno
-    const base = S.bollettini.find((x) => x.fornitore_id === gries && x.mese === 7)!;
+    const base = S.bollettini.find((x) => x.mandante_id === gries && x.mese === 7)!;
     const prese = m.provvigioneDoc(S, p, d)!.prese;
     const riga = { ...base.righe[0], id: 'riga-d119', documento_id: d.id, liquidazione_id: null, numero: d.numero, data: d.data, imponibile: d.importo, pct: null, importo: prese, tipo: null, pct_calcolata: null, importo_calcolato: null, decisione: null };
     const b = { ...base, id: 'b-d119', righe: [riga], attese: [] };
@@ -186,7 +186,7 @@ describe('motore §10 = prototipo', () => {
     expect(st('F-2026-0912').stato).toBe('da_incassare'); // idem, 38 giorni (prototipo: pagata)
     expect(st('F-2026-0822').stato).toBe('da_incassare'); // storno nel bollettino Gasper di agosto, da verificare (prototipo: insoluta)
     // verificato il bollettino, lo storno rende la fattura insoluta come nel prototipo
-    const b = S.bollettini.find((x) => x.fornitore_id === fornitore('Gasper').id && x.mese === 8)!;
+    const b = S.bollettini.find((x) => x.mandante_id === fornitore('Gasper').id && x.mese === 8)!;
     b.stato = 'verificato';
     try { expect(st('F-2026-0822').stato).toBe('insoluta'); } finally { b.stato = 'da_verificare'; }
   });
@@ -226,7 +226,7 @@ describe('motore §10 = prototipo', () => {
 
   it('storno in un trimestre aperto alla chiusura: la voce porta la riga del bollettino da legare (D-11)', () => {
     // il bollettino Gasper di agosto chiuso a giugno, quando il 2° trimestre era ancora aperto (caso costruito)
-    const b = S.bollettini.find((x) => x.fornitore_id === fornitore('Gasper').id && x.mese === 8)!;
+    const b = S.bollettini.find((x) => x.mandante_id === fornitore('Gasper').id && x.mese === 8)!;
     const prima = { ...S, liquidazioni_chiuse: S.liquidazioni_chiuse.filter((x) => x.trimestre === 1) };
     b.stato = 'verificato'; b.chiuso_il = '2026-06-25';
     try {
@@ -268,7 +268,7 @@ describe('motore §10 = prototipo', () => {
     expect(m.trimestreLiquidazione(S, '2026-05-10')).toEqual(j(M.trimestreLiquidazione('2026-05-10')));
     expect(m.trimestreLiquidazione(S, '2026-05-10')).toEqual({ a: 2026, t: 3 }); // il 2° è chiuso
     // il bollettino Gasper di agosto si verifica oggi: lo storno di F-2026-0822 (giugno, 2° trimestre già liquidato) va al 3°
-    const b = S.bollettini.find((x) => x.fornitore_id === fornitore('Gasper').id && x.mese === 8)!;
+    const b = S.bollettini.find((x) => x.mandante_id === fornitore('Gasper').id && x.mese === 8)!;
     const bm = M.S.bollettini.find((x: any) => x.fornitore_id === 2 && x.mese === 8);
     b.stato = bm.stato = 'verificato'; b.chiuso_il = OGGI;
     try {
@@ -363,7 +363,7 @@ describe('motore §10 = prototipo', () => {
     // due bollettini verificati, uno per anno, ciascuno con una riga "F-2026-0858" non abbinata (D-34)
     const b0 = S.bollettini[0];
     const riga = (data: string) => ({ ...b0.righe[0], documento_id: null, liquidazione_id: null, numero: d.numero, data, tipo: null });
-    const b25 = { ...b0, id: 'b25', fornitore_id: gries, anno: 2025, mese: 6, stato: 'verificato', righe: [riga('2025-06-05')] };
+    const b25 = { ...b0, id: 'b25', mandante_id: gries, anno: 2025, mese: 6, stato: 'verificato', righe: [riga('2025-06-05')] };
     const b26 = { ...b25, id: 'b26', anno: 2026, mese: 6, righe: [riga(d.data)] };
     const S3 = { ...S2, bollettini: [b25, b26] };
     // il documento del 2026 è riconosciuto solo nel bollettino del 2026, non in quello del 2025 che riusa il numero
@@ -373,7 +373,7 @@ describe('motore §10 = prototipo', () => {
 
   it('riga di reso: importo al mezzo contabile, −0,005 → −0,01 (D-49, A2-08)', () => {
     const t = {
-      id: 1n, numero_ordine: 'X', fornitore_id: 1n, cliente_id: 1n, data_ordine: new Date('2026-01-01'),
+      id: 1n, numero_ordine: 'X', mandante_id: 1n, cliente_id: 1n, data_ordine: new Date('2026-01-01'),
       documenti: [], righe: [{ fase: 'fattura', codice: 'A', descrizione: 'reso', quantita: dec(-1), prezzo_unitario: dec(0.005), importo: null }],
     } as unknown as Parameters<typeof praticaDaDb>[0];
     expect(n(praticaDaDb(t).righe.fattura[0].importo)).toBe(-0.01);
@@ -387,8 +387,8 @@ describe('motore §10 = prototipo', () => {
     const subA = [...S.subagenti.keys()][0];
     const baseDoc = S.pratiche.find((x) => x.documenti.length)!.documenti[0];
     const d = { ...baseDoc, id: 'D-sconto-doc', numero: 'D-SCO-F1', data: '2026-09-15', importo: dec(1840.23), tipo: 'fattura' as const, fattura_id: null, liquidazione_id: null, incasso: null, correzione: null, calcolo: null, righe: [] };
-    const p = { ...pratica('OF/2026/041'), id: 'D-sconto-p', numero: 'D-SCO-P', fornitore_id: forn, cliente_id: cliente, data: '2026-05-10', documenti: [d] };
-    const ag = { id: 'D-sconto-ag', subagente_id: subA, cliente_id: cliente, fornitore_id: forn, codice: 'D-SCO', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: null };
+    const p = { ...pratica('OF/2026/041'), id: 'D-sconto-p', numero: 'D-SCO-P', mandante_id: forn, cliente_id: cliente, data: '2026-05-10', documenti: [d] };
+    const ag = { id: 'D-sconto-ag', subagente_id: subA, cliente_id: cliente, mandante_id: forn, codice: 'D-SCO', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: null };
     const S2 = { ...S, interscambio: [...S.interscambio, ag] };
     const pr = m.provvigioneDoc(S2, p, d)!;
     // base = netto 1840,23 (non il lordo 2044,70): la provvigione è ridotta dello sconto del 10 %
@@ -410,8 +410,8 @@ describe('motore §10 = prototipo', () => {
         tipo: 'fattura' as const, fattura_id: null, liquidazione_id: null, incasso: null, correzione: null, calcolo: null, righe: [],
       }));
       const pagamenti = pagamento == null ? [] : [{ id: `${cliente}-p`, numero: `${cliente}-P1`, data: '2026-09-20', importo: dec(pagamento), superato: false, primo_documento_conferma: null }];
-      const p = { ...pratica('OF/2026/041'), id: `${cliente}-p`, numero: `${cliente}-P`, fornitore_id: forn(), cliente_id: cliente, data: '2026-05-10', documenti, pagamenti, righe: { ordine: [], conferma: [], fattura: [] } };
-      const ag = { id: `${cliente}-ag`, subagente_id: [...S.subagenti.keys()][0], cliente_id: cliente, fornitore_id: forn(), codice: cliente, sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: null };
+      const p = { ...pratica('OF/2026/041'), id: `${cliente}-p`, numero: `${cliente}-P`, mandante_id: forn(), cliente_id: cliente, data: '2026-05-10', documenti, pagamenti, righe: { ordine: [], conferma: [], fattura: [] } };
+      const ag = { id: `${cliente}-ag`, subagente_id: [...S.subagenti.keys()][0], cliente_id: cliente, mandante_id: forn(), codice: cliente, sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2026-01-01', valido_al: null };
       return { p, S2: { ...S, pratiche: [...S.pratiche, p], interscambio: [...S.interscambio, ag] } };
     };
 
@@ -447,7 +447,7 @@ describe('motore §10 = prototipo', () => {
       const { p, S2 } = costruisci('D-pag-4', 1, 716.08);
       const d = p.documenti[0];
       const b = {
-        id: 'b-pag-4', fornitore_id: forn(), anno: 2026, mese: 9, stato: 'verificato' as const, linea: 'rappresentanza', ricevuto: '2026-09-20', chiuso_il: null,
+        id: 'b-pag-4', mandante_id: forn(), anno: 2026, mese: 9, stato: 'verificato' as const, linea: 'rappresentanza', ricevuto: '2026-09-20', chiuso_il: null,
         righe: [{ id: 'rb-pag-4', documento_id: d.id, liquidazione_id: null, numero: d.numero, data: d.data, imponibile: dec(716.08), pct: dec(18), importo: dec(128.89),
           quota_pagata: null, tipo: null, pct_calcolata: null, importo_calcolato: null, decisione: null }],
         attese: [],

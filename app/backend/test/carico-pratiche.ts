@@ -17,8 +17,8 @@ const COPIE = 185; // 54 pratiche del seed × 185 ≈ 10.000
 async function vecchia(db: PrismaService, q: { fornitori?: string; ordina?: string; dir?: string }) {
   const S = await caricaDati(db);
   const nome = (id: string) => S.fornitori.get(id)?.nome ?? '';
-  const base = S.pratiche.filter((p) => !q.fornitori || q.fornitori.split(',').includes(p.fornitore_id));
-  const conti = base.map((p) => ({ p, s: statoPratica(S, p).chiave, v: haVariazioni(p), sub: abbinamento(S, p.cliente_id, p.fornitore_id, p.data), n: nome(p.fornitore_id) }));
+  const base = S.pratiche.filter((p) => !q.fornitori || q.fornitori.split(',').includes(p.mandante_id));
+  const conti = base.map((p) => ({ p, s: statoPratica(S, p).chiave, v: haVariazioni(p), sub: abbinamento(S, p.cliente_id, p.mandante_id, p.data), n: nome(p.mandante_id) }));
   const valore = (x: (typeof conti)[number]) => (q.ordina === 'importo' ? Number(importoPratica(x.p)) : x.s);
   const ordinate = conti.sort((a, b) => { const x = valore(a), y = valore(b); return (typeof x === 'number' ? x - (y as number) : String(x).localeCompare(String(y), 'it')) || a.p.numero.localeCompare(b.p.numero, 'it'); });
   return ordinate.slice(0, 25).map((x) => ({ ...x, importo: importoPratica(x.p) }));
@@ -52,10 +52,10 @@ async function main() {
       await tx.$executeRaw`CREATE TEMP TABLE copie ON COMMIT DROP AS
         SELECT t.id AS vecchio, n, nextval(pg_get_serial_sequence('ordini_fornitore_testata', 'id')) AS nuovo
         FROM ordini_fornitore_testata t, generate_series(1, ${COPIE}) n`;
-      await tx.$executeRaw`INSERT INTO ordini_fornitore_testata (id, fornitore_id, numero_ordine, data_ordine, cliente_id,
-          importo_merce, stato, importo, variazioni, variazione, fornitore_ragione_sociale, cliente_ragione_sociale)
-        SELECT c.nuovo, t.fornitore_id, t.numero_ordine || '#' || c.n, t.data_ordine, t.cliente_id,
-          t.importo_merce, t.stato, t.importo, t.variazioni, t.variazione, t.fornitore_ragione_sociale, t.cliente_ragione_sociale
+      await tx.$executeRaw`INSERT INTO ordini_fornitore_testata (id, mandante_id, numero_ordine, data_ordine, cliente_id,
+          importo_merce, stato, importo, variazioni, variazione, mandante_ragione_sociale, cliente_ragione_sociale)
+        SELECT c.nuovo, t.mandante_id, t.numero_ordine || '#' || c.n, t.data_ordine, t.cliente_id,
+          t.importo_merce, t.stato, t.importo, t.variazioni, t.variazione, t.mandante_ragione_sociale, t.cliente_ragione_sociale
         FROM copie c JOIN ordini_fornitore_testata t ON t.id = c.vecchio`;
       await tx.$executeRaw`INSERT INTO ordini_fornitore_righe (testata_id, fase, numero_riga, codice, descrizione, um, quantita, prezzo_unitario, importo)
         SELECT c.nuovo, r.fase, r.numero_riga, r.codice, r.descrizione, r.um, r.quantita, r.prezzo_unitario, r.importo
@@ -66,7 +66,7 @@ async function main() {
     }, { timeout: 120_000 });
     await db.$executeRaw`ANALYZE ordini_fornitore_testata`;
     const n = await db.ordini_fornitore_testata.count();
-    const gries = String((await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } } })).id);
+    const gries = String((await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: 'Gries'  } } } } })).id);
 
     const casi: [string, Record<string, string>][] = [
       ['prima pagina', {}],

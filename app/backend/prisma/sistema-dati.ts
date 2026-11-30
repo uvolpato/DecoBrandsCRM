@@ -7,7 +7,7 @@
 // Punti (dettagli nei resoconti confronto-righe, riconosciuto-coerente, numero-ordine-fornitore):
 // 1. Righe delle pratiche: per i documenti abbinati con arrivo e tipo con fase ma senza righe, copia le
 //    righe lette come fa `registra` (fase dal tipo).
-// 2. Fornitore riconosciuto: per i documenti da lavorare con fornitore_id null, risolvi come all'apertura
+// 2. Fornitore riconosciuto: per i documenti da lavorare con mandante_id null, risolvi come all'apertura
 //    (D-175) e salva solo se certo.
 // 3. Numero d'ordine del fornitore (D-169): per le pratiche senza, prendilo dal documento d'ordine abbinato
 //    (il suo `numero`), con controllo dell'unicità fornitore + numero (in conflitto non scrive, rapporta).
@@ -19,7 +19,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { faseDi } from '../src/documenti';
 import { type TipoDocumento } from '../src/motore/dati';
 import { r2 } from '../src/motore/motore';
-import { lettoDaCampi, risolviFornitore } from '../src/proposta';
+import { lettoDaCampi, risolviMandante } from '../src/proposta';
 import { logEvent } from '../src/registro';
 
 type Tx = Prisma.TransactionClient;
@@ -76,28 +76,28 @@ export async function sistemaDati(tx: Tx, r: ResocontoSistemaDati = report) {
 
   // 2. Fornitore riconosciuto (riconosciuto-coerente, D-175): documenti da lavorare senza fornitore.
   const daRisolvere = await tx.documenti_in_arrivo.findMany({
-    where: { stato: { in: ['da_controllare', 'errore'] }, fornitore_id: null },
+    where: { stato: { in: ['da_controllare', 'errore'] }, mandante_id: null },
     select: { id: true },
     orderBy: { id: 'asc' },
   });
   for (const { id } of daRisolvere) {
     await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${id} FOR UPDATE`;
     const doc = await tx.documenti_in_arrivo.findUnique({ where: { id } });
-    if (!doc || doc.fornitore_id != null) continue;
+    if (!doc || doc.mandante_id != null) continue;
     const letto = await lettoDaCampi(tx, id);
     if (!letto.fornitore) continue;
-    const f = await risolviFornitore(tx, letto.fornitore);
+    const f = await risolviMandante(tx, letto.fornitore);
     if (!f) continue;
-    await tx.documenti_in_arrivo.update({ where: { id }, data: { fornitore_id: f.fornitore_id } });
+    await tx.documenti_in_arrivo.update({ where: { id }, data: { mandante_id: f.mandante_id } });
     r.fornitori_riconosciuti++;
-    r.fornitori_toccati.push(`documento ${id} → fornitore ${f.fornitore_id}`);
+    r.fornitori_toccati.push(`documento ${id} → fornitore ${f.mandante_id}`);
   }
 
   // 3. Numero d'ordine del fornitore (D-169): dal documento d'ordine abbinato (il primo, come l'apertura).
   const pratiche = await tx.ordini_fornitore_testata.findMany({
     where: { numero_ordine_fornitore: null },
     select: {
-      id: true, numero_ordine: true, fornitore_id: true,
+      id: true, numero_ordine: true, mandante_id: true,
       documenti: { where: { tipo: 'ordine' }, select: { numero: true }, orderBy: [{ data: 'asc' }, { id: 'asc' }], take: 1 },
     },
     orderBy: { id: 'asc' },
@@ -106,7 +106,7 @@ export async function sistemaDati(tx: Tx, r: ResocontoSistemaDati = report) {
     const ordine = p.documenti[0];
     if (!ordine || !ordine.numero) continue;
     const gia = await tx.ordini_fornitore_testata.findFirst({
-      where: { fornitore_id: p.fornitore_id, numero_ordine_fornitore: ordine.numero, id: { not: p.id } },
+      where: { mandante_id: p.mandante_id, numero_ordine_fornitore: ordine.numero, id: { not: p.id } },
       select: { numero_ordine: true },
     });
     if (gia) {

@@ -18,14 +18,14 @@ const documento = (tipo: string, numero: string, data: string, importo: number, 
   ({ id: numero, tipo, numero, data, importo: dec(importo), fattura_id, liquidazione_id: null, incasso: null, solleciti: 0, sollecitata_il: null, correzione: null, calcolo: null, congelato_il: null, righe });
 
 const pratica = (o: { raggruppamento?: string | null; righe?: { fattura?: any[] }; documenti?: any[] } = {}): any => ({
-  id: 'p1', numero: 'OF/2026/999', fornitore_id: 'f1', cliente_id: 'c1', data: '2026-01-01',
+  id: 'p1', numero: 'OF/2026/999', mandante_id: 'f1', cliente_id: 'c1', data: '2026-01-01',
   raggruppamento: o.raggruppamento ?? null, ordini: [], conferme: [], proforma: [], pagamenti: [],
   righe: { ordine: [], conferma: [], fattura: o.righe?.fattura ?? [] },
   documenti: o.documenti ?? [],
 });
 
 const sc = (sconto: number, pct_agente: number, pct_sub: number) =>
-  ({ id: `s-${sconto}`, fornitore_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
+  ({ id: `s-${sconto}`, mandante_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
 
 /** Scaglioni della regola (da soglia in su, D-202): 0 → 15/8, 10 → 10/5. */
 const SCAGLIONI = [sc(0, 15, 8), sc(10, 10, 5)];
@@ -37,7 +37,7 @@ const S = (raggruppamento: string): any => ({
   clienti: new Map([['c1', { id: 'c1', nome: 'C', piva: null }]]),
   subagenti: new Map([['s1', { id: 's1', nome: 'S', attivo: true }]]),
   eccezioni: [],
-  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
   bollettini: [], liquidazioni_chiuse: [], pratiche: [], fotografie: new Map(),
 });
 
@@ -158,7 +158,7 @@ describe('raggruppamento per lo scaglione — correzioni (documento/liquidazione
     expect(n(fatto.prese)).toBe(130);
     expect(n(fatto.pagate)).toBe(68);
     // riconciliazione prima della verifica: il documento atteso vale 130
-    const b = { id: 'b1', fornitore_id: 'f1', anno: 2026, mese: 10, stato: 'da_verificare', ricevuto: '2026-11-01', chiuso_il: null, righe: [], attese: [] };
+    const b = { id: 'b1', mandante_id: 'f1', anno: 2026, mese: 10, stato: 'da_verificare', ricevuto: '2026-11-01', chiuso_il: null, righe: [], attese: [] };
     const ric = riconcilia({ ...S0, bollettini: [b] }, b as any);
     expect(n(ric.atteso)).toBe(130);
   });
@@ -236,7 +236,7 @@ describe('raggruppamento per lo scaglione — correzioni (documento/liquidazione
   it('rilievo 7: un gruppo con eccezione personale → il segno eccezione in liquidazione è vero', () => {
     const p = pratica({ righe: { fattura: [riga('A', 1, 631.58, 600)] }, documenti: [documento('fattura', 'F1', '2026-10-15', 600, [riga('A', 1, 631.58, 600)])] });
     // il gruppo al 5 % prende la soglia 0 → l'eccezione è sulla soglia 0
-    const S0 = { ...S('riga'), pratiche: [p], eccezioni: [{ fornitore_id: 'f1', subagente_id: 's1', sconto: dec(0), pct: dec(9), valido_dal: '2025-01-01', valido_al: null }] };
+    const S0 = { ...S('riga'), pratiche: [p], eccezioni: [{ mandante_id: 'f1', subagente_id: 's1', sconto: dec(0), pct: dec(9), valido_dal: '2025-01-01', valido_al: null }] };
     const r = righeLiquidazione(S0, 2026, 4).find((x) => x.numero === 'F1')!;
     expect(r.eccezione).toBe(true);
     expect(n(r.provvigione)).toBe(54); // 600 × 9 % (eccezione personale sulla soglia 0)

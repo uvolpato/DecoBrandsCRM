@@ -51,7 +51,7 @@ const righe = (testata_id: bigint, documento_id: string, fase: string, rr: [stri
     testata_id, documento_id: BigInt(documento_id), fase, numero_riga: i + 1, codice, descrizione: codice, quantita: q, prezzo_unitario: p, importo: q * p })) });
 
 // cliente e fornitore di una pratica del seed con agenzia: le percentuali ci sono
-let base: { id: bigint; cliente_id: bigint; fornitore_id: bigint };
+let base: { id: bigint; cliente_id: bigint; mandante_id: bigint };
 let pid: string; // la pratica aperta dall'ordine
 let numero: string;
 
@@ -105,7 +105,7 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
     const a = (await op.carica(pdf('ordine A'), 'Auftrag 4711.pdf').expect(201)).body;
     const [m] = await db.$queryRaw<{ n: number }[]>`SELECT max(substring(numero_ordine FROM '^OF/2026/(\\d+)$')::int) AS n FROM ordini_fornitore_testata`;
     const r = (await op.post(`/documenti/${a.id}/abbina`, {
-      tipo: 'ordine', numero: 'AB 4711/26', data: '2026-09-01', importo: 50, cliente_id: Number(base.cliente_id), fornitore_id: Number(base.fornitore_id),
+      tipo: 'ordine', numero: 'AB 4711/26', data: '2026-09-01', importo: 50, cliente_id: Number(base.cliente_id), mandante_id: Number(base.mandante_id),
     }).expect(201)).body;
     numero = `OF/2026/${String(m.n + 1).padStart(3, '0')}`;
     expect(r.pratica).toMatchObject({ numero, stato: 'inviato', importo: 50 });
@@ -120,7 +120,7 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
     expect(await eventi('documento.match', BigInt(r.documento_id))).toBe(1);
     // lo stesso numero d'ordine del fornitore non apre un'altra pratica
     const b = (await op.carica(pdf('ordine A bis'), 'copia.pdf').expect(201)).body;
-    await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 4711/26', data: '2026-09-01', cliente_id: Number(base.cliente_id), fornitore_id: Number(base.fornitore_id) }).expect(409);
+    await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 4711/26', data: '2026-09-01', cliente_id: Number(base.cliente_id), mandante_id: Number(base.mandante_id) }).expect(409);
     expect((await arrivo(b.id)).stato).toBe('in_coda');
   });
 
@@ -132,7 +132,7 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
       { documento_id: BigInt(a.id), campo: 'righe[0].prezzo', valore_letto: '10' },
       { documento_id: BigInt(a.id), campo: 'righe[1].codice', valore_letto: 'A2' },
     ] });
-    const r = (await op.post(`/documenti/${a.id}/abbina`, { tipo: 'ordine', numero: 'AB-RA', data: '2026-09-05', importo: 20, cliente_id: Number(base.cliente_id), fornitore_id: Number(base.fornitore_id) }).expect(201)).body;
+    const r = (await op.post(`/documenti/${a.id}/abbina`, { tipo: 'ordine', numero: 'AB-RA', data: '2026-09-05', importo: 20, cliente_id: Number(base.cliente_id), mandante_id: Number(base.mandante_id) }).expect(201)).body;
     const rr = await db.ordini_fornitore_righe.findMany({ where: { documento_id: BigInt(r.documento_id) }, orderBy: { numero_riga: 'asc' } });
     expect(rr.map((x) => [x.codice, x.fase])).toEqual([['A1', 'ordine'], ['A2', 'ordine']]);
     expect(Number(rr[0].importo)).toBe(20);
@@ -192,7 +192,7 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
   it('proforma: fa avanzare la pratica a confermata, senza effetto su importo e provvigioni', async () => {
     const a = (await op.carica(pdf('ordine C'), 'c.pdf').expect(201)).body;
     const n = (await op.post(`/documenti/${a.id}/abbina`, {
-      tipo: 'ordine', numero: 'AB 5000', data: '2026-09-01', importo: 300, cliente_id: Number(base.cliente_id), fornitore_id: Number(base.fornitore_id),
+      tipo: 'ordine', numero: 'AB 5000', data: '2026-09-01', importo: 300, cliente_id: Number(base.cliente_id), mandante_id: Number(base.mandante_id),
     }).expect(201)).body.pratica.id;
     const prima = (await op.get(`/pratiche/${n}`).expect(200)).body;
     expect(prima.stato).toMatch(/attesa|scaduta/);
@@ -259,7 +259,7 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
 
 describe('spostamento in un\'altra pratica (POST /api/pratiche/:id/documenti/:did/sposta)', () => {
   it('il documento, le sue righe e il file vanno nella pratica nuova; evento documento.move', async () => {
-    const altra = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: base.fornitore_id, id: { not: BigInt(pid) }, numero_ordine: { startsWith: 'OF/2026/0' } } });
+    const altra = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: base.mandante_id, id: { not: BigInt(pid) }, numero_ordine: { startsWith: 'OF/2026/0' } } });
     const d = await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { testata_id: BigInt(pid), tipo: 'pagamento' }, orderBy: { id: 'asc' } });
     const r = (await op.post(`/pratiche/${pid}/documenti/${d.id}/sposta`, { pratica_id: Number(altra.id) }).expect(200)).body;
     expect(r.pratica.id).toBe(String(altra.id));
@@ -279,15 +279,15 @@ describe('spostamento in un\'altra pratica (POST /api/pratiche/:id/documenti/:di
 
   it('liquidato, in un bollettino o unico ordine: 409; altro fornitore 400', async () => {
     const liq = await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { liquidazione_id: { not: null } }, include: { testata: true } });
-    const stesso = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: liq.testata.fornitore_id, id: { not: liq.testata_id } } });
+    const stesso = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: liq.testata.mandante_id, id: { not: liq.testata_id } } });
     await op.post(`/pratiche/${liq.testata_id}/documenti/${liq.id}/sposta`, { pratica_id: Number(stesso.id) }).expect(409);
     const inB = await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { righe_bollettino: { some: {} }, liquidazione_id: null }, include: { testata: true } });
-    const stesso2 = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: inB.testata.fornitore_id, id: { not: inB.testata_id } } });
+    const stesso2 = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: inB.testata.mandante_id, id: { not: inB.testata_id } } });
     expect((await op.post(`/pratiche/${inB.testata_id}/documenti/${inB.id}/sposta`, { pratica_id: Number(stesso2.id) }).expect(409)).body.message).toMatch(/bollettino/);
     const ordini = await db.ordini_fornitore_documenti.findMany({ where: { testata_id: BigInt(pid), tipo: 'ordine' }, orderBy: { id: 'asc' } });
-    const altroF = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: { not: base.fornitore_id } } });
+    const altroF = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: { not: base.mandante_id } } });
     await op.post(`/pratiche/${pid}/documenti/${ordini[1].id}/sposta`, { pratica_id: Number(altroF.id) }).expect(400);
-    const dest = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: base.fornitore_id, id: { not: BigInt(pid) } } });
+    const dest = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: base.mandante_id, id: { not: BigInt(pid) } } });
     await op.post(`/pratiche/${pid}/documenti/${ordini[1].id}/sposta`, { pratica_id: Number(dest.id) }).expect(200); // erano due
     expect((await op.post(`/pratiche/${pid}/documenti/${ordini[0].id}/sposta`, { pratica_id: Number(dest.id) }).expect(409)).body.message).toMatch(/unico ordine/);
   });
@@ -299,7 +299,7 @@ describe('spostamento in un\'altra pratica (POST /api/pratiche/:id/documenti/:di
     });
     const b = await db.bollettini_testata.findFirstOrThrow();
     await db.bollettini_attese.create({ data: { testata_id: b.id, documento_id: c.id, decisione: 'attendere' } });
-    const dest = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: base.fornitore_id, id: { not: t } } });
+    const dest = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: base.mandante_id, id: { not: t } } });
     expect((await op.elimina(`/pratiche/${t}/documenti/${c.id}`).expect(409)).body.message).toMatch(/decisione in un bollettino/);
     expect((await op.post(`/pratiche/${t}/documenti/${c.id}/sposta`, { pratica_id: Number(dest.id) }).expect(409)).body.message).toMatch(/decisione in un bollettino/);
     expect(await db.ordini_fornitore_documenti.count({ where: { id: c.id } })).toBe(1);
@@ -321,25 +321,25 @@ describe('correzioni dopo la revisione (D-60)', () => {
   it('giorni di attesa 0: il fornitore non manda conferme, la pratica non va mai in ritardo', async () => {
     // pratica nuova con un solo ordine di maggio: con i giorni del fornitore è in ritardo, con 0 non più
     const b = (await op.carica(pdf('ordine vecchio'), 'ordine-vecchio.pdf').expect(201)).body;
-    const ab = (await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 6000', data: '2026-05-04', importo: 100, cliente_id: Number(base.cliente_id), fornitore_id: Number(base.fornitore_id) }).expect(201)).body;
+    const ab = (await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 6000', data: '2026-05-04', importo: 100, cliente_id: Number(base.cliente_id), mandante_id: Number(base.mandante_id) }).expect(201)).body;
     const t = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: BigInt(ab.pratica.id) } });
     expect((await op.get(`/pratiche/${t.id}`).expect(200)).body.stato).toBe('scaduta');
-    const prima = (await db.fornitori.findUniqueOrThrow({ where: { id: t.fornitore_id } })).giorni_attesa_conferma;
-    await db.fornitori.update({ where: { id: t.fornitore_id }, data: { giorni_attesa_conferma: 0 } });
+    const prima = (await db.mandanti.findUniqueOrThrow({ where: { id: t.mandante_id } })).giorni_attesa_conferma;
+    await db.mandanti.update({ where: { id: t.mandante_id }, data: { giorni_attesa_conferma: 0 } });
     try {
       const r = (await op.get(`/pratiche/${t.id}`).expect(200)).body;
       expect(r.stato).toBe('attesa');
       const el = (await op.get(`/pratiche?q=${encodeURIComponent(t.numero_ordine)}`).expect(200)).body;
       expect(el.righe.find((x: any) => x.id === String(t.id)).stato).toBe('attesa');
     } finally {
-      await db.fornitori.update({ where: { id: t.fornitore_id }, data: { giorni_attesa_conferma: prima } });
+      await db.mandanti.update({ where: { id: t.mandante_id }, data: { giorni_attesa_conferma: prima } });
     }
   });
 
   it('pratica nuova solo se il cliente ha un agenzia con il fornitore alla data', async () => {
-    const senza = await db.clienti.findFirstOrThrow({ where: { agenzie: { none: { fornitore_id: base.fornitore_id } } } });
+    const senza = await db.clienti.findFirstOrThrow({ where: { agenzie: { none: { mandante_id: base.mandante_id } } } });
     const b = (await op.carica(pdf('ordine senza agenzia'), 'ordine-x.pdf').expect(201)).body;
-    const r = await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 7000', data: '2026-09-01', cliente_id: Number(senza.id), fornitore_id: Number(base.fornitore_id) }).expect(409);
+    const r = await op.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'AB 7000', data: '2026-09-01', cliente_id: Number(senza.id), mandante_id: Number(base.mandante_id) }).expect(409);
     expect(r.body.message).toMatch(/agenzia/);
     await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: BigInt(pid) } });
   });
@@ -347,37 +347,37 @@ describe('correzioni dopo la revisione (D-60)', () => {
   it("l'agenzia chiusa dopo l'ordine non ferma i documenti della pratica già aperta (D-137)", async () => {
     // agenzia 01/01→30/06, ordine del 10/05: una fattura di luglio entra nella pratica e la provvigione resta
     const sub = await creaSubagente(db, { codice: 'SUB-D137', nome: 'Sub', cognome: 'Prova' });
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore D137' } }, abilitato_rappresentanza: true } });
-    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente D137' } } } });
-    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, sconto: 5, valido_dal: new Date('2026-01-01'), valido_al: new Date('2026-06-30') } });
-    await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2026-01-01') } });
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore D137'    } } } }, attivo: true } });
+    const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'Cliente D137'   } } } });
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, mandante_id: f.id, sconto: 5, valido_dal: new Date('2026-01-01'), valido_al: new Date('2026-06-30') } });
+    await db.provvigioni_scaglioni.create({ data: { mandante_id: f.id, sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2026-01-01') } });
     const t = await db.ordini_fornitore_testata.create({ data: {
-      fornitore_id: f.id, cliente_id: c.id,
-      fornitore_ragione_sociale: 'Fornitore D137', cliente_ragione_sociale: 'Cliente D137',
+      mandante_id: f.id, cliente_id: c.id,
+      mandante_ragione_sociale: 'Fornitore D137', cliente_ragione_sociale: 'Cliente D137',
       numero_ordine: 'OF/2026/997', data_ordine: new Date('2026-05-10'),
     } });
     await op.post(`/pratiche/${t.id}/documenti`, { tipo: 'fattura', numero: 'D137-1', data: '2026-07-15', importo: 100 }).expect(201);
     // un ordine alla stessa data apre una pratica nuova: lì l'agenzia alla data dell'ordine serve
     const a = (await op.carica(pdf('ordine d137'), 'ordine-d137.pdf').expect(201)).body;
-    const r = await op.post(`/documenti/${a.id}/abbina`, { tipo: 'ordine', numero: 'D137-ORD', data: '2026-07-15', cliente_id: Number(c.id), fornitore_id: Number(f.id) }).expect(409);
+    const r = await op.post(`/documenti/${a.id}/abbina`, { tipo: 'ordine', numero: 'D137-ORD', data: '2026-07-15', cliente_id: Number(c.id), mandante_id: Number(f.id) }).expect(409);
     expect(r.body.message).toMatch(/agenzia/);
   });
 
   it('pratica nuova solo se il fornitore ha uno scaglione per lo sconto dell agenzia (D-87)', async () => {
     // fornitore senza scaglioni: l'agenzia c'è ma la provvigione sarebbe 0% → il documento non apre la pratica
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Senza Scaglioni' } }, abilitato_rappresentanza: true } });
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Senza Scaglioni'    } } } }, attivo: true } });
     const sub = await db.agenti.findFirstOrThrow();
     const cliente = await db.clienti.findFirstOrThrow();
-    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: cliente.id, fornitore_id: f.id, sconto: 0, codice_cliente_fornitore: 'FS-1', valido_dal: new Date('2025-01-01') } });
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: cliente.id, mandante_id: f.id, sconto: 0, codice_cliente_fornitore: 'FS-1', valido_dal: new Date('2025-01-01') } });
     const a = (await op.carica(pdf('ordine senza scaglione'), 'ordine-no-scaglione.pdf').expect(201)).body;
-    const r = await op.post(`/documenti/${a.id}/abbina`, { tipo: 'ordine', numero: 'O-SC-1', data: '2026-09-01', cliente_id: Number(cliente.id), fornitore_id: Number(f.id) }).expect(409);
+    const r = await op.post(`/documenti/${a.id}/abbina`, { tipo: 'ordine', numero: 'O-SC-1', data: '2026-09-01', cliente_id: Number(cliente.id), mandante_id: Number(f.id) }).expect(409);
     expect(r.body.message).toMatch(/percentuali/);
   });
 
   it('spostare una fattura con la correzione del subagente: 409 come per l annullamento', async () => {
     const c = await db.provvigioni_correzioni.findFirst({ include: { documento: { include: { testata: true } } } });
     if (!c) return; // il seed non ha correzioni: la regola è la stessa funzione di elimina (togliibile)
-    const dest = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: c.documento.testata.fornitore_id, id: { not: c.documento.testata_id } } });
+    const dest = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: c.documento.testata.mandante_id, id: { not: c.documento.testata_id } } });
     const r = await op.post(`/pratiche/${c.documento.testata_id}/documenti/${c.documento_id}/sposta`, { pratica_id: Number(dest.id) }).expect(409);
     expect(r.body.message).toMatch(/correzione|liquidat/);
   });
@@ -391,7 +391,7 @@ describe('correzioni dopo la revisione (D-60)', () => {
 
 describe('lo stesso file abbinato a due pratiche insieme (V13, D-36)', () => {
   it('uno solo riesce: una 201 e una 409, il file va su una pratica sola', async () => {
-    const pratiche = await db.ordini_fornitore_testata.findMany({ where: { fornitore_id: base.fornitore_id }, orderBy: { id: 'asc' }, take: 2, select: { id: true } });
+    const pratiche = await db.ordini_fornitore_testata.findMany({ where: { mandante_id: base.mandante_id }, orderBy: { id: 'asc' }, take: 2, select: { id: true } });
     expect(pratiche.length).toBeGreaterThan(1);
     const a = (await op.carica(pdf('ordine conteso'), 'conteso.pdf').expect(201)).body;
     const corpo = (pratica_id: bigint) => ({ tipo: 'ordine', numero: 'AB 9999/26', data: '2026-09-02', importo: 10, pratica_id: Number(pratica_id) });
@@ -431,7 +431,7 @@ describe('conferme e proforme multiple (D-174)', () => {
   async function nuovaPratica(numero: string, importo: number) {
     const a = (await op.carica(pdf('ordine ' + numero), 'ordine-' + numero + '.pdf').expect(201)).body;
     const r = (await op.post(`/documenti/${a.id}/abbina`, {
-      tipo: 'ordine', numero, data: '2026-09-01', importo, cliente_id: Number(base.cliente_id), fornitore_id: Number(base.fornitore_id),
+      tipo: 'ordine', numero, data: '2026-09-01', importo, cliente_id: Number(base.cliente_id), mandante_id: Number(base.mandante_id),
     }).expect(201)).body;
     return r.pratica.id as string;
   }
@@ -487,12 +487,12 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   let n = 0;
   const hash = () => (Date.now().toString(36) + (n++).toString(36)).padStart(64, '0').slice(0, 64);
   // un documento in coda già letto (tipo e fornitore riconosciuti, campi letti), come arriva dal lettore
-  async function letto(o: { fornitore_id: bigint; cliente_id?: bigint | null; tipo: string | null; numero: string; data?: string; importo?: string }) {
+  async function letto(o: { mandante_id: bigint; cliente_id?: bigint | null; tipo: string | null; numero: string; data?: string; importo?: string }) {
     const d = await db.documenti_in_arrivo.create({
       data: {
         origine: 'caricamento', file_nome: o.numero + '.pdf', file_hash: hash(),
         file_percorso: 'in_arrivo/' + o.numero + '.pdf', stato: 'da_controllare',
-        tipo: o.tipo, fornitore_id: o.fornitore_id, livello: 'affidabile',
+        tipo: o.tipo, mandante_id: o.mandante_id, livello: 'affidabile',
       },
     });
     const campi = [
@@ -506,12 +506,12 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   }
 
   it('elenco filtrato per fornitore e cliente riconosciuto; cliente_id nella risposta', async () => {
-    await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-1', data: '2026-09-05', importo: '123.45' });
-    await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-2' });
-    const altroF = (await db.fornitori.findFirstOrThrow({ where: { id: { not: base.fornitore_id } } })).id;
-    await letto({ fornitore_id: altroF, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-ALTRO-F' });
+    await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-1', data: '2026-09-05', importo: '123.45' });
+    await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-2' });
+    const altroF = (await db.mandanti.findFirstOrThrow({ where: { id: { not: base.mandante_id } } })).id;
+    await letto({ mandante_id: altroF, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-ALTRO-F' });
 
-    const r = (await op.get(`/documenti?fornitore_id=${base.fornitore_id}&cliente_id=${base.cliente_id}&per_pagina=200`).expect(200)).body;
+    const r = (await op.get(`/documenti?mandante_id=${base.mandante_id}&cliente_id=${base.cliente_id}&per_pagina=200`).expect(200)).body;
     const numeri = r.documenti.map((x: any) => x.numero);
     expect(numeri).toContain('CODA-1');
     expect(numeri).toContain('CODA-2');
@@ -520,7 +520,7 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   });
 
   it('abbina dalla pratica: solo pratica_id, il server ricava i dati e il documento esce dalla coda', async () => {
-    const a = await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-AB', data: '2026-09-06', importo: '77.5' });
+    const a = await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-AB', data: '2026-09-06', importo: '77.5' });
     const r = (await op.post(`/documenti/${a}/abbina`, { pratica_id: Number(base.id) }).expect(201)).body;
     const doc = r.altri.find((x: any) => x.numero === 'CODA-AB');
     expect(doc).toMatchObject({ tipo: 'conferma', data: '2026-09-06', importo: 77.5, arrivo_id: String(a) });
@@ -530,16 +530,16 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   });
 
   it('fornitore diverso 400, cliente riconosciuto diverso 400, già abbinato 409', async () => {
-    const altroF = (await db.fornitori.findFirstOrThrow({ where: { id: { not: base.fornitore_id } } })).id;
-    const aF = await letto({ fornitore_id: altroF, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-F' });
+    const altroF = (await db.mandanti.findFirstOrThrow({ where: { id: { not: base.mandante_id } } })).id;
+    const aF = await letto({ mandante_id: altroF, cliente_id: base.cliente_id, tipo: 'conferma', numero: 'CODA-F' });
     expect((await op.post(`/documenti/${aF}/abbina`, { pratica_id: Number(base.id) }).expect(400)).body.message).toMatch(/altro fornitore/);
 
     const altroC = (await db.clienti.findFirstOrThrow({ where: { id: { not: base.cliente_id } } })).id;
-    const aC = await letto({ fornitore_id: base.fornitore_id, cliente_id: altroC, tipo: 'conferma', numero: 'CODA-C' });
+    const aC = await letto({ mandante_id: base.mandante_id, cliente_id: altroC, tipo: 'conferma', numero: 'CODA-C' });
     expect((await op.post(`/documenti/${aC}/abbina`, { pratica_id: Number(base.id) }).expect(400)).body.message).toMatch(/altro cliente/);
 
     // un documento non letto (niente tipo) non si può prendere dalla coda: 400 con il motivo
-    const aN = await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: null, numero: 'CODA-NON-LETTO' });
+    const aN = await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: null, numero: 'CODA-NON-LETTO' });
     expect((await op.post(`/documenti/${aN}/abbina`, { pratica_id: Number(base.id) }).expect(400)).body.message).toMatch(/non è stato letto/);
 
     // già abbinato (CODA-AB del test precedente): non è più in coda
@@ -550,7 +550,7 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   it('nota di credito dalla coda: si abbina con la fattura scelta e la storna', async () => {
     const f = (await op.post(`/pratiche/${base.id}/documenti`, { tipo: 'fattura', numero: 'FT-CODA-NC', data: '2026-09-01', importo: 100 }).expect(201)).body;
     const fatturaId = f.documenti.find((x: any) => x.numero === 'FT-CODA-NC').id;
-    const a = await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: 'nota_credito', numero: 'NC-CODA', data: '2026-09-08', importo: '30' });
+    const a = await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: 'nota_credito', numero: 'NC-CODA', data: '2026-09-08', importo: '30' });
     const r = (await op.post(`/documenti/${a}/abbina`, { pratica_id: Number(base.id), fattura_id: Number(fatturaId) }).expect(201)).body;
     const nc = r.documenti.find((x: any) => x.numero === 'NC-CODA');
     expect(nc).toMatchObject({ tipo: 'nota_credito', importo: -30, fattura_id: String(fatturaId) });
@@ -560,9 +560,9 @@ describe('«Prendi dalla coda» dalla pagina della pratica (D-… §19)', () => 
   });
 
   it('elenco per tipo: una fattura in coda non compare fra le note di credito', async () => {
-    await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: 'fattura', numero: 'FT-NON-NC' });
-    await letto({ fornitore_id: base.fornitore_id, cliente_id: base.cliente_id, tipo: 'nota_credito', numero: 'NC-SI' });
-    const r = (await op.get(`/documenti?fornitore_id=${base.fornitore_id}&tipo=nota_credito&per_pagina=200`).expect(200)).body;
+    await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: 'fattura', numero: 'FT-NON-NC' });
+    await letto({ mandante_id: base.mandante_id, cliente_id: base.cliente_id, tipo: 'nota_credito', numero: 'NC-SI' });
+    const r = (await op.get(`/documenti?mandante_id=${base.mandante_id}&tipo=nota_credito&per_pagina=200`).expect(200)).body;
     const numeri = r.documenti.map((x: any) => x.numero);
     expect(numeri).toContain('NC-SI');
     expect(numeri).not.toContain('FT-NON-NC');

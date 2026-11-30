@@ -33,7 +33,7 @@ const prezzoLordo = (prezzo: number, sconto: number) => (sconto ? r4(prezzo / (1
 const nomeCognome = (n: string) => { const i = n.indexOf(' '); return [n.slice(0, i), n.slice(i + 1)]; };
 
 export async function base(tx: Tx) {
-  const ids = { fornitori: {} as Record<number, bigint>,
+  const ids = { mandanti: {} as Record<number, bigint>,
     clienti: {} as Record<string, bigint>,
     scaglioni: {} as Record<number, bigint>, subagenti: {} as Record<number, bigint>, utenti: {} as Record<string, bigint> };
 
@@ -85,12 +85,13 @@ export async function base(tx: Tx) {
   // ---------- Fornitori e clienti: soggetto (descrittivi) + ruolo + codice Integra (D-224, §4.6) ----------
   const sincronizzato = ora('2026-09-04T09:59:40');
   for (const f of D.fornitori) {
+    // D-243 §19: i mandanti di prova nascono come clienti + riga in `mandanti` (esserci = abilitato)
     const soggetto_id = await nuovoSoggetto('azienda', f.piva, '', { ragione_sociale: f.nome });
-    const id = (await tx.fornitori.create({ data: {
-      soggetto_id, codice: f.codice_integra,
+    const cliente_id = (await tx.clienti.create({ data: { soggetto_id, codice: f.codice_integra, attivo: f.attivo, sincronizzato_il: sincronizzato } })).id;
+    ids.mandanti[f.id] = (await tx.mandanti.create({ data: {
+      cliente_id,
       giorni_attesa_conferma: f.giorni_conferma, giorno_bollettino: f.giorno_bollettino, giorni_incasso: f.giorni_incasso,
-      tipo_provvigione: f.maturazione === 'maturato' ? 'maturato' : 'fatturato', attivo: f.attivo, abilitato_rappresentanza: true, sincronizzato_il: sincronizzato } })).id; // D-34, D-236 §19: i fornitori del seed sono rappresentati
-    ids.fornitori[f.id] = id;
+      tipo_provvigione: f.maturazione === 'maturato' ? 'maturato' : 'fatturato', attivo: f.attivo } })).id;
   }
   for (const c of D.clienti) {
     const soggetto_id = await nuovoSoggetto('azienda', c.piva, '', { ragione_sociale: c.nome, indirizzo: c.indirizzo, citta: c.citta });
@@ -101,7 +102,7 @@ export async function base(tx: Tx) {
   // ---------- Percentuali, agenti (subagenti), interscambio ----------
   for (const s of D.scaglioni) {
     ids.scaglioni[s.id] = (await tx.provvigioni_scaglioni.create({ data: {
-      fornitore_id: ids.fornitori[s.fornitore_id], sconto_min: s.sconto, pct_agente: s.pct_agente, pct_subagente: s.pct_sub, valido_dal: data(s.valido_dal) } })).id;
+      mandante_id: ids.mandanti[s.fornitore_id], sconto_min: s.sconto, pct_agente: s.pct_agente, pct_subagente: s.pct_sub, valido_dal: data(s.valido_dal) } })).id;
   }
   // D-225 §19: agenti e subagenti fusi in `agenti`; nome e CF stanno sul soggetto, il codice è age_cod
   for (const s of D.subagenti) {
@@ -113,23 +114,21 @@ export async function base(tx: Tx) {
     // il prototipo lega l'eccezione allo scaglione: fornitore, sconto e data vengono da lì (D-51)
     const sc = D.scaglioni.find((x: any) => x.id === e.scaglione_id);
     await tx.provvigioni_eccezioni.create({ data: {
-      fornitore_id: ids.fornitori[sc.fornitore_id], subagente_id: ids.subagenti[e.subagente_id], sconto_min: sc.sconto, pct_personale: e.pct_sub, valido_dal: data(sc.valido_dal) } });
+      mandante_id: ids.mandanti[sc.fornitore_id], subagente_id: ids.subagenti[e.subagente_id], sconto_min: sc.sconto, pct_personale: e.pct_sub, valido_dal: data(sc.valido_dal) } });
   }
   for (const a of D.abbinamenti) {
     // il prototipo non ha date: il subagente segue il cliente dall'inizio dei dati (D-35)
     await tx.interscambio.create({ data: {
-      subagente_id: ids.subagenti[a.subagente_id], cliente_id: ids.clienti[a.cliente_piva], fornitore_id: ids.fornitori[a.fornitore_id],
+      subagente_id: ids.subagenti[a.subagente_id], cliente_id: ids.clienti[a.cliente_piva], mandante_id: ids.mandanti[a.fornitore_id],
       codice_cliente_fornitore: a.codice || null, sconto: a.sconto, valido_dal: data('2025-01-01') } });
   }
 
   // ---------- Casi dell'anagrafica a soggetti (§12, dati-soggetti.js) ----------
   // MCL: cliente e fornitore sullo stesso soggetto, due codici di ruolo (D-101). D-224 §19: i
   // descrittivi stanno sul soggetto; la stessa P.IVA non fa due soggetti.
-  const mcl = await nuovoSoggetto('azienda', 'IT08943010155', '02238370638', { ragione_sociale: 'MCL SRL', indirizzo: 'Via Emilia 200', citta: 'Piacenza' }, 'integra', 'Cliente e fornitore: due codici di ruolo diversi (D-101).');
-  await tx.fornitori.create({ data: {
-    soggetto_id: mcl, codice: 'F90012',
-    giorni_attesa_conferma: 21, giorno_bollettino: 10, giorni_incasso: 60, tipo_provvigione: 'fatturato', attivo: true, abilitato_rappresentanza: true, sincronizzato_il: sincronizzato } }); // D-236 §19
-  await tx.clienti.create({ data: { soggetto_id: mcl, codice: 'C02477', attivo: true, sincronizzato_il: sincronizzato } });
+  const mcl = await nuovoSoggetto('azienda', 'IT08943010155', '02238370638', { ragione_sociale: 'MCL SRL', indirizzo: 'Via Emilia 200', citta: 'Piacenza' }, 'integra', 'Cliente e mandante: due ruoli sullo stesso soggetto (D-101).');
+  const mclCliente = await tx.clienti.create({ data: { soggetto_id: mcl, codice: 'C02477', attivo: true, sincronizzato_il: sincronizzato } });
+  await tx.mandanti.create({ data: { cliente_id: mclCliente.id, giorni_attesa_conferma: 21, giorno_bollettino: 10, giorni_incasso: 60, tipo_provvigione: 'fatturato', attivo: true } });
   // Consorzio Agrario: catena del vecchio CRM, un soggetto con N punti vendita
   const consorzioSoggetto = await nuovoSoggetto('azienda', 'IT03567890123', '', { ragione_sociale: 'Consorzio Agrario Lombardo', indirizzo: 'Via Garibaldi 12', citta: 'Cremona' }, 'vecchio_crm', 'Catena: 34 schede del vecchio CRM fondono in un soggetto con N sedi.');
   await tx.clienti.create({ data: { soggetto_id: consorzioSoggetto, codice: 'C01104', attivo: true, sincronizzato_il: sincronizzato } });
@@ -182,8 +181,8 @@ export async function base(tx: Tx) {
     const fo = fornitoreDati.get(p.fornitore_id), cl = clienteDati.get(p.cliente_piva);
     const foPiva = pivaDivisa(fo?.piva ?? '', fo?.paese ?? 'IT');
     const t = await tx.ordini_fornitore_testata.create({ data: {
-      fornitore_id: ids.fornitori[p.fornitore_id], cliente_id: ids.clienti[p.cliente_piva],
-      fornitore_ragione_sociale: fo?.nome ?? '', fornitore_piva_paese: foPiva.piva_paese, fornitore_piva_numero: foPiva.piva_numero, fornitore_indirizzo: null,
+      mandante_id: ids.mandanti[p.fornitore_id], cliente_id: ids.clienti[p.cliente_piva],
+      mandante_ragione_sociale: fo?.nome ?? '', mandante_piva_paese: foPiva.piva_paese, mandante_piva_numero: foPiva.piva_numero, mandante_indirizzo: null,
       cliente_ragione_sociale: cl?.nome ?? '', cliente_piva_paese: 'IT', cliente_piva_numero: p.cliente_piva, cliente_indirizzo: cl?.indirizzo ?? null,
       numero_ordine: p.numero, data_ordine: data(p.data), importo_merce: importoDoc(ordine) } });
     // D-60: ogni documento (ordine, conferma, fattura, nota) è una riga con le sue righe; importo = somma delle righe
@@ -207,7 +206,7 @@ export async function base(tx: Tx) {
   for (const b of D.bollettini) {
     const chiuso = b.stato !== 'da_verificare';
     const t = await tx.bollettini_testata.create({ data: {
-      fornitore_id: ids.fornitori[b.fornitore_id], mese: b.mese, anno: b.anno, stato: b.stato,
+      mandante_id: ids.mandanti[b.fornitore_id], mese: b.mese, anno: b.anno, stato: b.stato,
       creato_il: ora(b.ricevuto + 'T09:00'), chiuso_il: chiuso ? ora(b.ricevuto + 'T12:00') : null, chiuso_da: chiuso ? ugo : null } });
     for (const r of b.righe) {
       const p = praticaDi[r.numero];
@@ -243,7 +242,7 @@ export async function base(tx: Tx) {
     const minimo = Math.min(1, ...campi.map(([, v]) => v));
     const arrivo = await tx.documenti_in_arrivo.create({ data: {
       origine: 'caricamento', file_nome: d.file, file_hash: hashDi(d.file), file_percorso: percorso(d.file, d.ricevuto), stato: 'da_controllare', tipo: d.tipo,
-      fornitore_id: ids.fornitori[d.fornitore_id],
+      mandante_id: ids.mandanti[d.fornitore_id],
       livello: minimo < 0.7 ? 'bassa' : minimo < 0.9 ? 'da_controllare' : 'affidabile', ricevuto_il: ora(d.ricevuto + 'T08:00'), letto_il: ora(d.ricevuto + 'T08:05') } });
     await tx.documenti_campi.createMany({ data: campi.map(([campo, affidabilita]) => ({
       documento_id: arrivo.id, campo, affidabilita, valore_letto: d.lettura.originale?.[campo] != null ? String(d.lettura.originale[campo]) : null })) });
@@ -251,7 +250,7 @@ export async function base(tx: Tx) {
   for (const s of D.scartati) {
     await tx.documenti_in_arrivo.create({ data: {
       origine: 'caricamento', file_nome: s.doc.file, file_hash: hashDi(s.doc.file), file_percorso: percorso(s.doc.file, s.doc.ricevuto), stato: 'scartato', tipo: s.doc.tipo,
-      fornitore_id: ids.fornitori[s.doc.fornitore_id], ricevuto_il: ora(s.doc.ricevuto + 'T08:00'),
+      mandante_id: ids.mandanti[s.doc.fornitore_id], ricevuto_il: ora(s.doc.ricevuto + 'T08:00'),
       scartato_il: ora(s.quando), scartato_da: matteo, motivo_scarto: s.motivo, nota_scarto: s.nota } });
   }
 
@@ -273,9 +272,9 @@ export async function base(tx: Tx) {
   }
   // Eventi: solo codici già nel catalogo di src/registro.ts; verifica, esportazione e caricamento non ci sono ancora
   const ctx = { utente_id: ugo, ip: '127.0.0.1' };
-  const gries = ids.fornitori[1];
+  const gries = ids.mandanti[1];
   await logEvent(tx, { tipo: 'auth', azione: 'login', entita: 'utente', entita_id: ugo, esito: 'successo', dettaglio: { etichetta: 'ugo', modo: 'password' } }, ctx);
-  await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'fornitore', entita_id: gries, esito: 'successo', dettaglio: { etichetta: 'Gries GmbH & Co. KG', tipo_provvigione: 'maturato' } }, ctx);
+  await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'mandante', entita_id: gries, esito: 'successo', dettaglio: { etichetta: 'Gries GmbH & Co. KG', tipo_provvigione: 'maturato' } }, ctx);
   await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'scaglione', entita_id: gries, esito: 'successo', dettaglio: { etichetta: 'Gries · dal 01/01/2025', sconto_min: 1 } }, ctx);
   await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'scaglione', entita_id: gries, esito: 'successo', dettaglio: { etichetta: 'Gries · dal 01/01/2025', prima: { pct_subagente: 0 }, dopo: { pct_subagente: 3 } } }, ctx);
   await logEvent(tx, { tipo: 'stato', azione: 'change_state', entita: 'pratica', esito: 'successo', dettaglio: { etichetta: 'OF/2026/045', prima: { stato: 'inviato' }, dopo: { stato: 'confermato' } } }, ctx);

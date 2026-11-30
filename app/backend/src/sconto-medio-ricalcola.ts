@@ -13,10 +13,10 @@ const n = (x: Prisma.Decimal | null | undefined) => (x == null ? null : Number(x
 const pct = (x: Prisma.Decimal | null | undefined) => (x == null ? '—' : x.toFixed(2));
 
 /** La vecchia regola (prima di D-182): lo scaglione con la soglia più alta ≤ sconto dell'agenzia. */
-function scaglioneVecchio(S: Dati, fornitore_id: string, sconto: Prisma.Decimal, data: string) {
+function scaglioneVecchio(S: Dati, mandante_id: string, sconto: Prisma.Decimal, data: string) {
   const perSoglia = new Map<string, Dati['scaglioni'][number]>();
   for (const s of S.scaglioni) {
-    if (s.fornitore_id !== fornitore_id || s.valido_dal > data) continue;
+    if (s.mandante_id !== mandante_id || s.valido_dal > data) continue;
     const k = s.sconto.toString(), x = perSoglia.get(k);
     if (!x || x.valido_dal < s.valido_dal) perSoglia.set(k, s);
   }
@@ -35,12 +35,12 @@ async function main(argv: string[]) {
         // pratiche con tutti i documenti fiscali già in una liquidazione chiusa: niente da ricalcolare
         const fiscali = p.documenti;
         if (fiscali.length && fiscali.every((d) => d.liquidazione_id)) continue;
-        const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+        const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
         if (!ab) continue;
         const data = fiscali[fiscali.length - 1]?.data ?? p.data;
         const sm = scontoMedio(p);
-        const vecchio = scaglioneVecchio(S, p.fornitore_id, ab.sconto, data);
-        const nuovoSc = sm != null ? scaglione(S, p.fornitore_id, sm, data) : null;
+        const vecchio = scaglioneVecchio(S, p.mandante_id, ab.sconto, data);
+        const nuovoSc = sm != null ? scaglione(S, p.mandante_id, sm, data) : null;
         const anom = anomaliaProvvigione(S, p);
         const imp = importoPratica(p);
         const agente = (sc: Dati['scaglioni'][number] | null) => (sc ? r2(imp.times(sc.pct_agente).div(100)) : null);

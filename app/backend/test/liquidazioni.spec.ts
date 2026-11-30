@@ -45,7 +45,7 @@ async function entra(utente: string) {
 }
 let resp: Awaited<ReturnType<typeof entra>>, op: Awaited<ReturnType<typeof entra>>, lett: Awaited<ReturnType<typeof entra>>, dati: Awaited<ReturnType<typeof entra>>;
 
-const fornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
+const fornitore = async (nome: string) => (await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: nome  } } } } })).id;
 const pagina = async (a: number, t: number) => (await resp.get(`/liquidazioni?anno=${a}&trimestre=${t}`).expect(200)).body;
 const SENZA_PAGINA = (b: any) => ({ ...b, trimestri: b.trimestri.map((q: any) => ({ ...q, etichetta: undefined })) });
 const dataIt = (s: string) => s.split('-').reverse().join('/');
@@ -112,7 +112,7 @@ describe('GET /api/liquidazioni', () => {
   it('storno e riaccredito: voce con segno, fattura d’origine e trimestre (D-11)', async () => {
     // caso costruito: il bollettino di agosto di Gasper (che contiene lo storno) viene chiuso; poi torna com'era
     const gasper = await fornitore('Gasper');
-    const dove = { fornitore_id: gasper, anno: 2026, mese: 8 };
+    const dove = { mandante_id: gasper, anno: 2026, mese: 8 };
     const b0 = await db.bollettini_testata.findFirstOrThrow({ where: dove, include: { righe: true } });
     const riga = b0.righe.find((r) => r.tipo_riga === 'storno')!;
     const ugo = (await db.utenti.findFirstOrThrow({ where: { username: 'ugo' } })).id;
@@ -135,16 +135,16 @@ describe('GET /api/liquidazioni', () => {
   it('storno di una fattura liquidata: voce = −provvigione della fotografia, allo stesso subagente, anche se l\'agenzia è cambiata (A2-01)', async () => {
     const S = await caricaDati(db);
     const liquida = S.pratiche.flatMap((p) => p.documenti.map((d) => ({ p, d })))
-      .find(({ p, d }) => d.tipo === 'fattura' && d.liquidazione_id && S.fornitori.get(p.fornitore_id)!.maturazione !== 'maturato')!;
+      .find(({ p, d }) => d.tipo === 'fattura' && d.liquidazione_id && S.fornitori.get(p.mandante_id)!.maturazione !== 'maturato')!;
     expect(liquida).toBeTruthy();
     const foto = S.fotografie.get(liquida.d.id)!;
     expect(foto).toBeTruthy();
-    const ab = S.interscambio.find((a) => a.cliente_id === liquida.p.cliente_id && a.fornitore_id === liquida.p.fornitore_id)!;
+    const ab = S.interscambio.find((a) => a.cliente_id === liquida.p.cliente_id && a.mandante_id === liquida.p.mandante_id)!;
     const altro = [...S.subagenti.keys()].find((id) => id !== foto.subagente_id)!;
     const prima = ab.subagente_id;
     ab.subagente_id = altro; // cambio d'agenzia in memoria: la provvigione passata non si sposta (D-35)
     const b: any = {
-      id: 'prova-storno', fornitore_id: liquida.p.fornitore_id, anno: 2026, mese: 8, stato: 'verificato',
+      id: 'prova-storno', mandante_id: liquida.p.mandante_id, anno: 2026, mese: 8, stato: 'verificato',
       ricevuto: '2026-08-20', chiuso_il: '2026-09-10',
       righe: [{ id: 'prova-storno-riga', documento_id: liquida.d.id, liquidazione_id: null, numero: liquida.d.numero, data: null, imponibile: null, pct: null, importo: null, tipo: 'storno', pct_calcolata: null, importo_calcolato: null, decisione: null }],
       attese: [],
@@ -450,7 +450,7 @@ describe('chiusura del trimestre', () => {
       const base = await db.ordini_fornitore_documenti.findFirstOrThrow({ where: { numero: 'F-2026-0891' } });
       nuovo = await db.ordini_fornitore_documenti.create({ data: { testata_id: base.testata_id, tipo: 'fattura', numero: 'F-2026-PROVA-Q3', data: new Date('2026-07-20'), importo: 1000 } });
       // caso costruito: il bollettino che teneva in attesa i documenti viene chiuso
-      await db.bollettini_testata.updateMany({ where: { fornitore_id: await fornitore('Gries'), anno: 2026, mese: 7 }, data: { stato: 'verificato', chiuso_il: new Date('2026-08-12T10:00:00Z'), chiuso_da: (await db.utenti.findFirstOrThrow({ where: { username: 'ugo' } })).id } });
+      await db.bollettini_testata.updateMany({ where: { mandante_id: await fornitore('Gries'), anno: 2026, mese: 7 }, data: { stato: 'verificato', chiuso_il: new Date('2026-08-12T10:00:00Z'), chiuso_da: (await db.utenti.findFirstOrThrow({ where: { username: 'ugo' } })).id } });
       prima = await caricaDati(db);
     });
 
@@ -482,7 +482,7 @@ describe('chiusura del trimestre', () => {
       // periodo chiuso per tutti i fornitori (D-51): nuove percentuali nel trimestre 409
       const ings = await fornitore("Ing's");
       expect(await ultimaChiusura(db, ings)).toBe('2026-09-30');
-      await dati.post(`/fornitori/${ings}/percentuali`, { valido_dal: '2026-09-15', scaglioni: [{ sconto_min: 0, pct_agente: 20, pct_subagente: 10 }] }).expect(409);
+      await dati.post(`/mandanti/${ings}/percentuali`, { valido_dal: '2026-09-15', scaglioni: [{ sconto_min: 0, pct_agente: 20, pct_subagente: 10 }] }).expect(409);
       expect((await chiudi(2026, 3).expect(409)).body.message).toBe('Trimestre già liquidato');
     });
 
@@ -509,7 +509,7 @@ describe('chiusura del trimestre', () => {
       const ugo = (await db.utenti.findFirstOrThrow({ where: { username: 'ugo' } })).id;
       // il cliente paga: il bollettino di settembre, verificato a ottobre, riconosce la fattura di luglio (Q3 già chiuso)
       await db.bollettini_testata.create({ data: {
-        fornitore_id: gries, anno: 2026, mese: 9, stato: 'verificato', chiuso_il: new Date('2026-10-12T10:00:00Z'), chiuso_da: ugo,
+        mandante_id: gries, anno: 2026, mese: 9, stato: 'verificato', chiuso_il: new Date('2026-10-12T10:00:00Z'), chiuso_da: ugo,
         righe: { create: [{ fattura_numero: nuovo.numero, fattura_data: nuovo.data, documento_id: nuovo.id, importo_merce: 1000, pct_riconosciuta: 10, importo_riconosciuto: 100 }] },
       } });
       const S = await caricaDati(db);

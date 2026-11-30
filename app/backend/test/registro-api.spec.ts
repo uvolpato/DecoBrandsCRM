@@ -79,7 +79,7 @@ beforeAll(async () => {
   praticaId = (await db.ordini_fornitore_testata.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   documentoId = (await db.ordini_fornitore_documenti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   bollettinoId = (await db.bollettini_testata.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
-  fornitoreId = (await db.fornitori.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
+  fornitoreId = (await db.mandanti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   clienteId = (await db.clienti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   subagenteId = (await db.agenti.findFirstOrThrow({ orderBy: { id: "asc" } })).id;
   liquidazioneId = (await db.liquidazioni.create({ data: { anno: 2099, trimestre: 4, totali: {} } })).id;
@@ -105,7 +105,7 @@ beforeAll(async () => {
   await riga({ codice: 'bollettino.create', tipo: 'crud', entita: 'bollettino', entita_id: bollettinoId, messaggio: SEGNO + ' bollettino', ts: new Date('2026-09-06T10:00:00Z'), dettaglio: { etichetta: 'Bollettino di prova' } });
   await riga({ codice: 'liquidazione.change_state', tipo: 'stato', azione: 'change_state', entita: 'liquidazione', entita_id: liquidazioneId, messaggio: SEGNO + ' liquidazione', ts: new Date('2026-09-06T11:00:00Z'), dettaglio: { etichetta: 'Liquidazione di prova', periodo: { anno: 2099, trimestre: 4 } } });
   await riga({ codice: 'documento.create', tipo: 'documento', azione: 'create', entita: 'documento', entita_id: documentoId, messaggio: SEGNO + ' documento', ts: new Date('2026-09-06T12:00:00Z'), dettaglio: { etichetta: 'Fattura di prova' } });
-  await riga({ codice: 'crud.update', tipo: 'crud', azione: 'update', entita: 'fornitore', entita_id: fornitoreId, messaggio: SEGNO + ' fornitore', ts: new Date('2026-09-06T13:00:00Z') });
+  await riga({ codice: 'crud.update', tipo: 'crud', azione: 'update', entita: 'mandante', entita_id: fornitoreId, messaggio: SEGNO + ' fornitore', ts: new Date('2026-09-06T13:00:00Z') });
   await riga({ codice: 'crud.update', tipo: 'crud', azione: 'update', entita: 'cliente', entita_id: clienteId, messaggio: SEGNO + ' cliente', ts: new Date('2026-09-06T14:00:00Z') });
   await riga({ codice: 'crud.update', tipo: 'crud', azione: 'update', entita: 'subagente', entita_id: subagenteId, messaggio: SEGNO + ' subagente', ts: new Date('2026-09-06T15:00:00Z') });
   await riga({ codice: 'crud.update', tipo: 'crud', azione: 'update', entita: 'utente', entita_id: ammiId, messaggio: SEGNO + ' utente', ts: new Date('2026-09-06T16:00:00Z') });
@@ -191,7 +191,7 @@ describe('F5-A2 elenco del registro', () => {
     expect(rif('documento')).toEqual({ testo: 'Fattura di prova', href: '/documenti/' + documentoId });
     expect(rif('bollettino')).toEqual({ testo: 'Bollettino di prova', href: '/bollettini/' + bollettinoId });
     expect(rif('liquidazione')).toEqual({ testo: 'Liquidazione di prova', href: '/liquidazioni/2099/4' });
-    expect(rif('fornitore').href).toBe('/fornitori/' + fornitoreId);
+    expect(rif('fornitore').href).toBe('/mandanti/' + fornitoreId);
     expect(rif('cliente').href).toBe('/clienti/' + clienteId);
     expect(rif('subagente').href).toBe('/subagenti/' + subagenteId);
     expect(rif('utente').href).toBe('/utenti/' + ammiId);
@@ -254,10 +254,10 @@ describe('F5-A2 elenco del registro', () => {
 
   it('un 4xx di validazione si registra come rifiuto, non come errore (A8-02, C1)', async () => {
     const io = (await ammi.get('/api/accesso/io').expect(200)).body;
-    await ammi.put('/api/fornitori/' + fornitoreId).set('x-csrf-token', io.csrf).send({ giorno_bollettino: 40 }).expect(400);
+    await ammi.put('/api/mandanti/' + fornitoreId).set('x-csrf-token', io.csrf).send({ giorno_bollettino: 40 }).expect(400);
     const riga = await db.registro.findFirst({ where: { codice: 'crud.update', esito: 'negato' }, orderBy: { id: 'desc' } });
     expect(riga).not.toBeNull();
-    expect(riga!.entita).toBe('fornitori');
+    expect(riga!.entita).toBe('mandanti');
     expect(riga!.livello).toBe('attenzione'); // non conta fra gli «errori di oggi» (§15.6)
     expect(riga!.utente_id).toBe(ammiId);
     expect(riga!.dettaglio).toMatchObject({ errore: { campo: 'giorno_bollettino', messaggio: 'valore non valido' } });

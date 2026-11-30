@@ -194,9 +194,9 @@ describe('F5-A1 pagina Oggi', () => {
   });
 
   it('GET/POST /api/solleciti/bollettini: testo dai documenti del mese ed evento', async () => {
-    const gries = await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } }, include: { soggetto: true } });
-    const r = (await op.get(`/api/solleciti/bollettini?fornitore_id=${gries.id}&anno=2026&mese=8`).expect(200)).body;
-    expect(r.fornitore).toBe(gries.soggetto!.ragione_sociale);
+    const gries = await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: 'Gries'  } } } }, include: { cliente: { include: { soggetto: true } } } });
+    const r = (await op.get(`/api/solleciti/bollettini?mandante_id=${gries.id}&anno=2026&mese=8`).expect(200)).body;
+    expect(r.fornitore).toBe(gries.cliente.soggetto!.ragione_sociale);
     expect(r.documenti).toBeGreaterThan(0);
     expect(r.testo).toContain('bollettino provvigioni di agosto 2026');
     expect(r.testo).toContain('Grazie,\nDecobrands SRL');
@@ -207,7 +207,7 @@ describe('F5-A1 pagina Oggi', () => {
     };
     const { agente, csrf } = await conToken();
     await agente.post('/api/solleciti/bollettini').set('x-csrf-token', csrf)
-      .send({ fornitore_id: Number(gries.id), anno: 2026, mese: 8 }).expect(204);
+      .send({ mandante_id: Number(gries.id), anno: 2026, mese: 8 }).expect(204);
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'export.sollecito' }, orderBy: { id: 'desc' } });
     expect(ev.dettaglio).toMatchObject({ etichetta: r.fornitore + ' · agosto 2026', pratiche: r.numeri });
   });
@@ -222,19 +222,19 @@ describe('F5-A1 pagina Oggi', () => {
     };
     const { agente, csrf } = await conToken('op-oggi');
     await agente.post('/api/solleciti/conferme').set('x-csrf-token', csrf)
-      .send({ fornitore_id: Number(f.fornitore_id) }).expect(204);
+      .send({ mandante_id: Number(f.mandante_id) }).expect(204);
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'export.sollecito' }, orderBy: { id: 'desc' } });
     expect(ev.tipo).toBe('export');
-    expect(ev.entita).toBe('fornitore');
-    expect(String(ev.entita_id)).toBe(f.fornitore_id);
+    expect(ev.entita).toBe('mandante');
+    expect(String(ev.entita_id)).toBe(f.mandante_id);
     const d = ev.dettaglio as { etichetta: string; pratiche: string[] };
     expect(d.etichetta).toBe(f.fornitore);
     expect([...d.pratiche].sort()).toEqual(f.voci.map((v) => v.numero).sort());
     await agente.post('/api/solleciti/conferme').set('x-csrf-token', csrf)
-      .send({ fornitore_id: 999999 }).expect(404);
+      .send({ mandante_id: 999999 }).expect(404);
     const altro = await conToken('dati-oggi');
     await altro.agente.post('/api/solleciti/conferme').set('x-csrf-token', altro.csrf)
-      .send({ fornitore_id: Number(f.fornitore_id) }).expect(403);
+      .send({ mandante_id: Number(f.mandante_id) }).expect(403);
   });
 
   it('POST /api/solleciti/conferme: scrive nel registro, la sola lettura è 403', async () => {
@@ -246,7 +246,7 @@ describe('F5-A1 pagina Oggi', () => {
       return { agente, csrf: r.body.csrf as string };
     })();
     await le.agente.post('/api/solleciti/conferme').set('x-csrf-token', le.csrf)
-      .send({ fornitore_id: Number(f.fornitore_id) }).expect(403);
+      .send({ mandante_id: Number(f.mandante_id) }).expect(403);
   });
 });
 
@@ -255,7 +255,7 @@ describe('riferimenti del fornitore nei solleciti di conferma', () => {
     const S = await caricaDati(db, OGGI);
     const uno = sollecitiConferme(S).per_fornitore.find((f) => f.voci.length === 1)!;
     const numeri = new Map([[uno.voci[0].id, 'AU278665']]);
-    const f = sollecitiConferme(S, numeri).per_fornitore.find((x) => x.fornitore_id === uno.fornitore_id)!;
+    const f = sollecitiConferme(S, numeri).per_fornitore.find((x) => x.mandante_id === uno.mandante_id)!;
     expect(f.testo).toContain('Ordine AU278665 del ');
     expect(f.testo).toContain('nostro rif. ' + uno.voci[0].numero);
     expect(f.testo).toContain('vostro codice cliente');
@@ -268,7 +268,7 @@ describe('riferimenti del fornitore nei solleciti di conferma', () => {
     const S = await caricaDati(db, OGGI);
     const due = sollecitiConferme(S).per_fornitore.find((f) => f.voci.length >= 2)!;
     const numeri = new Map(due.voci.map((v, i) => [v.id, `AU${1000 + i}`] as const));
-    const f = sollecitiConferme(S, numeri).per_fornitore.find((x) => x.fornitore_id === due.fornitore_id)!;
+    const f = sollecitiConferme(S, numeri).per_fornitore.find((x) => x.mandante_id === due.mandante_id)!;
     for (const [i, v] of due.voci.entries()) {
       expect(f.testo).toContain(`Ordine AU${1000 + i} del `);
       expect(f.testo).toContain('nostro rif. ' + v.numero);
@@ -281,7 +281,7 @@ describe('riferimenti del fornitore nei solleciti di conferma', () => {
     const S = await caricaDati(db, OGGI);
     const uno = sollecitiConferme(S).per_fornitore.find((f) => f.voci.length === 1)!;
     const v = uno.voci[0];
-    const f = sollecitiConferme(S).per_fornitore.find((x) => x.fornitore_id === uno.fornitore_id)!;
+    const f = sollecitiConferme(S).per_fornitore.find((x) => x.mandante_id === uno.mandante_id)!;
     expect(f.testo).toContain(`Ordine ${v.numero} del ${v.data.split('-').reverse().join('/')}`);
     expect(f.testo).toContain(v.cliente);
     expect(f.testo).not.toContain('nostro rif.');
@@ -294,14 +294,14 @@ describe('documenti da decidere: titolo e dettaglio', () => {
     file_nome: string; tipo?: string | null; letto?: boolean; fornitore?: boolean; livello?: string; stato?: string;
     campi?: { campo: string; valore: string }[];
   }) {
-    const gries = await db.fornitori.findFirstOrThrow({
-      where: { soggetto: { ragione_sociale: { startsWith: 'Gries' } } }, include: { soggetto: true } });
+    const gries = await db.mandanti.findFirstOrThrow({
+      where: { cliente: { soggetto: { ragione_sociale: { startsWith: 'Gries'  } } } }, include: { cliente: { include: { soggetto: true } } } });
     const doc = await db.documenti_in_arrivo.create({
       data: {
         origine: 'caricamento', file_nome: dati.file_nome,
         file_hash: createHash('sha256').update(dati.file_nome).digest('hex'),
         file_percorso: 'in_arrivo/prova/' + dati.file_nome, stato: dati.stato ?? 'da_controllare', tipo: dati.tipo ?? null,
-        fornitore_id: dati.fornitore ? gries.id : null,
+        mandante_id: dati.fornitore ? gries.id : null,
         livello: dati.livello ?? 'da_controllare', ricevuto_il: new Date('2026-09-01T08:00:00+02:00'),
         letto_il: dati.letto ? new Date('2026-09-01T08:05:00+02:00') : null,
       },
@@ -378,12 +378,12 @@ describe('documenti da decidere: titolo e dettaglio', () => {
 describe('A4-02: bollettini dell\'anno prima', () => {
   it('a gennaio il bollettino di dicembre dell\'anno prima non arrivato si sollecita', async () => {
     const cliente = await db.clienti.findFirstOrThrow({ where: { attivo: true }, include: { soggetto: true } });
-    const f = await db.fornitori.create({ data: { giorno_bollettino: 15, abilitato_rappresentanza: true, soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Dicembre' } } } });
+    const f = await db.mandanti.create({ data: { giorno_bollettino: 15, attivo: true, cliente: { create: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'Fornitore Dicembre'   } } } } } });
     const t = await db.ordini_fornitore_testata.create({
       data: {
-        fornitore_id: f.id, numero_ordine: 'OF/2026/990',
+        mandante_id: f.id, numero_ordine: 'OF/2026/990',
         data_ordine: new Date('2026-12-01'), cliente_id: cliente.id,
-        fornitore_ragione_sociale: 'Fornitore Dicembre', cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
+        mandante_ragione_sociale: 'Fornitore Dicembre', cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
       },
     });
     await db.ordini_fornitore_documenti.create({

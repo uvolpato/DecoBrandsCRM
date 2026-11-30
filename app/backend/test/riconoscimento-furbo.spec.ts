@@ -11,7 +11,7 @@ import { AppModule } from '../src/app.module';
 import { configura } from '../src/main';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
-import { normalizzaNome, propostaDocumento, ricordaAlias, riconosciCliente, risolviFornitore, type Letto } from '../src/proposta';
+import { normalizzaNome, propostaDocumento, ricordaAlias, riconosciCliente, risolviMandante, type Letto } from '../src/proposta';
 import { svuota } from './svuota';
 import { creaSubagente } from './subagente-prova';
 
@@ -25,28 +25,28 @@ const PW = 'password-di-prova';
 const DOMINIO = '@furbo-prova.it';
 
 const L = (over: Partial<Letto>): Letto => ({
-  tipo: null, fornitore_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null, data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
+  tipo: null, mandante_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null, data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
   importo: null, mese: null, anno: null, riferimento_fattura: null, righe: [],
   ...over,
 });
 
 async function creaFornitore(nome: string, piva: string | null = null) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: piva ? 'IT' : null, piva_numero: piva ? piva.replace(/^IT/, '') : null } }, abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: nome, piva_paese: piva ? 'IT' : null, piva_numero: piva ? piva.replace(/^IT/, '') : null    } } } }, attivo: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string | null = null) {
-  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: piva ? 'IT' : null, piva_numero: piva ? piva.replace(/^IT/, '') : null } } } });
+  const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: nome, piva_paese: piva ? 'IT' : null, piva_numero: piva ? piva.replace(/^IT/, '') : null   } } } });
   return { id: c.id };
 }
 
 /** Un documento in arrivo con i suoi campi (per le rotte e per lettoDaCampi). */
-async function arrivo(opts: { stato?: string; ricevuto_il?: Date; tipo?: string | null; fornitore_id?: bigint | null; campi?: [string, string | null][] } = {}) {
+async function arrivo(opts: { stato?: string; ricevuto_il?: Date; tipo?: string | null; mandante_id?: bigint | null; campi?: [string, string | null][] } = {}) {
   const r = await db.documenti_in_arrivo.create({
     data: {
       origine: 'email', file_nome: `d${++n}.pdf`, stato: opts.stato ?? 'da_controllare',
       ricevuto_il: opts.ricevuto_il ?? new Date('2026-09-04T10:00:00Z'),
       file_hash: createHash('sha256').update(String(n)).digest('hex'), file_percorso: `in_arrivo/d${n}.pdf`,
-      tipo: opts.tipo ?? null, fornitore_id: opts.fornitore_id ?? null,
+      tipo: opts.tipo ?? null, mandante_id: opts.mandante_id ?? null,
     },
   });
   if (opts.campi?.length) {
@@ -107,9 +107,9 @@ describe('ordine della coda (D-164 §19)', () => {
 describe('vocabolario imparato (D-164)', () => {
   it('dopo la scelta a mano il documento successivo con lo stesso nome letto si riconosce subito (fornitore)', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
-    await ricordaAlias(db, 'fornitore', 'ARTE WOHNACCESSOIRES GMBH & CO.KG', f.id, null);
+    await ricordaAlias(db, 'mandante', 'ARTE WOHNACCESSOIRES GMBH & CO.KG', f.id, null);
     // una lettera scambiata, ma lo stesso nome normalizzato: vale il vocabolario, non la somiglianza
-    expect(await risolviFornitore(db, 'Arte Wohnaccessoires GmbH & Co.KG')).toEqual({ fornitore_id: f.id });
+    expect(await risolviMandante(db, 'Arte Wohnaccessoires GmbH & Co.KG')).toEqual({ mandante_id: f.id });
   });
 
   it('cliente scelto a mano: il nome letto si riconosce al documento successivo', async () => {
@@ -122,19 +122,19 @@ describe('vocabolario imparato (D-164)', () => {
 describe('somiglianza pg_trgm (D-164)', () => {
   it('una lettera diversa nel nome: riconosciuto per somiglianza', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
-    expect(await risolviFornitore(db, 'ARTE WOHNACCESSOIRES GMBH & CO.KG')).toEqual({ fornitore_id: f.id });
+    expect(await risolviMandante(db, 'ARTE WOHNACCESSOIRES GMBH & CO.KG')).toEqual({ mandante_id: f.id });
   });
 
   it('nome lontano: non riconosciuto', async () => {
     await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
-    expect(await risolviFornitore(db, 'Forniture Metalliche SRL')).toBeNull();
+    expect(await risolviMandante(db, 'Forniture Metalliche SRL')).toBeNull();
   });
 
   it('due fornitori simili: mai una scelta a caso, si propongono con il punteggio (da scegliere)', async () => {
     await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
     await creaFornitore('Arte Wohnaccessoires GmbH & Co. KG');
     // una terza grafia, vicina a entrambe ma non uguale a nessuna: distacco < 0,2 → da scegliere
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: null, fornitore: 'ARTE WOHNACCESSORIS GMBH & CO.KG', numero: 'OF-1' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: null, fornitore: 'ARTE WOHNACCESSORIS GMBH & CO.KG', numero: 'OF-1' }));
     expect(p.esito).toBe('fornitore_da_scegliere');
     expect(p.candidati_fornitore.length).toBeGreaterThanOrEqual(2);
     expect(p.candidati_fornitore.every((c) => c.fonte === 'crm')).toBe(true);
@@ -146,13 +146,13 @@ describe('riconoscimento del fornitore con «Arte 2» presente (PR102813)', () =
   it('la somiglianza riconosce ARTE anche con «Arte 2» in anagrafica', async () => {
     const f = await creaFornitore('ARTE WOHNACCESSORIES GMBH & CO.KG');
     await creaFornitore('Arte 2');
-    expect(await risolviFornitore(db, 'ARTE WOHNACCESSOIRES GMBH & CO.KG')).toEqual({ fornitore_id: f.id });
+    expect(await risolviMandante(db, 'ARTE WOHNACCESSOIRES GMBH & CO.KG')).toEqual({ mandante_id: f.id });
   });
 
-  it('la proposta ri-risolve il fornitore già letto (fornitore_id null) invece di «da scegliere»', async () => {
+  it('la proposta ri-risolve il fornitore già letto (mandante_id null) invece di «da scegliere»', async () => {
     const f = await creaFornitore('ARTE WOHNACCESSORIES GMBH & CO.KG');
     await creaFornitore('Arte 2');
-    const p = await propostaDocumento(db, L({ tipo: 'proforma', fornitore_id: null, fornitore: 'ARTE WOHNACCESSOIRES GMBH & CO.KG', numero: 'PR102813' }));
+    const p = await propostaDocumento(db, L({ tipo: 'proforma', mandante_id: null, fornitore: 'ARTE WOHNACCESSOIRES GMBH & CO.KG', numero: 'PR102813' }));
     expect(p.esito).not.toBe('fornitore_da_scegliere');
     expect(p.candidati_fornitore).toEqual([]);
   });
@@ -162,11 +162,11 @@ describe('vocabolario imparato dalla correzione (D-164)', () => {
   it('la scelta a mano del fornitore in Correggi salva il vocabolario per il documento successivo', async () => {
     const f = await creaFornitore('ARTE WOHNACCESSORIES GMBH & CO.KG');
     const d = await arrivo({ tipo: 'proforma', campi: [['fornitore', 'ARTE WOHNACCESSOIRES GMBH & CO.KG'], ['numero', 'PR102813']] });
-    await op.put('/documenti/' + d.id, { testata: { tipo: 'proforma', fornitore_id: String(f.id) } }).expect(200);
-    const alias = await db.alias_letti.findFirst({ where: { tipo: 'fornitore' } });
+    await op.put('/documenti/' + d.id, { testata: { tipo: 'proforma', mandante_id: String(f.id) } }).expect(200);
+    const alias = await db.alias_letti.findFirst({ where: { tipo: 'mandante' } });
     expect(alias?.ruolo_id).toBe(f.id);
     // lo stesso nome letto si riconosce subito, senza passare dalla somiglianza
-    expect(await risolviFornitore(db, 'ARTE WOHNACCESSOIRES GMBH & CO.KG')).toEqual({ fornitore_id: f.id });
+    expect(await risolviMandante(db, 'ARTE WOHNACCESSOIRES GMBH & CO.KG')).toEqual({ mandante_id: f.id });
   });
 });
 
@@ -181,7 +181,7 @@ describe('somiglianza cliente (D-164)', () => {
     await creaCliente('Verde Vita Garden Center SRL');
     await creaCliente('Verde Vita Garden Center SPA');
     // sigle diverse ma stesso nome netto: candidati vicini → cliente da scegliere
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: f.id, numero: 'OF-9', cliente: 'Verde Vita Garden Center' }));
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: f.id, numero: 'OF-9', cliente: 'Verde Vita Garden Center' }));
     expect(p.esito).toBe('cliente_da_scegliere');
     expect(p.candidati_cliente.some((c) => c.punteggio != null)).toBe(true);
   });
@@ -192,8 +192,8 @@ describe('codice cliente dopo il fornitore trovato (D-159)', () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
     const c = await creaCliente('Verde Vita snc');
     const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
-    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01'), da_confermare: true } });
-    const p = await propostaDocumento(db, L({ tipo: 'ordine', fornitore_id: f.id, numero: 'OF-2', codice_cliente: 'K-100' }));
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, mandante_id: f.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01'), da_confermare: true } });
+    const p = await propostaDocumento(db, L({ tipo: 'ordine', mandante_id: f.id, numero: 'OF-2', codice_cliente: 'K-100' }));
     expect(p.abbinamento).toMatchObject({ cliente_id: c.id, codice: 'K-100' });
   });
 });
@@ -201,35 +201,35 @@ describe('codice cliente dopo il fornitore trovato (D-159)', () => {
 describe('P.IVA dal documento (D-165)', () => {
   it('fornitore senza P.IVA e documento con P.IVA valida: si salva una versione nuova', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
-    const d = await arrivo({ tipo: 'ordine', fornitore_id: f.id, campi: [['piva_fornitore', 'IT 01234567890']] });
-    const r = await op.post('/documenti/' + d.id + '/piva', { ruolo: 'fornitore' }).expect(200);
+    const d = await arrivo({ tipo: 'ordine', mandante_id: f.id, campi: [['piva_fornitore', 'IT 01234567890']] });
+    const r = await op.post('/documenti/' + d.id + '/piva', { ruolo: 'mandante' }).expect(200);
     expect(r.body.piva_da_salvare).toEqual([]); // salvata: il suggerimento sparisce
-    const corrente = await db.fornitori.findUniqueOrThrow({ where: { id: f.id }, include: { soggetto: true } });
-    expect(corrente.soggetto!.piva_numero).toBe('01234567890');
-    expect(await db.registro.count({ where: { codice: 'crud.update', entita: 'fornitore', entita_id: f.id } })).toBe(1);
+    const corrente = await db.mandanti.findUniqueOrThrow({ where: { id: f.id }, include: { cliente: { include: { soggetto: true } } } });
+    expect(corrente.cliente.soggetto!.piva_numero).toBe('01234567890');
+    expect(await db.registro.count({ where: { codice: 'crud.update', entita: 'mandante', entita_id: f.id } })).toBe(1);
   });
 
   it('se il fornitore ha già una P.IVA non si sovrascrive (409)', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG', '99999999999');
-    const d = await arrivo({ tipo: 'ordine', fornitore_id: f.id, campi: [['piva_fornitore', '01234567890']] });
-    await op.post('/documenti/' + d.id + '/piva', { ruolo: 'fornitore' }).expect(409);
-    expect((await db.fornitori.findUniqueOrThrow({ where: { id: f.id }, include: { soggetto: true } })).soggetto!.piva_numero).toBe('99999999999');
+    const d = await arrivo({ tipo: 'ordine', mandante_id: f.id, campi: [['piva_fornitore', '01234567890']] });
+    await op.post('/documenti/' + d.id + '/piva', { ruolo: 'mandante' }).expect(409);
+    expect((await db.mandanti.findUniqueOrThrow({ where: { id: f.id }, include: { cliente: { include: { soggetto: true } } } })).cliente.soggetto!.piva_numero).toBe('99999999999');
   });
 
   it('se un altro fornitore ha già quella P.IVA: si salva lo stesso (D-224, la P.IVA non è unica)', async () => {
     await creaFornitore('Altro Fornitore SRL', '01234567890');
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
-    const d = await arrivo({ tipo: 'ordine', fornitore_id: f.id, campi: [['piva_fornitore', 'IT 01234567890']] });
-    await op.post('/documenti/' + d.id + '/piva', { ruolo: 'fornitore' }).expect(200);
-    expect((await db.fornitori.findUniqueOrThrow({ where: { id: f.id }, include: { soggetto: true } })).soggetto!.piva_numero).toBe('01234567890');
+    const d = await arrivo({ tipo: 'ordine', mandante_id: f.id, campi: [['piva_fornitore', 'IT 01234567890']] });
+    await op.post('/documenti/' + d.id + '/piva', { ruolo: 'mandante' }).expect(200);
+    expect((await db.mandanti.findUniqueOrThrow({ where: { id: f.id }, include: { cliente: { include: { soggetto: true } } } })).cliente.soggetto!.piva_numero).toBe('01234567890');
   });
 
   it('cliente riconosciuto per codice senza P.IVA: si salva', async () => {
     const f = await creaFornitore('Arte Wohnaccessories GmbH & Co. KG');
     const c = await creaCliente('Verde Vita snc');
     const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
-    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, fornitore_id: f.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') } });
-    const d = await arrivo({ tipo: 'ordine', fornitore_id: f.id, campi: [['codice_cliente', 'K-100'], ['piva_cliente', 'IT 00000000002']] });
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, mandante_id: f.id, codice_cliente_fornitore: 'K-100', valido_dal: new Date('2025-01-01') } });
+    const d = await arrivo({ tipo: 'ordine', mandante_id: f.id, campi: [['codice_cliente', 'K-100'], ['piva_cliente', 'IT 00000000002']] });
     const r = await op.post('/documenti/' + d.id + '/piva', { ruolo: 'cliente' }).expect(200);
     expect(r.body.piva_da_salvare).toEqual([]);
     expect((await db.clienti.findUniqueOrThrow({ where: { id: c.id }, include: { soggetto: true } })).soggetto!.piva_numero).toBe('00000000002');

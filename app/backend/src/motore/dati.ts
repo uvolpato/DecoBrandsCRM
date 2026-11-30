@@ -20,15 +20,13 @@ export type Linea = 'rappresentanza' | 'distribuzione';
 export const LINEA_RAPPRESENTANZA: Linea = 'rappresentanza';
 /** D-226 §19: i valori ammessi, per la validazione class-validator (`IsIn`) e per il CHECK del database. */
 export const LINEE = ['rappresentanza', 'distribuzione'] as const;
-/** D-236 §19: nome della colonna del flag di abilitazione della linea sul ruolo `fornitori`. */
-export const colonnaAbilitato = (linea: Linea) => linea === LINEA_RAPPRESENTANZA ? 'abilitato_rappresentanza' : 'abilitato_distribuzione';
 /** D-236 §19: nome della linea per i messaggi rivolti a chi usa l'app. */
 export const nomeLinea = (linea: Linea) => linea === LINEA_RAPPRESENTANZA ? 'Rappresentanza' : 'Distribuzione';
-/** D-236 §19: un solo punto che dice «fornitore abilitato alla linea X» (dato nostro, non di Integra). */
-export async function fornitoreAbilitato(db: Db, fornitore_id: bigint, linea: Linea = LINEA_RAPPRESENTANZA): Promise<boolean> {
-  const f = await db.fornitori.findUnique({ where: { id: fornitore_id }, select: { abilitato_rappresentanza: true, abilitato_distribuzione: true } });
-  if (!f) return false;
-  return linea === LINEA_RAPPRESENTANZA ? f.abilitato_rappresentanza : f.abilitato_distribuzione;
+/** D-243 §19: un mandante è abilitato alla Rappresentanza se esiste (e non è disattivato). Un solo punto
+ *  che dice «questo mandante è attivo» (dato nostro, non di Integra). */
+export async function mandanteAbilitato(db: Db, mandante_id: bigint): Promise<boolean> {
+  const m = await db.mandanti.findUnique({ where: { id: mandante_id }, select: { attivo: true } });
+  return !!m && m.attivo;
 }
 /** Nome di un agente/subagente dal suo soggetto (D-225): persona = nome cognome, altrimenti ragione sociale. */
 export const nomeAgente = (s: { ragione_sociale: string; cognome: string | null; nome: string | null }) =>
@@ -101,7 +99,7 @@ export const praticaDaDb = (t: Testata) => {
   // D-174 §19: una conferma/proforma sostituita (superato_da non null) resta in archivio ma non conta.
   const tracciati = (tipo: TipoDocumento) => t.documenti.filter((d) => d.tipo === tipo).map((d) => ({ id: id(d.id), numero: d.numero, data: iso(d.data), importo: d.importo, superato: d.superato_da != null, primo_documento_conferma: d.primo_documento_conferma ?? null }));
   return {
-    id: id(t.id), numero: t.numero_ordine, fornitore_id: id(t.fornitore_id), cliente_id: id(t.cliente_id), data: iso(t.data_ordine),
+    id: id(t.id), numero: t.numero_ordine, mandante_id: id(t.mandante_id), cliente_id: id(t.cliente_id), data: iso(t.data_ordine),
     raggruppamento: t.raggruppamento ?? null, // D-199: deroga della pratica (null = come il fornitore)
     annullata: t.annullata_il != null, // D-207: davanti a ogni stato ricavato dai documenti
     ordini: tracciati('ordine'), conferme: tracciati('conferma'), proforma: tracciati('proforma'), pagamenti: tracciati('pagamento'),
@@ -132,8 +130,9 @@ export type Pratica = ReturnType<typeof praticaDaDb>;
 export type Documento = Pratica['documenti'][number];
 
 const CON_RIGHE = { righe: { orderBy: { id: 'asc' } }, attese: { orderBy: { id: 'asc' } } } satisfies Prisma.bollettini_testataInclude;
+type Mandante = Prisma.mandantiGetPayload<{ include: { cliente: { include: { soggetto: true } } } }>;
 type Righe = {
-  fornitori: Prisma.fornitoriGetPayload<{ include: { soggetto: true } }>[];
+  mandanti: Mandante[];
   clienti: Prisma.clientiGetPayload<{ include: { soggetto: true } }>[];
   agenti: Prisma.agentiGetPayload<{ include: { soggetto: true } }>[];
   scaglioni: Prisma.provvigioni_scaglioniGetPayload<object>[];
@@ -146,23 +145,24 @@ type Righe = {
 
 /** `oggi` come nel prototipo (M.oggi): le prove lo fissano al 04/09/2026. D-226 §19: `linea` carica
  *  solo i fatti (pratiche, bollettini, liquidazioni, percentuali, agenzie) di quella linea; default
- *  Rappresentanza, così nulla cambia per chi non la passa. */
+ *  Rappresentanza, così nulla cambia per chi non la passa. D-243 §19: la Rappresentanza carica i
+ *  **mandanti** (il loro nome viene dal cliente → soggetto) e i loro fatti. */
 export async function caricaDati(db: Db, oggi = giornoRoma(new Date()), linea: Linea = LINEA_RAPPRESENTANZA) {
-  // D-236 §19: solo i fornitori abilitati alla linea (e i loro fatti) entrano nelle viste di periodo;
-  // il dettaglio di una pratica o di un bollettino usa caricaDatiPratica/caricaDatiBollettino, che non filtrano.
-  const abilitato = linea === LINEA_RAPPRESENTANZA ? { abilitato_rappresentanza: true } : { abilitato_distribuzione: true };
-  const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
-    db.fornitori.findMany({ where: abilitato, include: { soggetto: true } }),
+  // D-243 §19: solo i mandanti attivi (e i loro fatti) entrano nelle viste di periodo; il dettaglio
+  // di una pratica o di un bollettino usa caricaDatiPratica/caricaDatiBollettino, che non filtrano.
+  const mandanti = await db.mandanti.findMany({ where: { attivo: true }, include: { cliente: { include: { soggetto: true } } }, orderBy: { id: 'asc' } });
+  const mids = mandanti.map((m) => m.id);
+  const [clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni] = await Promise.all([
     db.clienti.findMany({ include: { soggetto: true } }),
-    db.agenti.findMany({ where: { agenzie: { some: { linea, fornitore: abilitato } } }, include: { soggetto: true } }),
-    db.provvigioni_scaglioni.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany({ where: { linea, fornitore: abilitato } }),
-    db.interscambio.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' } }),
-    db.ordini_fornitore_testata.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' }, include: CON_PRATICA }),
-    db.bollettini_testata.findMany({ where: { linea, fornitore: abilitato }, orderBy: { id: 'asc' }, include: CON_RIGHE }),
+    db.agenti.findMany({ where: { agenzie: { some: { linea, mandante_id: { in: mids } } } }, include: { soggetto: true } }),
+    db.provvigioni_scaglioni.findMany({ where: { linea, mandante_id: { in: mids } }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { linea, mandante_id: { in: mids } } }),
+    db.interscambio.findMany({ where: { linea, mandante_id: { in: mids } }, orderBy: { id: 'asc' } }),
+    db.ordini_fornitore_testata.findMany({ where: { linea, mandante_id: { in: mids } }, orderBy: { id: 'asc' }, include: CON_PRATICA }),
+    db.bollettini_testata.findMany({ where: { linea, mandante_id: { in: mids } }, orderBy: { id: 'asc' }, include: CON_RIGHE }),
     db.liquidazioni.findMany({ where: { linea }, orderBy: [{ anno: 'asc' }, { trimestre: 'asc' }] }),
   ]);
-  return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni });
+  return componi(oggi, { mandanti, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni });
 }
 
 /** Solo i dati che il dettaglio di una pratica legge (D-52 §19, §7.3): la pratica, il suo cliente e
@@ -173,7 +173,7 @@ export async function caricaDati(db: Db, oggi = giornoRoma(new Date()), linea: L
 export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRoma(new Date())) {
   const t = await db.ordini_fornitore_testata.findUnique({ where: { id: pratica }, include: CON_PRATICA });
   if (!t) return null;
-  const { cliente_id, fornitore_id, linea } = t;
+  const { cliente_id, mandante_id, linea } = t;
   const rif = await db.ordini_fornitore_documenti.findMany({
     where: { id: { in: t.documenti.flatMap((d) => d.fattura_id ?? []) } }, select: { testata_id: true, data: true },
   });
@@ -182,23 +182,23 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
     al.setUTCMonth(al.getUTCMonth() + 1);
     return { data: { gte: dal, lt: al } };
   });
-  const [fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini] = await Promise.all([
-    db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
+  const [mandanti, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini] = await Promise.all([
+    db.mandanti.findMany({ where: { id: mandante_id }, include: { cliente: { include: { soggetto: true } } } }),
     db.clienti.findMany({ where: { id: cliente_id }, include: { soggetto: true } }),
-    db.agenti.findMany({ where: { agenzie: { some: { cliente_id, fornitore_id, linea } } }, include: { soggetto: true } }),
-    db.provvigioni_scaglioni.findMany({ where: { fornitore_id, linea }, orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany({ where: { fornitore_id, linea } }),
-    db.interscambio.findMany({ where: { cliente_id, fornitore_id, linea }, orderBy: { id: 'asc' } }),
+    db.agenti.findMany({ where: { agenzie: { some: { cliente_id, mandante_id, linea } } }, include: { soggetto: true } }),
+    db.provvigioni_scaglioni.findMany({ where: { mandante_id, linea }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { mandante_id, linea } }),
+    db.interscambio.findMany({ where: { cliente_id, mandante_id, linea }, orderBy: { id: 'asc' } }),
     db.ordini_fornitore_testata.findMany({
       where: { OR: [
         { id: { in: [pratica, ...rif.map((r) => r.testata_id)] } },
-        ...(mesi.length ? [{ cliente_id, fornitore_id, linea, documenti: { some: { tipo: 'fattura', OR: mesi } } }] : []),
+        ...(mesi.length ? [{ cliente_id, mandante_id, linea, documenti: { some: { tipo: 'fattura', OR: mesi } } }] : []),
       ] },
       orderBy: { id: 'asc' }, include: CON_PRATICA,
     }),
-    db.bollettini_testata.findMany({ where: { fornitore_id, linea }, orderBy: { id: 'asc' }, include: CON_RIGHE }), // stato d'incasso (§5.14)
+    db.bollettini_testata.findMany({ where: { mandante_id, linea }, orderBy: { id: 'asc' }, include: CON_RIGHE }), // stato d'incasso (§5.14)
   ]);
-  return componi(oggi, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
+  return componi(oggi, { mandanti, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
 }
 
 /** Solo i dati che la riconciliazione di un bollettino legge (§7.7, come caricaDatiPratica): il bollettino con
@@ -208,29 +208,29 @@ export async function caricaDatiPratica(db: Db, pratica: bigint, oggi = giornoRo
 export async function caricaDatiBollettino(db: Db, bollettino: bigint, oggi = giornoRoma(new Date())) {
   const b = await db.bollettini_testata.findUnique({ where: { id: bollettino }, include: CON_RIGHE });
   if (!b) return null;
-  const { fornitore_id, linea } = b;
+  const { mandante_id, linea } = b;
   const dal = new Date(Date.UTC(b.anno, b.mese - 1, 1)), al = new Date(Date.UTC(b.anno, b.mese, 1));
-  const [fornitori, testate, scaglioni, eccezioni] = await Promise.all([
-    db.fornitori.findMany({ where: { id: fornitore_id }, include: { soggetto: true } }),
+  const [mandanti, testate, scaglioni, eccezioni] = await Promise.all([
+    db.mandanti.findMany({ where: { id: mandante_id }, include: { cliente: { include: { soggetto: true } } } }),
     db.ordini_fornitore_testata.findMany({
-      where: { fornitore_id, linea, documenti: { some: { tipo: { in: ['fattura', 'nota_credito'] }, OR: [
+      where: { mandante_id, linea, documenti: { some: { tipo: { in: ['fattura', 'nota_credito'] }, OR: [
         { data: { gte: dal, lt: al } },
         { id: { in: b.righe.flatMap((r) => r.documento_id ?? []) } },
         { numero: { in: b.righe.filter((r) => !r.documento_id).map((r) => r.fattura_numero) } },
       ] } } },
       orderBy: { id: 'asc' }, include: CON_PRATICA,
     }),
-    db.provvigioni_scaglioni.findMany({ where: { fornitore_id, linea }, orderBy: { id: 'asc' } }),
-    db.provvigioni_eccezioni.findMany({ where: { fornitore_id, linea } }),
+    db.provvigioni_scaglioni.findMany({ where: { mandante_id, linea }, orderBy: { id: 'asc' } }),
+    db.provvigioni_eccezioni.findMany({ where: { mandante_id, linea } }),
   ]);
   const clienti = [...new Set(testate.map((t) => t.cliente_id))];
   const delMese = testate.flatMap((t) => t.documenti).filter((d) => fiscale(d.tipo) && d.data >= dal && d.data < al);
   const [cl, interscambio, altri] = await Promise.all([
     db.clienti.findMany({ where: { id: { in: clienti } }, include: { soggetto: true } }),
-    db.interscambio.findMany({ where: { fornitore_id, linea, cliente_id: { in: clienti } }, orderBy: { id: 'asc' } }),
-    fornitori[0]?.tipo_provvigione === 'maturato' && delMese.length
+    db.interscambio.findMany({ where: { mandante_id, linea, cliente_id: { in: clienti } }, orderBy: { id: 'asc' } }),
+    mandanti[0]?.tipo_provvigione === 'maturato' && delMese.length
       ? db.bollettini_testata.findMany({
-        where: { fornitore_id, linea, id: { not: b.id }, righe: { some: { OR: [
+        where: { mandante_id, linea, id: { not: b.id }, righe: { some: { OR: [
           { documento_id: { in: delMese.map((d) => d.id) } },
           { documento_id: null, fattura_numero: { in: delMese.map((d) => d.numero) } },
         ] } } },
@@ -239,7 +239,7 @@ export async function caricaDatiBollettino(db: Db, bollettino: bigint, oggi = gi
       : [],
   ]);
   const bollettini = [b, ...altri].sort((x, y) => (x.id < y.id ? -1 : 1));
-  return componi(oggi, { fornitori, clienti: cl, agenti: [], scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
+  return componi(oggi, { mandanti, clienti: cl, agenti: [], scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni: [] });
 }
 
 /** Decisione di una riga o di un'attesa (D-49, D-56); il giorno come le altre date del motore (Roma). */
@@ -248,7 +248,7 @@ const decisione = (r: { decisione: string | null; decisione_motivo: string | nul
 
 /** Un bollettino nella forma del motore (M.S.bollettini). */
 const bollettinoDaDb = (b: Righe['bollettini'][number]) => ({
-  id: id(b.id), fornitore_id: id(b.fornitore_id), anno: b.anno, mese: b.mese, stato: b.stato, linea: b.linea, // D-226 §19
+  id: id(b.id), mandante_id: id(b.mandante_id), anno: b.anno, mese: b.mese, stato: b.stato, linea: b.linea, // D-226 §19
   ricevuto: giornoRoma(b.creato_il), chiuso_il: b.chiuso_il ? giornoRoma(b.chiuso_il) : null,
   righe: b.righe.map((r) => ({
     id: id(r.id), documento_id: r.documento_id ? id(r.documento_id) : null, liquidazione_id: r.liquidazione_id ? id(r.liquidazione_id) : null, // D-34, D-11
@@ -290,19 +290,19 @@ export function costruisciIndici(pratiche: Pratica[], bollettini: Bollettino[]) 
         const a = perNumero.get(d.numero); if (a) a.push({ pratica: p, doc: d }); else perNumero.set(d.numero, [{ pratica: p, doc: d }]);
       }
       if (d.tipo === 'fattura') {
-        const k = `${p.cliente_id}|${p.fornitore_id}|${d.data.slice(0, 7)}`;
+        const k = `${p.cliente_id}|${p.mandante_id}|${d.data.slice(0, 7)}`;
         const a = fattureDi.get(k); if (a) a.push(d); else fattureDi.set(k, [d]);
       }
     }
   }
   const bollettiniDi = new Map<string, Bollettino[]>();
-  for (const b of bollettini) { const a = bollettiniDi.get(b.fornitore_id); if (a) a.push(b); else bollettiniDi.set(b.fornitore_id, [b]); }
+  for (const b of bollettini) { const a = bollettiniDi.get(b.mandante_id); if (a) a.push(b); else bollettiniDi.set(b.mandante_id, [b]); }
   const righeSuDocumento = new Map<string, { b: Bollettino; r: Bollettino['righe'][number] }[]>();
   for (const b of bollettini) {
     const entro = fineMese(b.anno, b.mese);
     for (const r of b.righe) {
       const n = r.documento_id ? (perDocumento.get(r.documento_id) ?? null)
-        : scegliDocumento((perNumero.get(r.numero) ?? []).filter((c) => c.pratica.fornitore_id === b.fornitore_id), r.data, entro);
+        : scegliDocumento((perNumero.get(r.numero) ?? []).filter((c) => c.pratica.mandante_id === b.mandante_id), r.data, entro);
       if (!n) continue;
       const a = righeSuDocumento.get(n.doc.id); if (a) a.push({ b, r }); else righeSuDocumento.set(n.doc.id, [{ b, r }]);
     }
@@ -311,34 +311,35 @@ export function costruisciIndici(pratiche: Pratica[], bollettini: Bollettino[]) 
 }
 
 /** Dalle righe del database alla forma del motore: una sola copia delle conversioni. */
-function componi(oggi: string, { fornitori, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni }: Righe) {
+function componi(oggi: string, { mandanti, clienti, agenti, scaglioni, eccezioni, interscambio, testate, bollettini, liquidazioni }: Righe) {
   const pratiche = testate.map(praticaDaDb);
   const bol = bollettini.map(bollettinoDaDb);
   // D-225 §19: `030` DIREZIONALE = Decobrands: non è un subagente pagabile (vale «nessun subagente»)
   const direzione = new Set(agenti.filter((a) => a.codice === CODICE_DIREZIONE).map((a) => id(a.id)));
   return {
     oggi,
-    fornitori: new Map(fornitori.map((f) => [id(f.id), {
-      id: id(f.id), nome: f.soggetto?.ragione_sociale ?? '', maturazione: f.tipo_provvigione,
-      giorni_conferma: f.giorni_attesa_conferma, giorno_bollettino: f.giorno_bollettino, giorni_incasso: f.giorni_incasso,
-      spese_base_provvigione: f.spese_base_provvigione, // D-183: le spese entrano nella base?
-      raggruppamento: f.raggruppamento, // D-199: documento | riga
-      scaglioni_esatti: f.scaglioni_esatti, // D-200: solo sconti esatti (±0,05)
-      primo_documento_conferma: f.primo_documento_conferma, // D-223: il primo documento è già la conferma
+    // D-243 §19: il «fornitore» del motore per la Rappresentanza è il mandante (nome dal cliente → soggetto).
+    fornitori: new Map(mandanti.map((m) => [id(m.id), {
+      id: id(m.id), nome: m.cliente.soggetto?.ragione_sociale ?? '', maturazione: m.tipo_provvigione,
+      giorni_conferma: m.giorni_attesa_conferma, giorno_bollettino: m.giorno_bollettino, giorni_incasso: m.giorni_incasso,
+      spese_base_provvigione: m.spese_base_provvigione, // D-183: le spese entrano nella base?
+      raggruppamento: m.raggruppamento, // D-199: documento | riga
+      scaglioni_esatti: m.scaglioni_esatti, // D-200: solo sconti esatti (±0,05)
+      primo_documento_conferma: m.primo_documento_conferma, // D-223: il primo documento è già la conferma
     }])),
     clienti: new Map(clienti.map((c) => [id(c.id), { id: id(c.id), piva: c.soggetto?.piva_numero ?? null, nome: c.soggetto?.ragione_sociale ?? '' }])),
     // D-225 §19: nome dal soggetto; il `030` direzione esce (non compare nei report né nelle liquidazioni)
     subagenti: new Map(agenti.filter((a) => !direzione.has(id(a.id))).map((a) => [id(a.id), { id: id(a.id), nome: nomeAgente(a.soggetto), attivo: a.attivo }])),
     scaglioni: scaglioni.map((s) => ({
-      id: id(s.id), fornitore_id: id(s.fornitore_id), sconto: s.sconto_min, pct_agente: s.pct_agente, pct_sub: s.pct_subagente, valido_dal: iso(s.valido_dal),
+      id: id(s.id), mandante_id: id(s.mandante_id), sconto: s.sconto_min, pct_agente: s.pct_agente, pct_sub: s.pct_subagente, valido_dal: iso(s.valido_dal),
     })),
-    eccezioni: eccezioni.map((e) => ({ // D-51 §19: per fornitore × sconto, con periodo (valido_al escluso)
-      fornitore_id: id(e.fornitore_id), subagente_id: id(e.subagente_id), sconto: e.sconto_min, pct: e.pct_personale,
+    eccezioni: eccezioni.map((e) => ({ // D-51 §19: per mandante × sconto, con periodo (valido_al escluso)
+      mandante_id: id(e.mandante_id), subagente_id: id(e.subagente_id), sconto: e.sconto_min, pct: e.pct_personale,
       valido_dal: iso(e.valido_dal), valido_al: e.valido_al ? iso(e.valido_al) : null,
     })),
     // D-225 §19: l'agenzia con agente `030` vale «nessun subagente» (tutta la provvigione a Decobrands)
     interscambio: interscambio.map((a) => ({
-      id: id(a.id), subagente_id: a.subagente_id === null || direzione.has(id(a.subagente_id)) ? null : id(a.subagente_id), cliente_id: id(a.cliente_id), fornitore_id: id(a.fornitore_id),
+      id: id(a.id), subagente_id: a.subagente_id === null || direzione.has(id(a.subagente_id)) ? null : id(a.subagente_id), cliente_id: id(a.cliente_id), mandante_id: id(a.mandante_id),
       codice: a.codice_cliente_fornitore, sconto: a.sconto, pct_subagente: a.pct_subagente, regola_mensile: a.regola_mensile,
       valido_dal: iso(a.valido_dal), valido_al: a.valido_al ? iso(a.valido_al) : null,
     })),
@@ -360,10 +361,10 @@ function componi(oggi: string, { fornitori, clienti, agenti, scaglioni, eccezion
  *  dell'ultimo bollettino chiuso (verificato o contestato) del fornitore e la fine dell'ultimo trimestre liquidato (le
  *  liquidazioni valgono per tutti i fornitori). Fino a questa data i soldi sono chiusi e non cambiano.
  *  D-226 §19: `linea` null legge la chiusura più recente di tutte le linee (tipo_provvigione è del fornitore). */
-export async function ultimaChiusura(db: Db, fornitore_id: bigint, linea: string | null = LINEA_RAPPRESENTANZA): Promise<string | null> {
+export async function ultimaChiusura(db: Db, mandante_id: bigint, linea: string | null = LINEA_RAPPRESENTANZA): Promise<string | null> {
   const [r] = await db.$queryRaw<{ d: string | null }[]>`
     SELECT to_char(greatest(
-      (SELECT max(make_date(anno, mese, 1)) FROM bollettini_testata WHERE fornitore_id = ${fornitore_id} ${linea === null ? Prisma.empty : Prisma.sql`AND linea = ${linea}`} AND chiuso_il IS NOT NULL),
+      (SELECT max(make_date(anno, mese, 1)) FROM bollettini_testata WHERE mandante_id = ${mandante_id} ${linea === null ? Prisma.empty : Prisma.sql`AND linea = ${linea}`} AND chiuso_il IS NOT NULL),
       (SELECT max(make_date(anno, trimestre * 3, 1)) FROM liquidazioni ${linea === null ? Prisma.empty : Prisma.sql`WHERE linea = ${linea}`})
     ) + interval '1 month' - interval '1 day', 'YYYY-MM-DD') AS d`;
   return r.d;

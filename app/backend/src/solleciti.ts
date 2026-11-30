@@ -35,11 +35,11 @@ function testoFornitore(fornitore: string, voci: VoceConRiferimento[]) {
 }
 
 class SollecitoConferme {
-  @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
+  @Type(() => Number) @IsInt() @Min(1) mandante_id!: number;
   @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: la linea del sollecito, ricontrollata dal server
 }
 class SollecitoBollettino {
-  @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
+  @Type(() => Number) @IsInt() @Min(1) mandante_id!: number;
   @Type(() => Number) @IsInt() @Min(2000) @Max(2100) anno!: number;
   @Type(() => Number) @IsInt() @Min(1) @Max(12) mese!: number;
   @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19
@@ -50,15 +50,15 @@ class FiltroSolleciti {
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
 /** Testo del sollecito del bollettino di un mese (§7.7), composto dal server sui documenti del mese. */
-export function sollecitoBollettino(S: Dati, b: { fornitore_id: number; anno: number; mese: number }) {
-  const fid = String(b.fornitore_id), f = S.fornitori.get(fid);
+export function sollecitoBollettino(S: Dati, b: { mandante_id: number; anno: number; mese: number }) {
+  const fid = String(b.mandante_id), f = S.fornitori.get(fid);
   if (!f) throw new NotFoundException('Fornitore non trovato');
   const mese = `${b.anno}-${String(b.mese).padStart(2, '0')}`;
   const docs = fiscaliDelMese(S, fid, mese);
   const righe = docs.map(({ pratica, doc }) =>
     `- ${doc.numero} del ${dataIt(doc.data)} · ${S.clienti.get(pratica.cliente_id)?.nome ?? ''} · ${euro(doc.importo)}`);
   return {
-    fornitore_id: fid, fornitore: f.nome, anno: b.anno, mese: b.mese, documenti: docs.length,
+    mandante_id: fid, fornitore: f.nome, anno: b.anno, mese: b.mese, documenti: docs.length,
     numeri: docs.map((x) => x.doc.numero),
     testo: [
       `Gentili colleghi di ${f.nome},`,
@@ -98,7 +98,7 @@ export class SollecitiController {
   async copiaBollettino(@Req() req: Request, @Body() b: SollecitoBollettino) {
     const r = sollecitoBollettino(await caricaDati(this.db, giornoRoma(new Date()), b.linea ?? LINEA_RAPPRESENTANZA), b);
     await logEvent(this.db, {
-      tipo: 'export', azione: 'sollecito', entita: 'fornitore', entita_id: BigInt(b.fornitore_id), esito: 'successo',
+      tipo: 'export', azione: 'sollecito', entita: 'mandante', entita_id: BigInt(b.mandante_id), esito: 'successo',
       dettaglio: { etichetta: `${r.fornitore} · ${MESI[b.mese - 1]} ${b.anno}`, pratiche: r.numeri },
     }, contesto(req));
   }
@@ -110,10 +110,10 @@ export class SollecitiController {
   @Richiede('provvigioni.modifica')
   async copia(@Req() req: Request, @Body() b: SollecitoConferme) {
     const S = await caricaDati(this.db, giornoRoma(new Date()), b.linea ?? LINEA_RAPPRESENTANZA);
-    const f = sollecitiConferme(S).per_fornitore.find((x) => x.fornitore_id === String(b.fornitore_id));
+    const f = sollecitiConferme(S).per_fornitore.find((x) => x.mandante_id === String(b.mandante_id));
     if (!f) throw new NotFoundException('Nessuna conferma in ritardo per questo fornitore');
     await logEvent(this.db, {
-      tipo: 'export', azione: 'sollecito', entita: 'fornitore', entita_id: BigInt(b.fornitore_id), esito: 'successo',
+      tipo: 'export', azione: 'sollecito', entita: 'mandante', entita_id: BigInt(b.mandante_id), esito: 'successo',
       dettaglio: { etichetta: f.fornitore, pratiche: f.voci.map((v) => v.numero) },
     }, contesto(req));
   }
@@ -125,14 +125,14 @@ export function sollecitiConferme(S: Dati, numeriFornitore: ReadonlyMap<string, 
   const voci = confermeInRitardo(S);
   const per = new Map<string, typeof voci>();
   for (const v of voci) {
-    const lista = per.get(v.fornitore_id) ?? [];
+    const lista = per.get(v.mandante_id) ?? [];
     lista.push(v);
-    per.set(v.fornitore_id, lista);
+    per.set(v.mandante_id, lista);
   }
   return {
     totale: voci.length,
-    per_fornitore: [...per.entries()].map(([fornitore_id, vv]) => ({
-      fornitore_id, fornitore: vv[0].fornitore, pratiche: vv.length,
+    per_fornitore: [...per.entries()].map(([mandante_id, vv]) => ({
+      mandante_id, fornitore: vv[0].fornitore, pratiche: vv.length,
       testo: testoFornitore(vv[0].fornitore, vv.map((v) => ({ ...v, ordine_fornitore: numeriFornitore.get(v.id) ?? null }))),
       voci: vv.map((v) => ({
         id: v.id, numero: v.numero, data: v.data, cliente: v.cliente, codice: v.codice,

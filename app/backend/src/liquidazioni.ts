@@ -84,7 +84,7 @@ async function anniDisponibili(db: Db, oggi: string, linea: Linea) {
 
 /** Riga del prospetto con i nomi risolti e le etichette decise qui (V12, §7.8): il browser mostra e basta. */
 function rigaDocumento(S: Dati, r: Riga, chiusa: boolean) {
-  const fornitore = S.fornitori.get(r.fornitore_id)?.nome ?? '';
+  const fornitore = S.fornitori.get(r.mandante_id)?.nome ?? '';
   const b = r.bollettino_id ? S.bollettini.find((x) => x.id === r.bollettino_id) : null;
   const origine = r.origine ?? r.data;
   const quando = `${dataIt(origine)} (${trimestre(origine)}° trimestre ${origine.slice(0, 4)}${b ? '; bollettino di ' + MESI[b.mese - 1] : ''})`;
@@ -103,7 +103,7 @@ function rigaDocumento(S: Dati, r: Riga, chiusa: boolean) {
   return {
     documento_id: r.documento_id, numero: r.numero, tipo: r.tipo, data: r.data, origine: r.origine, pratica_id: r.pratica_id,
     cliente_id: r.cliente_id, cliente: S.clienti.get(r.cliente_id)?.nome ?? '', codice_cliente: r.codice_cliente,
-    fornitore_id: r.fornitore_id, fornitore, subagente_id: r.subagente_id, subagente: S.subagenti.get(r.subagente_id)?.nome ?? '',
+    mandante_id: r.mandante_id, fornitore, subagente_id: r.subagente_id, subagente: S.subagenti.get(r.subagente_id)?.nome ?? '',
     imponibile: Number(r.importo), pct: Number(r.pct), provvigione: Number(r.provvigione),
     liquidabile: r.liquidabile, incasso: r.incasso, voce: r.voce, motivo: r.motivo, motivo_testo, bollettino_id: r.bollettino_id, stato,
     correzione: cor ? { tipo: cor.tipo, valore: Number(cor.valore), motivo: cor.motivo } : null,
@@ -190,7 +190,7 @@ export class LiquidazioniController {
     const linea = b.linea ?? LINEA_RAPPRESENTANZA;
     // ponytail: 30 s perché carica tutti i dati (caricaDati); caricamento parziale quando i dati crescono
     await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM fornitori ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM mandanti ORDER BY id FOR UPDATE`;
       // ponytail: la riga della liquidazione nasce qui; due chiusure insieme si fermano sul blocco dei fornitori e su UNIQUE(linea, anno, trimestre)
       if (await tx.liquidazioni.findUnique({ where: { linea_anno_trimestre: { linea, anno: a, trimestre: t } } })) throw new ConflictException('Trimestre già liquidato');
       const S = await caricaDati(tx, undefined, linea);

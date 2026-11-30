@@ -56,7 +56,7 @@ const GRIES_NUOVE = [
   { sconto_min: 10, pct_agente: 6, pct_subagente: 2 },
   { sconto_min: 100, pct_agente: 0, pct_subagente: 0 },
 ];
-const idFornitore = async (nome: string) => (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: nome } } } })).id;
+const idFornitore = async (nome: string) => (await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: nome  } } } } })).id;
 const date = (r: { body: { versioni: { valido_dal: string }[] } }) => r.body.versioni.map((v) => v.valido_dal);
 const scaglioneDi = (r: { body: { versioni: { valido_dal: string; scaglioni: { sconto_min: number }[] }[] } }, d: string, sconto: number) =>
   r.body.versioni.find((v) => v.valido_dal === d)!.scaglioni.find((s) => s.sconto_min === sconto) as unknown as Record<string, unknown> & { eccezioni: unknown[] };
@@ -73,7 +73,7 @@ beforeAll(async () => {
   await creaUtente('lett-perc', 'utente', 'lettura');
   [resp, oper, lett] = await Promise.all([entra('resp-perc'), entra('oper-perc'), entra('lett-perc')]);
   const ecc = await db.provvigioni_eccezioni.findFirstOrThrow();
-  gries = String(ecc.fornitore_id);
+  gries = String(ecc.mandante_id);
   bastasin = String(ecc.subagente_id);
   eccSeed = String(ecc.id);
 }, 120_000);
@@ -100,7 +100,7 @@ describe('ultima chiusura (D-51)', () => {
     const gasper = await idFornitore('Gasper');
     await expect(db.$transaction(async (tx) => {
       const chi = (await tx.bollettini_testata.findFirstOrThrow({ where: { chiuso_da: { not: null } } })).chiuso_da;
-      await tx.bollettini_testata.updateMany({ where: { fornitore_id: gasper, anno: 2026, mese: 8 }, data: { stato: 'contestato', chiuso_il: new Date(), chiuso_da: chi } });
+      await tx.bollettini_testata.updateMany({ where: { mandante_id: gasper, anno: 2026, mese: 8 }, data: { stato: 'contestato', chiuso_il: new Date(), chiuso_da: chi } });
       expect(await ultimaChiusura(tx, gasper)).toBe('2026-08-31');
       throw new Error('annulla');
     })).rejects.toThrow('annulla');
@@ -125,7 +125,7 @@ describe('ultima chiusura (D-51)', () => {
 });
 
 describe('percentuali datate', () => {
-  const p = () => `/fornitori/${gries}/percentuali`;
+  const p = () => `/mandanti/${gries}/percentuali`;
 
   it('lettura: una versione dal 2025-01-01, con l\'eccezione di Bastasin e il suo periodo', async () => {
     const r = await lett.get(p()).expect(200);
@@ -155,7 +155,7 @@ describe('percentuali datate', () => {
     // manca una soglia della versione precedente
     const r = await resp.post(p(), { valido_dal: '2026-10-01', scaglioni: GRIES_NUOVE.slice(1) }).expect(400);
     expect(r.body.message).toMatch(/Manca lo sconto 0/);
-    await resp.post('/fornitori/999999/percentuali', { valido_dal: '2026-10-01', scaglioni: GRIES_NUOVE }).expect(404);
+    await resp.post('/mandanti/999999/percentuali', { valido_dal: '2026-10-01', scaglioni: GRIES_NUOVE }).expect(404);
   });
 
   it('data nel periodo chiuso: 409', async () => {
@@ -190,7 +190,7 @@ describe('percentuali datate', () => {
     expect(await db.provvigioni_eccezioni.count()).toBe(1); // nessuna copia (D-51)
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.create', entita: 'scaglione' }, orderBy: { id: 'desc' } });
     expect(ev.entita_id).toBe(BigInt(gries));
-    expect(ev.dettaglio).toMatchObject({ fornitore_id: gries, valido_dal: '2027-01-01' });
+    expect(ev.dettaglio).toMatchObject({ mandante_id: gries, valido_dal: '2027-01-01' });
     expect((ev.dettaglio as { scaglioni: unknown[] }).scaglioni).toHaveLength(6);
   });
 
@@ -211,7 +211,7 @@ describe('percentuali datate', () => {
     const nuove = GRIES_NUOVE.map((s) => (s.sconto_min === 0 ? { ...s, pct_agente: 21 } : s));
     const r = await resp.put(p() + '/2026-12-01', { scaglioni: nuove }).expect(200);
     expect(scaglioneDi(r, '2026-12-01', 0).pct_agente).toBe(21);
-    expect(await db.provvigioni_scaglioni.count({ where: { fornitore_id: BigInt(gries), valido_dal: new Date('2026-12-01') } })).toBe(6);
+    expect(await db.provvigioni_scaglioni.count({ where: { mandante_id: BigInt(gries), valido_dal: new Date('2026-12-01') } })).toBe(6);
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.update', entita: 'scaglione', entita_id: BigInt(gries) }, orderBy: { id: 'desc' } });
     expect(ev.dettaglio).toMatchObject({ valido_dal: '2026-12-01', dopo: { scaglioni: expect.arrayContaining([{ sconto_min: 0, pct_agente: 21, pct_subagente: 11 }]) } });
     const c = await resp.put(p() + '/2025-01-01', { scaglioni: GRIES_NUOVE }).expect(409);
@@ -223,7 +223,7 @@ describe('percentuali datate', () => {
   });
 
   it('eccezioni orfane: correzione o eliminazione che toglie lo sconto di un\'eccezione valida, 409', async () => {
-    const e = await resp.post('/eccezioni', { subagente_id: Number(bastasin), fornitore_id: Number(gries), sconto_min: 3, pct_personale: 9, valido_dal: '2026-12-01' }).expect(201);
+    const e = await resp.post('/eccezioni', { subagente_id: Number(bastasin), mandante_id: Number(gries), sconto_min: 3, pct_personale: 9, valido_dal: '2026-12-01' }).expect(201);
     const senzaTre = GRIES_NUOVE.filter((x) => x.sconto_min !== 3);
     const r = await resp.put(p() + '/2026-12-01', { scaglioni: senzaTre }).expect(409);
     expect(r.body.message).toMatch(/Ci sono eccezioni personali sullo sconto 3 %/);
@@ -242,15 +242,15 @@ describe('percentuali datate', () => {
   });
 
   it('l\'unica versione non si elimina', async () => {
-    const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } });
-    await resp.post(`/fornitori/${f.id}/percentuali`, { valido_dal: '2026-12-01', scaglioni: [GRIES_NUOVE[0]] }).expect(201);
-    const r = await resp.del(`/fornitori/${f.id}/percentuali/2026-12-01`).expect(409);
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda'    } } } }} });
+    await resp.post(`/mandanti/${f.id}/percentuali`, { valido_dal: '2026-12-01', scaglioni: [GRIES_NUOVE[0]] }).expect(201);
+    const r = await resp.del(`/mandanti/${f.id}/percentuali/2026-12-01`).expect(409);
     expect(r.body.message).toMatch(/unica versione/);
   });
 
   it('motore: ogni documento con la versione alla sua data, eccezione valida anche sulla versione nuova', async () => {
     const S = await caricaDati(db, '2026-09-04');
-    const p = S.pratiche.find((x) => x.fornitore_id === gries && m.percentuali(S, x, '2026-12-01')?.subagente_id === bastasin
+    const p = S.pratiche.find((x) => x.mandante_id === gries && m.percentuali(S, x, '2026-12-01')?.subagente_id === bastasin
       && m.percentuali(S, x, '2026-12-01')!.sconto.toNumber() === 1)!;
     expect(p).toBeDefined();
     const prima = m.percentuali(S, p, '2026-11-30')!, dopo = m.percentuali(S, p, '2026-12-01')!;
@@ -260,9 +260,9 @@ describe('percentuali datate', () => {
   });
 
   it('elenco fornitori: conta solo gli scaglioni in vigore oggi', async () => {
-    const prima = (await lett.get('/fornitori').expect(200)).body.find((f: { id: string }) => f.id === gries).scaglioni;
+    const prima = (await lett.get('/mandanti').expect(200)).body.find((f: { id: string }) => f.id === gries).scaglioni;
     await resp.post(p(), { valido_dal: '2099-01-01', scaglioni: [...GRIES_NUOVE, { sconto_min: 50, pct_agente: 1, pct_subagente: 0 }] }).expect(201);
-    const r = await lett.get('/fornitori').expect(200);
+    const r = await lett.get('/mandanti').expect(200);
     expect(r.body.find((f: { id: string }) => f.id === gries).scaglioni).toBe(prima);
     const v = await lett.get(p()).expect(200);
     expect(v.body.versioni[0]).toMatchObject({ valido_dal: '2099-01-01', in_vigore: false, modificabile: true });
@@ -275,12 +275,12 @@ describe('correzione: scaglioni aggiunti e tolti (D-163)', () => {
     { sconto_min: 0, pct_agente: 20, pct_subagente: 11 },
     { sconto_min: 10, pct_agente: 6, pct_subagente: 2 },
   ];
-  const p = () => `/fornitori/${f}/percentuali`;
+  const p = () => `/mandanti/${f}/percentuali`;
   const righeDi = (r: { body: { versioni: { valido_dal: string; scaglioni: { sconto_min: number }[] }[] } }) =>
     r.body.versioni.find((v) => v.valido_dal === '2026-09-01')!.scaglioni.map((s) => s.sconto_min);
 
   beforeAll(async () => {
-    f = String((await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda' } } } })).id);
+    f = String((await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda'    } } } }} })).id);
     await resp.post(p(), { valido_dal: '2026-09-01', scaglioni: SC }).expect(201);
   });
 
@@ -299,7 +299,7 @@ describe('correzione: scaglioni aggiunti e tolti (D-163)', () => {
 
   it('rifiuta se toglie uno scaglione usato da un\'eccezione', async () => {
     await resp.put(p() + '/2026-09-01', { scaglioni: [...SC, { sconto_min: 20, pct_agente: 4, pct_subagente: 1 }] }).expect(200);
-    const e = await resp.post('/eccezioni', { subagente_id: Number(bastasin), fornitore_id: Number(f), sconto_min: 20, pct_personale: 3, valido_dal: '2026-09-01' }).expect(201);
+    const e = await resp.post('/eccezioni', { subagente_id: Number(bastasin), mandante_id: Number(f), sconto_min: 20, pct_personale: 3, valido_dal: '2026-09-01' }).expect(201);
     const r = await resp.put(p() + '/2026-09-01', { scaglioni: SC }).expect(409);
     expect(r.body.message).toMatch(/Ci sono eccezioni personali sullo sconto 20 %/);
     await resp.del('/eccezioni/' + e.body.id).expect(204);
@@ -308,7 +308,7 @@ describe('correzione: scaglioni aggiunti e tolti (D-163)', () => {
 
 describe('eccezioni personali (D-51)', () => {
   let id: string;
-  const corpo = () => ({ subagente_id: Number(bastasin), fornitore_id: Number(gries), sconto_min: 5, pct_personale: 9.5, valido_dal: '2026-10-01' });
+  const corpo = () => ({ subagente_id: Number(bastasin), mandante_id: Number(gries), sconto_min: 5, pct_personale: 9.5, valido_dal: '2026-10-01' });
 
   it('operatore: 403', async () => {
     await oper.post('/eccezioni', corpo()).expect(403);
@@ -322,7 +322,7 @@ describe('eccezioni personali (D-51)', () => {
     const d166 = await resp.post('/eccezioni', { ...corpo(), pct_personale: 50 }).expect(400); // D-166: 50 > 13 (pct_agente dello sconto 5)
     expect(d166.body.message).toMatch(/supera/);
     await resp.post('/eccezioni', { ...corpo(), subagente_id: 999999 }).expect(404);
-    await resp.post('/eccezioni', { ...corpo(), fornitore_id: 999999 }).expect(404);
+    await resp.post('/eccezioni', { ...corpo(), mandante_id: 999999 }).expect(404);
     await lett.get('/eccezioni').expect(400); // serve un filtro
   });
 
@@ -334,12 +334,12 @@ describe('eccezioni personali (D-51)', () => {
   it('inserisce con periodo aperto e scrive l\'evento', async () => {
     const r = await resp.post('/eccezioni', corpo()).expect(201);
     expect(r.body).toMatchObject({
-      subagente_id: bastasin, fornitore_id: gries, sconto_min: 5, pct_personale: 9.5, pct_standard: 7,
+      subagente_id: bastasin, mandante_id: gries, sconto_min: 5, pct_personale: 9.5, pct_standard: 7,
       valido_dal: '2026-10-01', valido_al: null, modificabile: true,
     });
     id = r.body.id;
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.create', entita: 'eccezione', entita_id: BigInt(id) } });
-    expect(ev.dettaglio).toMatchObject({ subagente_id: bastasin, fornitore_id: gries, sconto_min: 5, pct_personale: 9.5, valido_dal: '2026-10-01' });
+    expect(ev.dettaglio).toMatchObject({ subagente_id: bastasin, mandante_id: gries, sconto_min: 5, pct_personale: 9.5, valido_dal: '2026-10-01' });
   });
 
   it('periodo sovrapposto: 409', async () => {
@@ -351,7 +351,7 @@ describe('eccezioni personali (D-51)', () => {
     const r = await lett.get(`/eccezioni?subagente_id=${bastasin}`).expect(200);
     expect(r.body.map((e: { sconto_min: number; valido_dal: string; modificabile: boolean }) => `${e.sconto_min}@${e.valido_dal}:${e.modificabile}`))
       .toEqual(['1@2025-01-01:false', '5@2026-10-01:true']);
-    expect((await lett.get(`/eccezioni?fornitore_id=${gries}`).expect(200)).body).toHaveLength(2);
+    expect((await lett.get(`/eccezioni?mandante_id=${gries}`).expect(200)).body).toHaveLength(2);
   });
 
   it('riga già usata nel periodo chiuso: PUT e DELETE 409', async () => {
@@ -382,7 +382,7 @@ describe('eccezioni personali (D-51)', () => {
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.update', entita: 'eccezione', entita_id: BigInt(eccSeed) } });
     expect(ev.dettaglio).toMatchObject({ prima: { valido_al: null }, dopo: { valido_al: '2026-10-01' } });
     const S = await caricaDati(db, '2026-09-04');
-    const p = S.pratiche.find((x) => x.fornitore_id === gries && m.percentuali(S, x, '2026-09-30')?.subagente_id === bastasin
+    const p = S.pratiche.find((x) => x.mandante_id === gries && m.percentuali(S, x, '2026-09-30')?.subagente_id === bastasin
       && m.percentuali(S, x, '2026-09-30')!.sconto.toNumber() === 1)!;
     expect(Number(m.percentuali(S, p, '2026-09-30')!.sub)).toBe(3);
     expect(Number(m.percentuali(S, p, '2026-10-01')!.sub)).toBe(4);

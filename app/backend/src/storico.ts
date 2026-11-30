@@ -38,12 +38,12 @@ export async function cercaLegame(db: Db, c: CercaLegame): Promise<interscambio_
   let piva = c.fornitorePiva ? normalizzaPiva(c.fornitorePiva) : null;
   let nome = c.fornitoreNome ? normalizzaNome(c.fornitoreNome) : null;
   if (c.fornitoreId != null && !piva && !nome) {
-    const f = await db.fornitori.findUnique({
+    const f = await db.mandanti.findUnique({
       where: { id: c.fornitoreId },
-      include: { soggetto: { select: { piva_numero: true, ragione_sociale: true } } },
+      include: { cliente: { include: { soggetto: { select: { piva_numero: true, ragione_sociale: true } } } } },
     });
-    piva = f?.soggetto?.piva_numero ? normalizzaPiva(f.soggetto.piva_numero) : null;
-    nome = f?.soggetto?.ragione_sociale ? normalizzaNome(f.soggetto.ragione_sociale) : null;
+    piva = f?.cliente?.soggetto?.piva_numero ? normalizzaPiva(f.cliente.soggetto.piva_numero) : null;
+    nome = f?.cliente?.soggetto?.ragione_sociale ? normalizzaNome(f.cliente.soggetto.ragione_sociale) : null;
   }
   // Un codice cliente da solo non è univoco: è il codice di *quel* fornitore. Senza fornitore
   // non si propone niente (D-112: proporre l'agenzia sbagliata è peggio che non proporla).

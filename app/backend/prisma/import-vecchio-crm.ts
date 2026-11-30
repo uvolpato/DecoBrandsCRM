@@ -242,13 +242,13 @@ async function svuotaImport(db: PrismaClient) {
 async function correggiDate(tx: Tx) {
   const daCorreggere = await tx.interscambio.findMany({
     where: { valido_dal: DAL },
-    select: { id: true, cliente_id: true, fornitore_id: true },
+    select: { id: true, cliente_id: true, mandante_id: true },
   });
   if (!daCorreggere.length) return;
 
   const perCoppia = new Map<string, number>();
-  for (const a of await tx.interscambio.findMany({ select: { cliente_id: true, fornitore_id: true } })) {
-    const k = `${a.cliente_id}:${a.fornitore_id}`;
+  for (const a of await tx.interscambio.findMany({ select: { cliente_id: true, mandante_id: true } })) {
+    const k = `${a.cliente_id}:${a.mandante_id}`;
     perCoppia.set(k, (perCoppia.get(k) ?? 0) + 1);
   }
   const toccate = new Set((await tx.registro.findMany({
@@ -265,10 +265,10 @@ async function correggiDate(tx: Tx) {
 
   let corrette = 0;
   for (const a of daCorreggere) {
-    const k = `${a.cliente_id}:${a.fornitore_id}`;
+    const k = `${a.cliente_id}:${a.mandante_id}`;
     if ((perCoppia.get(k) ?? 0) > 1) continue; // righe successive per la stessa coppia
     if (toccate.has(String(a.id))) continue; // modificata dopo l'import
-    if (await ultima(a.fornitore_id)) continue; // periodo chiuso o liquidazione
+    if (await ultima(a.mandante_id)) continue; // periodo chiuso o liquidazione
     await tx.interscambio.update({ where: { id: a.id }, data: { valido_dal: DAL_SEMPRE } });
     corrette++;
   }
@@ -575,8 +575,8 @@ async function importa(tx: Tx) {
   // --aggiungi: un'agenzia (aperta o chiusa) già presente per la coppia non si tocca → conflitto
   const coppieDb = new Set<string>();
   if (AGGIUNGI) {
-    for (const it of await tx.interscambio.findMany({ select: { cliente_id: true, fornitore_id: true } })) {
-      coppieDb.add(`${it.cliente_id}:${it.fornitore_id}`);
+    for (const it of await tx.interscambio.findMany({ select: { cliente_id: true, mandante_id: true } })) {
+      coppieDb.add(`${it.cliente_id}:${it.mandante_id}`);
     }
   }
   const soggettoDellaScheda = (scheda: SchedaCliente | undefined): bigint | null => {
@@ -613,7 +613,7 @@ async function importa(tx: Tx) {
     const sconto1 = Number(leg.sconto1 || 0);
     const sconto2 = Number(leg.sconto2 || 0);
     const it = await tx.interscambio.create({ data: {
-      subagente_id: sub, cliente_id: clienteRuolo, fornitore_id: fornitoreRuolo,
+      subagente_id: sub, cliente_id: clienteRuolo, mandante_id: fornitoreRuolo,
       codice_cliente_fornitore: leg.codice_cliente || null, sconto: sconto1, valido_dal: DAL_SEMPRE,
       da_confermare: true, // D-159: dal vecchio CRM, da confermare al primo uso
     } });

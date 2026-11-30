@@ -90,7 +90,7 @@ class FiltriEsporta extends Filtri {
 }
 
 const scelte = (v?: string) => new Set((v ? v.split(',') : []));
-const DIM = { fornitori: 'fornitore_id', subagenti: 'subagente_id', clienti: 'cliente_id' } as const;
+const DIM = { fornitori: 'mandante_id', subagenti: 'subagente_id', clienti: 'cliente_id' } as const;
 type Dimensione = keyof typeof DIM;
 
 /** Filtri della pagina (D-22): voci dello stesso campo in **o**, campi diversi in **e**. `salvo` serve al
@@ -154,12 +154,12 @@ function calcola(S: Dati, fatti: Fatto[], q: Filtri): Calcolo {
     totalePrec: somma(filtra(basePrec, q)),
     conPrecedente: basePrec.length > 0,
     gruppi: {
-      fornitori: raggruppa(filtra(base, q, 'fornitori'), (f) => f.fornitore_id, (f) => N.f(f.fornitore_id)),
+      fornitori: raggruppa(filtra(base, q, 'fornitori'), (f) => f.mandante_id, (f) => N.f(f.mandante_id)),
       subagenti: raggruppa(filtra(base, q, 'subagenti'), (f) => f.subagente_id, (f) => N.s(f.subagente_id)),
       clienti: raggruppa(filtra(base, q, 'clienti'), (f) => f.cliente_id, (f) => N.c(f.cliente_id)),
     },
     tabelle: {
-      fornitori: raggruppa(sel, (f) => f.fornitore_id, (f) => N.f(f.fornitore_id)),
+      fornitori: raggruppa(sel, (f) => f.mandante_id, (f) => N.f(f.mandante_id)),
       subagenti: raggruppa(sel, (f) => f.subagente_id, (f) => N.s(f.subagente_id)),
       clienti: raggruppa(sel, (f) => f.cliente_id, (f) => N.c(f.cliente_id)),
     },
@@ -258,7 +258,7 @@ function pagina(S: Dati, c: Calcolo, q: Filtri) {
         }))
         : c.sel.map((x) => ({
           chiave: x.documento_id, tipo: x.tipo, numero: x.numero, data: x.data, pratica_id: x.pratica_id,
-          nome: N.c(x.cliente_id), fornitore: N.f(x.fornitore_id), subagente: N.s(x.subagente_id),
+          nome: N.c(x.cliente_id), fornitore: N.f(x.mandante_id), subagente: N.s(x.subagente_id),
           fatturato: n(x.importo), prese: n(x.prese), pagate: n(x.pagate), margine: n(x.margine),
         })),
     },
@@ -373,7 +373,7 @@ async function excel(S: Dati, c: Calcolo, q: Filtri, azienda = '') {
     const ws = foglio(wb, 'Documenti', 'Documenti del periodo', ctx + '\n' + nota, azienda);
     tabella(ws, col, c.sel.map((x) => [
       new Date(Date.UTC(Number(x.data.slice(0, 4)), Number(x.data.slice(5, 7)) - 1, Number(x.data.slice(8, 10)))),
-      (x.tipo === 'nota_credito' ? 'NC ' : '') + x.numero, f(x.fornitore_id), N.c(x.cliente_id), s(x.subagente_id),
+      (x.tipo === 'nota_credito' ? 'NC ' : '') + x.numero, f(x.mandante_id), N.c(x.cliente_id), s(x.subagente_id),
       n(x.importo), n(x.prese), n(x.pagate), n(x.margine),
     ]), ['Totale · ' + c.sel.length + ' documenti', null, null, null, null, n(t.fatturato), n(t.prese), n(t.pagate), n(t.margine)], [5, 6, 7, 8]);
   }
@@ -387,7 +387,7 @@ function csv(S: Dati, c: Calcolo) {
   const num = (v: number) => v.toFixed(2).replace('.', ',');
   const righe = [['Data', 'Documento', 'Tipo', 'Fornitore', 'Partita IVA cliente', 'Cliente', 'Subagente', 'Base provvigione', 'Dai fornitori', 'Ai subagenti', 'Margine']];
   for (const x of c.sel) {
-    righe.push([dataIt(x.data), x.numero, x.tipo === 'nota_credito' ? 'nota di credito' : 'fattura', f(x.fornitore_id),
+    righe.push([dataIt(x.data), x.numero, x.tipo === 'nota_credito' ? 'nota di credito' : 'fattura', f(x.mandante_id),
       S.clienti.get(x.cliente_id)?.piva ?? '', N.c(x.cliente_id), s(x.subagente_id), num(n(x.importo)), num(n(x.prese)), num(n(x.pagate)), num(n(x.margine))]);
   }
   return Buffer.from('\ufeff' + righe.map((r) => r.map(cella).join(';')).join('\r\n'), 'utf8');

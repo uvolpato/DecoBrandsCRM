@@ -9,7 +9,7 @@ import { leggiDocumento, LetturaFallita, type Lettura } from './lettore';
 import { TIPI_DOCUMENTO } from './motore/dati';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
-import { risolviFornitore, valutaLettura, type Soglie } from './proposta';
+import { risolviMandante, valutaLettura, type Soglie } from './proposta';
 
 // Servizio di lettura dei documenti (F6-A2, §6.5 punti 3–4): consuma la coda, chiama il connettore
 // scelto in Impostazioni → Server di lettura, salva i campi con affidabilità e posizione. Il file
@@ -151,10 +151,10 @@ async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, 
     const tipo = typeof letto === 'string' && TIPI.has(letto) ? letto : null;
     // F6-A3: fornitore per nome normalizzato (D-71), poi livello e controlli sui campi appena scritti
     const nome = typeof r.risultato.fornitore === 'string' ? r.risultato.fornitore : '';
-    const f = nome ? await risolviFornitore(tx, nome) : null;
+    const f = nome ? await risolviMandante(tx, nome) : null;
     await tx.documenti_in_arrivo.update({
       where: { id },
-      data: { tipo, fornitore_id: f?.fornitore_id ?? null },
+      data: { tipo, mandante_id: f?.mandante_id ?? null },
     });
     const val = await valutaLettura(tx, id, soglie);
     // D-170: la risposta completa del lettore serve a ricavare campi nuovi dai documenti già letti

@@ -33,7 +33,7 @@ beforeAll(async () => {
     },
   });
   const sf = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Fornitore P5' } });
-  fornitore = (await db.fornitori.create({ data: { soggetto_id: sf.id, abilitato_rappresentanza: true, abilitato_distribuzione: true } })).id;
+  fornitore = (await db.mandanti.create({ data: { cliente: { create: { soggetto_id: sf.id } }, attivo: true } })).id;
   // un padrone con una sede: il soggetto-sede deve esporre l'id del padrone (D-226)
   const sp = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Padrone P5' } });
   const ss = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Sede P5' } });
@@ -59,20 +59,20 @@ describe('solleciti per linea (P5, D-226)', () => {
   it('?linea fuori dai valori ammessi → 400 su conferme e bollettini', async () => {
     const a = await entra();
     await a.get('/solleciti/conferme?linea=sbagliata').expect(400);
-    await a.get('/solleciti/bollettini?fornitore_id=' + fornitore + '&anno=2026&mese=1&linea=sbagliata').expect(400);
+    await a.get('/solleciti/bollettini?mandante_id=' + fornitore + '&anno=2026&mese=1&linea=sbagliata').expect(400);
   });
 
   it('?linea valido → 200 (default rappresentanza se assente)', async () => {
     const a = await entra();
     await a.get('/solleciti/conferme').expect(200);
     await a.get('/solleciti/conferme?linea=distribuzione').expect(200);
-    await a.get('/solleciti/bollettini?fornitore_id=' + fornitore + '&anno=2026&mese=1&linea=distribuzione').expect(200);
+    await a.get('/solleciti/bollettini?mandante_id=' + fornitore + '&anno=2026&mese=1&linea=distribuzione').expect(200);
   });
 });
 
 describe('linea nel dettaglio del bollettino (P5, D-226)', () => {
   it('GET /bollettini/:id restituisce la linea della riga', async () => {
-    const b = await db.bollettini_testata.create({ data: { fornitore_id: fornitore, linea: 'distribuzione', anno: 2026, mese: 1 } });
+    const b = await db.bollettini_testata.create({ data: { mandante_id: fornitore, linea: 'distribuzione', anno: 2026, mese: 1 } });
     const a = await entra();
     await a.get('/bollettini/' + b.id).expect(200).expect((r) => {
       expect(r.body.linea).toBe('distribuzione');

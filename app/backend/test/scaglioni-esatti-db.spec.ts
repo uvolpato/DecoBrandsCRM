@@ -64,25 +64,25 @@ afterAll(async () => {
 describe('scaglioni esatti sul fornitore (D-200)', () => {
   it('il valore non booleano è rifiutato, il responsabile lo cambia e scrive l\'evento', async () => {
     const ammi = await apri('ammi-esatti');
-    const f = await db.fornitori.findFirstOrThrow();
-    await ammi.put(`/fornitori/${f.id}`, { scaglioni_esatti: 'strano' }).expect(400);
-    const r = await ammi.put(`/fornitori/${f.id}`, { scaglioni_esatti: true }).expect(200);
+    const f = await db.mandanti.findFirstOrThrow();
+    await ammi.put(`/mandanti/${f.id}`, { scaglioni_esatti: 'strano' }).expect(400);
+    const r = await ammi.put(`/mandanti/${f.id}`, { scaglioni_esatti: true }).expect(200);
     expect(r.body.scaglioni_esatti).toBe(true);
-    expect((await db.fornitori.findUniqueOrThrow({ where: { id: f.id } })).scaglioni_esatti).toBe(true);
-    const ev = await db.registro.findFirst({ where: { codice: 'crud.update', entita: 'fornitore', entita_id: f.id }, orderBy: { id: 'desc' } });
+    expect((await db.mandanti.findUniqueOrThrow({ where: { id: f.id } })).scaglioni_esatti).toBe(true);
+    const ev = await db.registro.findFirst({ where: { codice: 'crud.update', entita: 'mandante', entita_id: f.id }, orderBy: { id: 'desc' } });
     expect(ev!.dettaglio).toMatchObject({ prima: { scaglioni_esatti: false }, dopo: { scaglioni_esatti: true } });
-    await ammi.put(`/fornitori/${f.id}`, { scaglioni_esatti: false }).expect(200); // ripristina
+    await ammi.put(`/mandanti/${f.id}`, { scaglioni_esatti: false }).expect(200); // ripristina
   });
 
   it('chi non ha dati.condizioni non lo cambia (403)', async () => {
-    const f = await db.fornitori.findFirstOrThrow();
-    await lett.put(`/fornitori/${f.id}`, { scaglioni_esatti: true }).expect(403);
+    const f = await db.mandanti.findFirstOrThrow();
+    await lett.put(`/mandanti/${f.id}`, { scaglioni_esatti: true }).expect(403);
   });
 
   it('cambio dell\'impostazione: l\'aperto si ricalcola (scaglioni_esatti nel calcolo), il congelato resta', async () => {
-    const gries = (await db.provvigioni_eccezioni.findFirstOrThrow()).fornitore_id;
+    const gries = (await db.provvigioni_eccezioni.findFirstOrThrow()).mandante_id;
     const aperti = await db.ordini_fornitore_documenti.findMany({
-      where: { testata: { fornitore_id: gries }, tipo: 'fattura', congelato_il: null },
+      where: { testata: { mandante_id: gries }, tipo: 'fattura', congelato_il: null },
       orderBy: { id: 'asc' },
     });
     expect(aperti.length).toBeGreaterThanOrEqual(2);
@@ -90,11 +90,11 @@ describe('scaglioni esatti sul fornitore (D-200)', () => {
     await db.ordini_fornitore_documenti.update({ where: { id: aperti[1].id }, data: { congelato_il: new Date() } });
     const congelatoPrima = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperti[1].id } })).calcolo;
     const ammi = await apri('ammi-esatti');
-    await ammi.put(`/fornitori/${gries}`, { scaglioni_esatti: true }).expect(200);
+    await ammi.put(`/mandanti/${gries}`, { scaglioni_esatti: true }).expect(200);
     const apertoDopo = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperti[0].id } })).calcolo as { scaglioni_esatti?: boolean };
     const congelatoDopo = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperti[1].id } })).calcolo;
     expect(apertoDopo.scaglioni_esatti).toBe(true); // l'aperto riflette la nuova impostazione
     expect(congelatoDopo).toEqual(congelatoPrima); // il congelato resta come alla chiusura
-    await ammi.put(`/fornitori/${gries}`, { scaglioni_esatti: false }).expect(200); // ripristina
+    await ammi.put(`/mandanti/${gries}`, { scaglioni_esatti: false }).expect(200); // ripristina
   });
 });

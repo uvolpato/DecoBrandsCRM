@@ -40,7 +40,7 @@ async function entra(utente: string) {
 let resp: Awaited<ReturnType<typeof entra>>, dati: Awaited<ReturnType<typeof entra>>, lett: Awaited<ReturnType<typeof entra>>;
 
 const fornitoreId = async (breve: string) =>
-  String((await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: breve } } } })).id);
+  String((await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: breve  } } } } })).id);
 const clienteId = async (piva: string) => String((await db.clienti.findFirstOrThrow({ where: { soggetto: { piva_numero: piva } } })).id);
 const subagenteId = async (nome: string, cognome: string) => String((await db.agenti.findFirstOrThrow({ where: { soggetto: { cognome, nome } } })).id);
 

@@ -15,8 +15,8 @@ const riga = (codice: string, qta: number, prezzo: number, importo?: number) =>
   ({ codice, descrizione: codice, qta: dec(qta), prezzo: dec(prezzo), importo: importo != null ? dec(importo) : r2(qta * prezzo) });
 
 /** Una pratica minima con le righe delle tre fasi e i documenti fiscali dati. */
-const pratica = (o: { righe?: { ordine?: any[]; conferma?: any[]; fattura?: any[] }; documenti?: any[]; fornitore_id?: string; cliente_id?: string; data?: string; numero?: string } = {}) => ({
-  id: 'p1', numero: o.numero ?? 'OF/2026/999', fornitore_id: o.fornitore_id ?? 'f1', cliente_id: o.cliente_id ?? 'c1', data: o.data ?? '2026-01-01',
+const pratica = (o: { righe?: { ordine?: any[]; conferma?: any[]; fattura?: any[] }; documenti?: any[]; mandante_id?: string; cliente_id?: string; data?: string; numero?: string } = {}) => ({
+  id: 'p1', numero: o.numero ?? 'OF/2026/999', mandante_id: o.mandante_id ?? 'f1', cliente_id: o.cliente_id ?? 'c1', data: o.data ?? '2026-01-01',
   raggruppamento: null, annullata: false, ordini: [], conferme: [], proforma: [], pagamenti: [],
   righe: { ordine: o.righe?.ordine ?? [], conferma: o.righe?.conferma ?? [], fattura: o.righe?.fattura ?? [] },
   documenti: o.documenti ?? [],
@@ -26,8 +26,8 @@ const documento = (tipo: string, numero: string, data: string, importo: number):
   ({ id: `${numero}`, tipo, numero, data, importo: dec(importo), fattura_id: null, liquidazione_id: null, incasso: null, solleciti: 0, sollecitata_il: null, correzione: null });
 
 /** Scaglioni 0 e 5 del fornitore f1 (i casi della regola), più una versione datata. */
-const sc = (fornitore_id: string, sconto: number, pct_agente: number, pct_sub: number, valido_dal = '2025-01-01') =>
-  ({ id: `s-${fornitore_id}-${sconto}`, fornitore_id, sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal });
+const sc = (mandante_id: string, sconto: number, pct_agente: number, pct_sub: number, valido_dal = '2025-01-01') =>
+  ({ id: `s-${mandante_id}-${sconto}`, mandante_id, sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal });
 const SOGLIE_05 = [sc('f1', 0, 20, 12), sc('f1', 5, 15, 8)];
 
 describe('sconto medio sui documenti (D-182)', () => {
@@ -84,7 +84,7 @@ describe('sconto medio sui documenti (D-182)', () => {
   it('documento senza righe → riserva sullo sconto dell\'agenzia (percentuali)', () => {
     const S = {
       scaglioni: SOGLIE_05,
-      interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(5), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+      interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(5), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
       eccezioni: [],
     } as any;
     const p = pratica(); // nessuna riga
@@ -98,7 +98,7 @@ describe('sconto medio sui documenti (D-182)', () => {
   it('la fattura comanda: sconto medio 10 % → scaglione 10 anche se l\'ordine è allo 0 %', () => {
     const S = {
       scaglioni: [...SOGLIE_05, sc('f1', 10, 7, 3)],
-      interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+      interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
       eccezioni: [],
     } as any;
     const p = pratica({ righe: { ordine: [riga('A', 1, 100)], fattura: [riga('A', 1, 100, 90)] } });
@@ -110,7 +110,7 @@ describe('sconto medio sui documenti (D-182)', () => {
   it('nota di credito sulla stessa riga al 10 %: lo scaglione resta quello della fattura (invariato)', () => {
     const S = {
       scaglioni: [...SOGLIE_05, sc('f1', 10, 7, 3)],
-      interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+      interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
       eccezioni: [],
     } as any;
     // la nota credito non ha righe nel motore: segue lo sconto medio della fattura (10 %) → scaglione 10 invariato

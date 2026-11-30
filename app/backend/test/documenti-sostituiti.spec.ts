@@ -30,11 +30,11 @@ let gries: { id: bigint };
 let c1: { id: bigint };
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } }, abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: nome    } } } }, attivo: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string, piva: string) {
-  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '') } } } });
+  const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: nome, piva_paese: 'IT', piva_numero: piva.replace(/^IT/, '')   } } } });
   return { id: c.id };
 }
 
@@ -42,8 +42,8 @@ async function creaCliente(nome: string, piva: string) {
 async function creaPraticaConDocumento(numero: string, data: string, righe: { codice: string; quantita: number; prezzo: number }[], importo: number) {
   const t = await db.ordini_fornitore_testata.create({
     data: {
-      fornitore_id: gries.id, cliente_id: c1.id,
-      fornitore_ragione_sociale: 'Gries GmbH & Co. KG', cliente_ragione_sociale: 'Verde Vita snc',
+      mandante_id: gries.id, cliente_id: c1.id,
+      mandante_ragione_sociale: 'Gries GmbH & Co. KG', cliente_ragione_sociale: 'Verde Vita snc',
       numero_ordine: `OF/2026/${String(++n).padStart(3, '0')}`, data_ordine: giorno(data),
     },
   });
@@ -84,7 +84,7 @@ async function creaArrivo(numero: string, data: string, importo: string, righe: 
     data: {
       origine: 'email', file_nome: `agg-${++n}.pdf`, stato: 'da_controllare',
       file_hash: createHash('sha256').update(`agg-${n}`).digest('hex'), file_percorso: `in_arrivo/agg-${n}.pdf`,
-      tipo: 'ordine', fornitore_id: gries.id,
+      tipo: 'ordine', mandante_id: gries.id,
     },
   });
   await db.documenti_campi.createMany({
@@ -137,7 +137,7 @@ beforeEach(async () => {
   gries = await creaFornitore('Gries GmbH & Co. KG');
   c1 = await creaCliente('Verde Vita snc', 'IT00000000001');
   const sub = await creaSubagente(db, { codice: 'SUB1', nome: 'Mario', cognome: 'Rossi' });
-  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, fornitore_id: gries.id, codice_cliente_fornitore: 'K-100', valido_dal: giorno('2025-01-01') } });
+  await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c1.id, mandante_id: gries.id, codice_cliente_fornitore: 'K-100', valido_dal: giorno('2025-01-01') } });
   // amministratore con provvigioni responsabile: sostituisce (provvigioni.modifica) ed elimina (provvigioni.elimina + ruolo)
   await db.utenti.create({
     data: {

@@ -1,7 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { soggettiPerCodice } from './codici-fornitore';
 import { letturaConfig } from './impostazioni';
-import { fiscale, iso, fornitoreAbilitato, LINEA_RAPPRESENTANZA, type Linea } from './motore/dati';
+import { fiscale, iso, mandanteAbilitato, LINEA_RAPPRESENTANZA, type Linea } from './motore/dati';
 import { normalizzaPiva as pivaNormalizzata } from './soggetti';
 
 // F6-A3 (§6.5 punti 5–6, D-71): livello del documento, controlli fissi e proposta di abbinamento.
@@ -55,7 +55,7 @@ export interface RigaLetta {
 
 export interface Letto {
   tipo: string | null;
-  fornitore_id: bigint | null;
+  mandante_id: bigint | null;
   fornitore: string | null; // nome del fornitore letto (D-152: per i candidati dal CRM quando non è riconosciuto)
   numero: string | null;
   /** D-169: numero d'ordine del fornitore: per l'ordine è il suo numero, per proforma/conferma/fattura/nota il riferimento all'ordine. */
@@ -114,7 +114,7 @@ export interface PraticaOrdine {
   cliente: string | null;
   cliente_id: bigint;
   fornitore: string | null;
-  fornitore_id: bigint;
+  mandante_id: bigint;
   stato: string;
   data_ordine: string;
 }
@@ -159,7 +159,7 @@ export interface CandidatoSoggetto {
 /** D-106: cliente e fornitore riconosciuti ma senza agenzia valida alla data del documento. */
 export interface AgenziaMancante {
   cliente_id: bigint;
-  fornitore_id: bigint;
+  mandante_id: bigint;
   cliente: string | null;
   fornitore: string | null;
   codice_cliente: string | null;
@@ -220,7 +220,7 @@ export interface Proposta {
   /** D-204: documento già registrato (ordine/conferma/proforma) da poter sostituire; null per fattura e nota di credito. */
   doppio: DocumentoDoppio | null;
   /** D-236 §19: fornitore riconosciuto ma non abilitato alla linea: il documento non apre la pratica. */
-  fornitore_non_abilitato: { fornitore_id: bigint; fornitore: string | null; linea: string } | null;
+  fornitore_non_abilitato: { mandante_id: bigint; fornitore: string | null; linea: string } | null;
 }
 
 export interface Controllo {
@@ -248,15 +248,15 @@ export interface Valutazione {
 /** Letto dai campi di `documenti_campi` (valori testo) + tipo e fornitore già salvati sulla riga. */
 export async function lettoDaCampi(db: Db, documento_id: bigint): Promise<Letto> {
   const [d, campi] = await Promise.all([
-    db.documenti_in_arrivo.findUnique({ where: { id: documento_id }, select: { tipo: true, fornitore_id: true } }),
+    db.documenti_in_arrivo.findUnique({ where: { id: documento_id }, select: { tipo: true, mandante_id: true } }),
     db.documenti_campi.findMany({ where: { documento_id }, orderBy: { id: 'asc' } }),
   ]);
   // §6.5 punto 7, D-72: la correzione conta; si legge il valore finale quando c'è
   const m = new Map(campi.map((c) => [c.campo, c.valore_finale ?? c.valore_letto]));
-  return componiLetto(d?.tipo ?? null, d?.fornitore_id ?? null, m);
+  return componiLetto(d?.tipo ?? null, d?.mandante_id ?? null, m);
 }
 
-function componiLetto(tipo: string | null, fornitore_id: bigint | null, m: Map<string, string | null>): Letto {
+function componiLetto(tipo: string | null, mandante_id: bigint | null, m: Map<string, string | null>): Letto {
   const valore = (c: string) => m.get(c) ?? null;
   const righe: RigaLetta[] = [];
   for (let i = 0; ; i++) {
@@ -279,7 +279,7 @@ function componiLetto(tipo: string | null, fornitore_id: bigint | null, m: Map<s
     righe.push(r);
   }
   return {
-    tipo, fornitore_id, fornitore: valore('fornitore'),
+    tipo, mandante_id, fornitore: valore('fornitore'),
     numero: valore('numero'), numero_ordine_fornitore: valore('numero_ordine_fornitore'), data: dataValida(valore('data')), codice_cliente: valore('codice_cliente'), cliente: valore('cliente'), cliente_id: valore('cliente_id'), piva_cliente: valore('piva_cliente'), piva_fornitore: valore('piva_fornitore'), indirizzo_spedizione: valore('indirizzo_spedizione'), indirizzo_fatturazione: valore('indirizzo_fatturazione'),
     importo: num(valore('importo_totale')),
     mese: intero(valore('mese')), anno: intero(valore('anno')), riferimento_fattura: valore('riferimento_fattura'),
@@ -298,41 +298,49 @@ const importoDocumento = (l: Letto) =>
     ? round2(l.righe.reduce((s, r) => s + (r.provvigione ?? 0), 0))
     : round2(l.righe.reduce((s, r) => s + importoRigaLetta(r), 0));
 
-/* ---------- Fornitore per nome normalizzato ---------- */
+/* ---------- Mandante per P.IVA o nome normalizzato ---------- */
 /** Nome normalizzato (D-71): minuscole, senza accenti, punteggiatura e spazi ridotti. Le sigle societarie restano lettere. */
 export function normalizzaNome(s: string): string {
   return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 }
 
-/** Fornitore il cui nome (sul soggetto, D-224 §19) normalizzato coincide; nessun match o più di uno → null.
- *  Se il nome letto è troncato (il modello a volte perde una parola, D-71) si riprova senza le sigle
- *  societarie, accettando un nome contenuto nell'altro solo quando il match è unico. Niente distanza
- *  di modifica: resta un confronto per parole intere. */
-export async function risolviFornitore(db: Db, nome: string): Promise<{ fornitore_id: bigint } | null> {
+/** Mandante il cui cliente (D-243 §19, nome sul soggetto) coincide, cercato **prima per P.IVA** (il cliente
+ *  di Integra) e poi per ragione sociale normalizzata; nessun match o più di uno → null. Se il nome letto è
+ *  troncato (il modello a volte perde una parola, D-71) si riprova senza le sigle societarie, accettando un
+ *  nome contenuto nell'altro solo quando il match è unico. Niente distanza di modifica: resta un confronto
+ *  per parole intere. */
+export async function risolviMandante(db: Db, nome: string, piva?: string | null): Promise<{ mandante_id: bigint } | null> {
+  // D-243 §19: per P.IVA prima (D-229), mai a caso con P.IVA condivise (D-124).
+  const pn = normalizzaPiva(piva ?? '');
+  if (pn.length >= 11) {
+    const perPiva = await db.mandanti.findMany({ where: { cliente: { soggetto: { piva_numero: pn } } }, select: { id: true } });
+    if (perPiva.length === 1) return { mandante_id: perPiva[0].id };
+    if (perPiva.length > 1) return null;
+  }
   const t = normalizzaNome(nome ?? '');
   if (!t) return null;
-  // D-164: vocabolario imparato (l'operatore ha già scelto questo nome a mano per un fornitore)
-  const alias = await db.alias_letti.findUnique({ where: { tipo_nome_normalizzato: { tipo: 'fornitore', nome_normalizzato: t } } });
-  if (alias) return { fornitore_id: alias.ruolo_id };
-  const fornitori = await db.fornitori.findMany({ include: { soggetto: true } });
-  const esatti = fornitori.filter((f) => f.soggetto && normalizzaNome(f.soggetto.ragione_sociale) === t);
+  // D-164: vocabolario imparato (l'operatore ha già scelto questo nome a mano per un mandante)
+  const alias = await db.alias_letti.findUnique({ where: { tipo_nome_normalizzato: { tipo: 'mandante', nome_normalizzato: t } } });
+  if (alias) return { mandante_id: alias.ruolo_id };
+  const mandanti = await db.mandanti.findMany({ include: { cliente: { include: { soggetto: true } } } });
+  const esatti = mandanti.filter((m) => m.cliente.soggetto && normalizzaNome(m.cliente.soggetto.ragione_sociale) === t);
   const scelti = esatti.length ? esatti : [];
   if (!scelti.length) {
     const t2 = senzaSigle(nome);
     if (t2.length >= 3) {
-      const larga = fornitori.filter((f) => {
-        if (!f.soggetto) return false;
-        const n = senzaSigle(f.soggetto.ragione_sociale);
+      const larga = mandanti.filter((m) => {
+        if (!m.cliente.soggetto) return false;
+        const n = senzaSigle(m.cliente.soggetto.ragione_sociale);
         return n === t2 || n.startsWith(t2 + ' ') || t2.startsWith(n + ' ');
       });
-      if (larga.length === 1) return { fornitore_id: larga[0].id };
+      if (larga.length === 1) return { mandante_id: larga[0].id };
     }
     // D-164: somiglianza pg_trgm — un solo candidato sopra soglia, o il primo ben distaccato, si riconosce
-    const scelto = unicoPerDistacco(await fornitoriSimili(db, nome));
-    if (scelto) return { fornitore_id: scelto.fornitore_id };
+    const scelto = unicoPerDistacco(await mandantiSimili(db, nome));
+    if (scelto) return { mandante_id: scelto.mandante_id };
     return null;
   }
-  return scelti.length === 1 ? { fornitore_id: scelti[0].id } : null;
+  return scelti.length === 1 ? { mandante_id: scelti[0].id } : null;
 }
 
 /** Sigle societarie che il modello può saltare o aggiungere (D-71): fuori dal confronto del ripiego. */
@@ -343,7 +351,7 @@ const senzaSigle = (s: string) => normalizzaNome(s).split(' ').filter((p) => p &
 /** Salva (o aggiorna) il legame nome letto normalizzato → ruolo scelto. Si chiama quando l'operatore
  *  sceglie a mano un fornitore o un cliente (Correggi, Apri la pratica, scegli D-152): i documenti
  *  successivi con lo stesso nome letto si riconoscono subito, senza passare dalla somiglianza. */
-export async function ricordaAlias(tx: Db, tipo: 'fornitore' | 'cliente', nomeLetto: string | null, ruoloId: bigint, creato_da: bigint | null | undefined) {
+export async function ricordaAlias(tx: Db, tipo: 'mandante' | 'cliente', nomeLetto: string | null, ruoloId: bigint, creato_da: bigint | null | undefined) {
   const nome = normalizzaNome(nomeLetto ?? '').slice(0, 255);
   if (!nome || !ruoloId) return;
   const nome_letto = (nomeLetto ?? '').trim().slice(0, 255);
@@ -385,16 +393,18 @@ function unicoPerDistacco<T extends { sim: number }>(simili: T[]): T | null {
   return null;
 }
 
-/** Fornitori il cui nome somiglia a quello letto (pg_trgm), dal più simile, senza le sigle
- *  societarie dai due lati (D-164). D-224 §19: il nome sta sul soggetto. `nome` può essere il testo grezzo letto. */
-async function fornitoriSimili(db: Db, nome: string, limite = 10): Promise<{ fornitore_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]> {
+/** Mandanti il cui nome (sul cliente → soggetto) somiglia a quello letto (pg_trgm), dal più simile, senza le
+ *  sigle societarie dai due lati (D-164). D-243 §19: il mandante è un cliente, il nome sta sul soggetto.
+ *  `nome` può essere il testo grezzo letto. */
+async function mandantiSimili(db: Db, nome: string, limite = 10): Promise<{ mandante_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]> {
   const t = senzaSigle(nome);
   if (t.length < 3) return [];
-  return db.$queryRaw<{ fornitore_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]>`
-    SELECT f.id AS fornitore_id, s.ragione_sociale, s.piva_numero AS piva,
+  return db.$queryRaw<{ mandante_id: bigint; ragione_sociale: string; piva: string | null; sim: number }[]>`
+    SELECT m.id AS mandante_id, s.ragione_sociale, s.piva_numero AS piva,
            similarity(${t}, ${NOME_NETTO('s.ragione_sociale')}) AS sim
-    FROM fornitori f
-    JOIN soggetti s ON s.id = f.soggetto_id
+    FROM mandanti m
+    JOIN clienti c ON c.id = m.cliente_id
+    JOIN soggetti s ON s.id = c.soggetto_id
     WHERE similarity(${t}, ${NOME_NETTO('s.ragione_sociale')}) > ${SOGLIA_SIM}
     ORDER BY sim DESC
     LIMIT ${limite}`;
@@ -428,29 +438,29 @@ async function clientePerSomiglianza(db: Db, nome: string | null): Promise<{ cli
 async function agenziaPerCodice(db: Db, l: Letto): Promise<{
   cliente_id: bigint; cliente: string | null; codice: string; da_confermare: boolean; fornitore: string | null;
 } | null> {
-  if (l.fornitore_id == null || !l.codice_cliente) return null;
+  if (l.mandante_id == null || !l.codice_cliente) return null;
   const giorno = l.data ? new Date(l.data + 'T00:00:00Z') : new Date(); // oggi se manca (§6.5 punto 5)
   // D-227: il codice si risolve dal punto unico (codici_fornitore + archivio interscambio)
-  const soggetti = await soggettiPerCodice(db, l.fornitore_id, l.codice_cliente);
+  const soggetti = await soggettiPerCodice(db, l.mandante_id, l.codice_cliente);
   const padroni = [...new Set(soggetti.map((s) => s.cliente_id))];
   if (padroni.length !== 1) return null;
   const cliente = await db.clienti.findUnique({ where: { id: padroni[0] }, select: { soggetto: { select: { ragione_sociale: true } } } });
   // da_confermare e il codice canonico vengono dall'archivio interscambio, se c'è una riga valida alla data
   const a = await db.interscambio.findFirst({
     where: {
-      fornitore_id: l.fornitore_id,
+      mandante_id: l.mandante_id,
       codice_cliente_fornitore: { equals: l.codice_cliente, mode: 'insensitive' },
       valido_dal: { lte: giorno },
       OR: [{ valido_al: null }, { valido_al: { gt: giorno } }],
     },
-    select: { codice_cliente_fornitore: true, da_confermare: true, fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } } },
+    select: { codice_cliente_fornitore: true, da_confermare: true, mandante: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true } } } } } } },
   });
   return {
     cliente_id: padroni[0],
     cliente: cliente?.soggetto?.ragione_sociale ?? null,
     codice: a?.codice_cliente_fornitore ?? l.codice_cliente,
     da_confermare: a?.da_confermare ?? false,
-    fornitore: a?.fornitore.soggetto?.ragione_sociale ?? null,
+    fornitore: a?.mandante?.cliente?.soggetto?.ragione_sociale ?? null,
   };
 }
 
@@ -481,8 +491,8 @@ async function disambiguaPerIndirizzo(
  *  cliente (o alla sede, poi al cliente padrone). Un solo cliente → abbinamento automatico; più clienti
  *  con lo stesso codice → decide l'indirizzo di spedizione, altrimenti resta ambiguo (si chiede). */
 async function abbinamentoPerCodice(db: Db, l: Letto): Promise<Abbinamento | null> {
-  if (l.fornitore_id == null || !l.codice_cliente) return null;
-  const soggetti = await soggettiPerCodice(db, l.fornitore_id, l.codice_cliente);
+  if (l.mandante_id == null || !l.codice_cliente) return null;
+  const soggetti = await soggettiPerCodice(db, l.mandante_id, l.codice_cliente);
   const padroni = [...new Set(soggetti.map((s) => s.cliente_id))];
   const scelto = padroni.length === 1 ? { cliente_id: padroni[0] }
     : padroni.length > 1 ? await disambiguaPerIndirizzo(db, soggetti, l.indirizzo_spedizione)
@@ -504,7 +514,7 @@ export type EsitoCodice =
   | { stato: 'da_confermare'; cliente: string | null };
 
 export async function esitoCodiceCliente(db: Db, l: Letto, associato: bigint | null): Promise<EsitoCodice> {
-  if (!l.codice_cliente || l.fornitore_id == null) return { stato: 'assente' };
+  if (!l.codice_cliente || l.mandante_id == null) return { stato: 'assente' };
   const a = await agenziaPerCodice(db, l);
   if (!a) return { stato: 'senza_agenzia' };
   if (a.da_confermare) return { stato: 'da_confermare', cliente: a.cliente };
@@ -561,25 +571,26 @@ export async function riconosciCliente(db: Db, l: Letto): Promise<{ cliente_id: 
 async function candidatiFornitoreCrm(db: Db, nome: string): Promise<CandidatoSoggetto[]> {
   const t = normalizzaNome(nome ?? '');
   if (!t) return [];
-  const fornitori = await db.fornitori.findMany({ include: { soggetto: true } });
+  const fornitori = await db.mandanti.findMany({ include: { cliente: { include: { soggetto: true } } } });
   const t2 = senzaSigle(nome);
   const visti = new Set<bigint>();
   const out: CandidatoSoggetto[] = [];
   for (const f of fornitori) {
-    if (!f.soggetto) continue;
-    const n = normalizzaNome(f.soggetto.ragione_sociale);
-    const sn = senzaSigle(f.soggetto.ragione_sociale);
+    const s = f.cliente.soggetto;
+    if (!s) continue;
+    const n = normalizzaNome(s.ragione_sociale);
+    const sn = senzaSigle(s.ragione_sociale);
     const simile = n === t || (t2.length >= 3 && sn.length >= 3 && (sn === t2 || sn.startsWith(t2 + ' ') || t2.startsWith(sn + ' ')));
     if (simile && !visti.has(f.id)) {
       visti.add(f.id);
-      out.push({ fonte: 'crm', id: String(f.id), ragione_sociale: f.soggetto.ragione_sociale, piva: f.soggetto.piva_numero ?? null, citta: null, motivo: 'nome simile' });
+      out.push({ fonte: 'crm', id: String(f.id), ragione_sociale: s.ragione_sociale, piva: s.piva_numero ?? null, citta: null, motivo: 'nome simile' });
     }
   }
   // D-164: i nomi solo simili (una lettera diversa) si propongono con il punteggio, mai una scelta a caso
-  for (const s of await fornitoriSimili(db, nome)) {
-    if (visti.has(s.fornitore_id)) continue;
-    visti.add(s.fornitore_id);
-    out.push({ fonte: 'crm', id: String(s.fornitore_id), ragione_sociale: s.ragione_sociale, piva: s.piva, citta: null, motivo: 'nome simile', punteggio: Number(s.sim) });
+  for (const s of await mandantiSimili(db, nome)) {
+    if (visti.has(s.mandante_id)) continue;
+    visti.add(s.mandante_id);
+    out.push({ fonte: 'crm', id: String(s.mandante_id), ragione_sociale: s.ragione_sociale, piva: s.piva, citta: null, motivo: 'nome simile', punteggio: Number(s.sim) });
   }
   return out.slice(0, 10);
 }
@@ -610,10 +621,10 @@ const candidatoIntegra = (x: RigaIntegra): CandidatoSoggetto => ({ fonte: 'integ
 const ENTRA_IN_PRATICA = new Set(['ordine', 'conferma', 'proforma', 'fattura', 'nota_credito']);
 
 /** Interscambio (agenzia) valido alla data del documento: lo stesso controllo di `documenti.ts` (D-106). */
-async function agenziaValida(db: Db, cliente_id: bigint, fornitore_id: bigint, data: string | null): Promise<boolean> {
+async function agenziaValida(db: Db, cliente_id: bigint, mandante_id: bigint, data: string | null): Promise<boolean> {
   const giorno = data ? new Date(data + 'T00:00:00Z') : new Date();
   const a = await db.interscambio.findFirst({
-    where: { cliente_id, fornitore_id, valido_dal: { lte: giorno }, OR: [{ valido_al: null }, { valido_al: { gt: giorno } }] },
+    where: { cliente_id, mandante_id, valido_dal: { lte: giorno }, OR: [{ valido_al: null }, { valido_al: { gt: giorno } }] },
     select: { id: true },
   });
   return !!a;
@@ -622,15 +633,15 @@ async function agenziaValida(db: Db, cliente_id: bigint, fornitore_id: bigint, d
 /** Se cliente e fornitore sono riconosciuti ma non c'è un'agenzia valida alla data, i dati per agire
  *  (D-106); altrimenti null. `cliente` viene dall'abbinamento per codice o dalla P.IVA/ragione sociale. */
 async function agenziaMancante(db: Db, l: Letto, ab: Abbinamento | null, riconosciuto: { cliente_id: bigint; ragione: string | null } | null): Promise<AgenziaMancante | null> {
-  if (!ENTRA_IN_PRATICA.has(l.tipo ?? '') || l.fornitore_id == null) return null;
+  if (!ENTRA_IN_PRATICA.has(l.tipo ?? '') || l.mandante_id == null) return null;
   const cliente_id = ab?.cliente_id ?? riconosciuto?.cliente_id ?? null;
   if (cliente_id == null) return null;
-  if (await agenziaValida(db, cliente_id, l.fornitore_id, l.data)) return null;
-  const f = await db.fornitori.findUnique({ where: { id: l.fornitore_id }, include: { soggetto: true } });
+  if (await agenziaValida(db, cliente_id, l.mandante_id, l.data)) return null;
+  const f = await db.mandanti.findUnique({ where: { id: l.mandante_id }, include: { cliente: { include: { soggetto: true } } } });
   return {
-    cliente_id, fornitore_id: l.fornitore_id,
+    cliente_id, mandante_id: l.mandante_id,
     cliente: ab?.cliente ?? riconosciuto?.ragione ?? null,
-    fornitore: f?.soggetto?.ragione_sociale ?? null,
+    fornitore: f?.cliente?.soggetto?.ragione_sociale ?? null,
     codice_cliente: l.codice_cliente, data: l.data,
   };
 }
@@ -639,7 +650,7 @@ async function agenziaMancante(db: Db, l: Letto, ab: Abbinamento | null, riconos
 export interface RigaAgenzia {
   id: bigint;
   tipo: string | null;
-  fornitore_id: bigint | null;
+  mandante_id: bigint | null;
   fornitore?: string | null;
   data: string | null;
   codice_cliente: string | null;
@@ -652,35 +663,35 @@ export interface RigaAgenzia {
  *  arrivano da `elenco`, che li legge una volta sola per le tre funzioni (R1-11). */
 export async function mancaAgenziaRighe(db: Db, righe: RigaAgenzia[], clienti: ClienteConCorrente[]): Promise<Set<bigint>> {
   const manca = new Set<bigint>();
-  const rilevanti = righe.filter((r) => ENTRA_IN_PRATICA.has(r.tipo ?? '') && r.fornitore_id != null);
+  const rilevanti = righe.filter((r) => ENTRA_IN_PRATICA.has(r.tipo ?? '') && r.mandante_id != null);
   if (!rilevanti.length) return manca;
-  const fornitori = [...new Set(rilevanti.map((r) => r.fornitore_id!))];
+  const fornitori = [...new Set(rilevanti.map((r) => r.mandante_id!))];
   const interscambi = await db.interscambio.findMany({
-    where: { fornitore_id: { in: fornitori } },
-    select: { cliente_id: true, fornitore_id: true, codice_cliente_fornitore: true, valido_dal: true, valido_al: true },
+    where: { mandante_id: { in: fornitori } },
+    select: { cliente_id: true, mandante_id: true, codice_cliente_fornitore: true, valido_dal: true, valido_al: true },
   });
   const valida = (a: { valido_dal: Date; valido_al: Date | null }, giorno: Date) =>
     a.valido_dal <= giorno && (a.valido_al == null || a.valido_al > giorno);
   const giornoDi = (data: string | null) => (/^\d{4}-\d{2}-\d{2}$/.test(data ?? '') ? new Date(data + 'T00:00:00Z') : new Date());
   for (const r of rilevanti) {
-    const f = r.fornitore_id!;
+    const f = r.mandante_id!;
     const giorno = giornoDi(r.data);
     // via codice cliente (interscambio): se c'è, l'agenzia esiste → niente pillola
     const perCodice = r.codice_cliente
-      ? interscambi.find((a) => a.fornitore_id === f && a.codice_cliente_fornitore != null
+      ? interscambi.find((a) => a.mandante_id === f && a.codice_cliente_fornitore != null
           && a.codice_cliente_fornitore.toLowerCase() === r.codice_cliente!.toLowerCase() && valida(a, giorno))
       : null;
     if (perCodice) continue;
     const cli = riconosciClienteDai(clienti as ClienteConCorrente[], r.piva_cliente, r.cliente);
     if (!cli) continue; // cliente non riconosciuto: la proposta non è manca_agenzia
-    if (!interscambi.some((a) => a.cliente_id === cli.cliente_id && a.fornitore_id === f && valida(a, giorno))) manca.add(r.id);
+    if (!interscambi.some((a) => a.cliente_id === cli.cliente_id && a.mandante_id === f && valida(a, giorno))) manca.add(r.id);
   }
   return manca;
 }
 
 /** D-112: fra le righe già senza agenzia, quelle con la coppia (fornitore, codice cliente) nello storico
  *  **senza** subagente → pillola «Non rappresentato» al posto di «Manca l'agenzia». Si confronta il nome
- *  normalizzato del fornitore, non `fornitore_id`: nello storico quegli id sono NULL finché un soggetto non
+ *  normalizzato del fornitore, non `mandante_id`: nello storico quegli id sono NULL finché un soggetto non
  *  viene collegato, e la pillola deve funzionare prima. Una query di storico per pagina (V12). */
 export async function mancaRappresentanzaRighe(db: Db, righe: RigaAgenzia[], senzaAgenzia: Set<bigint>): Promise<Set<bigint>> {
   const out = new Set<bigint>();
@@ -717,10 +728,10 @@ async function praticaPerOrdine(db: Db, l: Letto): Promise<PraticaOrdine[]> {
   const numero = (l.numero_ordine_fornitore ?? '').trim();
   if (!numero) return [];
   const pratiche = await db.ordini_fornitore_testata.findMany({
-    where: { numero_ordine_fornitore: numero, annullata_il: null, ...(l.fornitore_id != null ? { fornitore_id: l.fornitore_id } : {}) }, // D-207: una pratica annullata non si abbina da sola
+    where: { numero_ordine_fornitore: numero, annullata_il: null, ...(l.mandante_id != null ? { mandante_id: l.mandante_id } : {}) }, // D-207: una pratica annullata non si abbina da sola
     select: {
-      id: true, numero_ordine: true, numero_ordine_fornitore: true, fornitore_id: true, cliente_id: true, stato: true, data_ordine: true,
-      fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } },
+      id: true, numero_ordine: true, numero_ordine_fornitore: true, mandante_id: true, cliente_id: true, stato: true, data_ordine: true,
+      mandante: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true } } } } } },
       cliente: { select: { soggetto: { select: { ragione_sociale: true } } } },
     },
     orderBy: { id: 'asc' },
@@ -728,7 +739,7 @@ async function praticaPerOrdine(db: Db, l: Letto): Promise<PraticaOrdine[]> {
   return pratiche.map((p) => ({
     id: String(p.id), numero: p.numero_ordine, numero_ordine_fornitore: p.numero_ordine_fornitore ?? numero,
     cliente: p.cliente?.soggetto?.ragione_sociale ?? null, cliente_id: p.cliente_id,
-    fornitore: p.fornitore?.soggetto?.ragione_sociale ?? null, fornitore_id: p.fornitore_id,
+    fornitore: p.mandante?.cliente?.soggetto?.ragione_sociale ?? null, mandante_id: p.mandante_id,
     stato: p.stato, data_ordine: iso(p.data_ordine),
   }));
 }
@@ -739,7 +750,7 @@ export async function annullataPerOrdine(db: Db, l: Letto): Promise<{ numero_ord
   const numero = (l.numero_ordine_fornitore ?? '').trim();
   if (!numero) return null;
   return db.ordini_fornitore_testata.findFirst({
-    where: { numero_ordine_fornitore: numero, annullata_il: { not: null }, ...(l.fornitore_id != null ? { fornitore_id: l.fornitore_id } : {}) },
+    where: { numero_ordine_fornitore: numero, annullata_il: { not: null }, ...(l.mandante_id != null ? { mandante_id: l.mandante_id } : {}) },
     select: { numero_ordine: true },
   });
 }
@@ -749,7 +760,7 @@ export async function annullataPerOrdine(db: Db, l: Letto): Promise<{ numero_ord
  *  permette di dirlo (in quel caso non si abbina il cliente da solo, resta un punto da controllare). */
 async function clienteCoincideOrdine(db: Db, l: Letto, p: PraticaOrdine): Promise<boolean | null> {
   // 1. codice cliente del fornitore → agenzia → cliente, confrontato con il cliente della pratica
-  if (l.fornitore_id != null && l.codice_cliente) {
+  if (l.mandante_id != null && l.codice_cliente) {
     const a = await agenziaPerCodice(db, l);
     if (a) return a.cliente_id === p.cliente_id;
   }
@@ -815,12 +826,12 @@ const CON_PROP = {
  *  in un altro anno su una pratica già chiusa non è un candidato. Usata dalla proposta (esito `doppio`)
  *  e dalla rotta di sostituzione, così entrambe indicano lo stesso documento. */
 export async function candidatiDoppio(db: Db, l: Letto, tipo: string): Promise<DocumentoDoppio[]> {
-  if (l.fornitore_id == null || !l.numero) return [];
+  if (l.mandante_id == null || !l.numero) return [];
   const numero = l.numero;
   const g = await db.ordini_fornitore_documenti.findMany({
     where: {
       tipo, numero,
-      testata: { fornitore_id: l.fornitore_id, documenti: { none: { OR: [{ congelato_il: { not: null } }, { liquidazione_id: { not: null } }] } } },
+      testata: { mandante_id: l.mandante_id, documenti: { none: { OR: [{ congelato_il: { not: null } }, { liquidazione_id: { not: null } }] } } },
     },
     select: {
       id: true, data: true, importo: true, testata_id: true,
@@ -853,17 +864,17 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
   // base della risposta: i campi nuovi (D-111/D-112) sono null finché un esito non li riempie
   const base: Proposta = { esito: 'nessuno', candidati: [], importo: imp, abbinamento: null, cliente_riconosciuto: null, agenzia_mancante: null, fornitore_da_integra: null, cliente_da_integra: null, manca_rappresentanza: null, candidati_fornitore: [], candidati_cliente: [], integra_non_raggiungibile: !!contesto.integra_non_raggiungibile, pratica_ordine: null, doppio: null, fornitore_non_abilitato: null };
   if (l.tipo === 'bollettino') {
-    const gia = l.fornitore_id != null && l.mese != null && l.anno != null
-      ? await db.bollettini_testata.findFirst({ where: { fornitore_id: l.fornitore_id, mese: l.mese, anno: l.anno }, select: { id: true } })
+    const gia = l.mandante_id != null && l.mese != null && l.anno != null
+      ? await db.bollettini_testata.findFirst({ where: { mandante_id: l.mandante_id, mese: l.mese, anno: l.anno }, select: { id: true } })
       : null;
     return { ...base, esito: gia ? 'doppio' : 'bollettino' };
   }
 
   // D-164: il fornitore si ri-risolve a ogni apertura (vocabolario + somiglianza): i documenti letti
   // prima del riconoscimento furbo, o con un nome storpiato, si riconoscono senza rileggere il file.
-  if (l.fornitore_id == null && l.fornitore) {
-    const f = await risolviFornitore(db, l.fornitore);
-    if (f) l = { ...l, fornitore_id: f.fornitore_id };
+  if (l.mandante_id == null && l.fornitore) {
+    const f = await risolviMandante(db, l.fornitore, l.piva_fornitore);
+    if (f) l = { ...l, mandante_id: f.mandante_id };
   }
 
   // D-169: il numero d'ordine del fornitore è il primo aggancio, prima di tutto il resto. Per proforma,
@@ -891,7 +902,7 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
 
   // D-152: fornitore non in anagrafica → candidati dal CRM (nome) e da Integra; una sola riga di
   // Integra senza candidati CRM resta l'import certo di oggi (D-111); mai una scelta a caso (D-111).
-  if (l.fornitore_id == null) {
+  if (l.mandante_id == null) {
     const c = (contesto.fornitore_su_integra ?? []).filter((x) => x.id_integra != null);
     const crm = await candidatiFornitoreCrm(db, l.fornitore ?? '');
     if (crm.length === 0 && c.length === 1) {
@@ -935,7 +946,7 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
   const clienteDaIntegra = async (): Promise<Proposta | null> => {
     if (l.tipo === 'pagamento') return null; // un pagamento non crea la pratica: serve solo quella da saldare
 
-    if (l.fornitore_id == null || ab != null || cliente_riconosciuto != null) return null;
+    if (l.mandante_id == null || ab != null || cliente_riconosciuto != null) return null;
     if (coppiaCon) {
       return { ...base, esito: 'cliente_da_integra', cliente_da_integra: { id_integra: null, ragione_sociale: coppiaCon.cliente_ragione_sociale, piva: coppiaCon.cliente_piva, subagente: coppiaCon.subagente_nome, sconto: coppiaCon.sconto } };
     }
@@ -960,11 +971,11 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
     // non sul numero della pratica (che il CRM genera OF/AAAA/NNN, D-60)
     const doppio = await doppioDocumento(db, l, 'ordine');
     if (doppio) return { ...base, esito: 'doppio', abbinamento: ab, cliente_riconosciuto, doppio };
-    // D-236 §19: fornitore non abilitato alla linea → il documento non apre la pratica (il doppione
-    // di un ordine già registrato resta visibile, non crea niente)
-    if (l.fornitore_id != null && !(await fornitoreAbilitato(db, l.fornitore_id, linea))) {
-      const f = await db.fornitori.findUnique({ where: { id: l.fornitore_id }, include: { soggetto: true } });
-      return { ...base, esito: 'fornitore_non_abilitato', fornitore_non_abilitato: { fornitore_id: l.fornitore_id, fornitore: f?.soggetto?.ragione_sociale ?? null, linea } };
+    // D-243 §19: mandante non abilitato (cliente non in `mandanti` o disattivato) → il documento non apre
+    // la pratica (il doppione di un ordine già registrato resta visibile, non crea niente)
+    if (l.mandante_id != null && !(await mandanteAbilitato(db, l.mandante_id))) {
+      const m = await db.mandanti.findUnique({ where: { id: l.mandante_id }, include: { cliente: { include: { soggetto: true } } } });
+      return { ...base, esito: 'fornitore_non_abilitato', fornitore_non_abilitato: { mandante_id: l.mandante_id, fornitore: m?.cliente.soggetto?.ragione_sociale ?? null, linea } };
     }
     const cd = await clienteDaIntegra();
     if (cd) return cd;
@@ -984,8 +995,8 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
     return { ...base, esito: 'nessuno', abbinamento: ab, cliente_riconosciuto };
   }
   // una fattura già registrata in una pratica è un doppione
-  if (l.tipo === 'fattura' && l.fornitore_id != null && l.numero) {
-    const gia = await db.ordini_fornitore_documenti.findFirst({ where: { tipo: 'fattura', numero: l.numero, testata: { fornitore_id: l.fornitore_id } }, select: { id: true } });
+  if (l.tipo === 'fattura' && l.mandante_id != null && l.numero) {
+    const gia = await db.ordini_fornitore_documenti.findFirst({ where: { tipo: 'fattura', numero: l.numero, testata: { mandante_id: l.mandante_id } }, select: { id: true } });
     if (gia) return { ...base, esito: 'doppio', abbinamento: ab, cliente_riconosciuto: null };
   }
 
@@ -1010,9 +1021,9 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
   }
 
   const codiciDoc = l.righe.map((r) => r.codice).filter((c): c is string => !!c);
-  const testate = l.fornitore_id != null
+  const testate = l.mandante_id != null
     ? await db.ordini_fornitore_testata.findMany({
-      where: { fornitore_id: l.fornitore_id, ...(clienteTestate != null ? { cliente_id: clienteTestate } : {}) },
+      where: { mandante_id: l.mandante_id, ...(clienteTestate != null ? { cliente_id: clienteTestate } : {}) },
       include: CON_PROP,
     })
     : [];
@@ -1092,11 +1103,11 @@ const normalizzaCodice = (c: string) => c.replace(/\s+/g, '');
 
 export async function controlliFissi(db: Db, l: Letto, proposta: Proposta): Promise<Controllo[]> {
   const out: Controllo[] = [];
-  const f = l.fornitore_id != null;
+  const f = l.mandante_id != null;
 
   if (l.tipo === 'bollettino') {
     if (f && l.mese != null && l.anno != null
-      && await db.bollettini_testata.findFirst({ where: { fornitore_id: l.fornitore_id!, mese: l.mese, anno: l.anno }, select: { id: true } })) {
+      && await db.bollettini_testata.findFirst({ where: { mandante_id: l.mandante_id!, mese: l.mese, anno: l.anno }, select: { id: true } })) {
       out.push({ codice: 'bollettino', campo: 'mese', testo: 'Bollettino già registrato per questo fornitore e mese', grave: true, gruppo: 'lettura' });
     }
     return out; // gli altri controlli non valgono per il bollettino

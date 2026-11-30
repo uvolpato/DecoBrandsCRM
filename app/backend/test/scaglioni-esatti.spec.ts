@@ -17,14 +17,14 @@ const documento = (tipo: string, numero: string, data: string, importo: number, 
   ({ id: numero, tipo, numero, data, importo: dec(importo), fattura_id: null, liquidazione_id: null, incasso: null, solleciti: 0, sollecitata_il: null, correzione: null, calcolo: null, congelato_il: null, righe });
 
 const pratica = (righeFattura: any[] = []): any => ({
-  id: 'p1', numero: 'OF/2026/999', fornitore_id: 'f1', cliente_id: 'c1', data: '2026-01-01',
+  id: 'p1', numero: 'OF/2026/999', mandante_id: 'f1', cliente_id: 'c1', data: '2026-01-01',
   raggruppamento: null, ordini: [], conferme: [], proforma: [], pagamenti: [],
   righe: { ordine: [], conferma: [], fattura: righeFattura },
   documenti: [],
 });
 
 const sc = (sconto: number, pct_agente: number, pct_sub: number) =>
-  ({ id: `s-${sconto}`, fornitore_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
+  ({ id: `s-${sconto}`, mandante_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
 
 /** Soglie della regola: 0/1/5/10 → 15/7/15/15. */
 const SCAGLIONI = [sc(0, 15, 8), sc(1, 7, 3), sc(5, 15, 8), sc(10, 15, 8)];
@@ -37,7 +37,7 @@ const S = (esatti: boolean): any => ({
   clienti: new Map([['c1', { id: 'c1', nome: 'C', piva: null }]]),
   subagenti: new Map([['s1', { id: 's1', nome: 'S', attivo: true }]]),
   eccezioni: [],
-  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
   bollettini: [], liquidazioni_chiuse: [], pratiche: [], fotografie: new Map(),
 });
 
@@ -131,7 +131,7 @@ describe('scaglioni esatti (D-200)', () => {
 // dei documenti (somma dei gruppi), non la percentuale unica dello sconto medio (D-199, V12).
 describe('riepilogo pratica: presa effettiva in modalità riga (D-199)', () => {
   const scRiga = (sconto: number, pct_agente: number, pct_sub: number) =>
-    ({ id: `s-${sconto}`, fornitore_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
+    ({ id: `s-${sconto}`, mandante_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
   // scaglioni 0 → 15/8, 10 → 10/5 (da soglia in su)
   const SCAGLIONI_RIGA = [scRiga(0, 15, 8), scRiga(10, 10, 5)];
   const Sriga = (): any => ({
@@ -139,7 +139,7 @@ describe('riepilogo pratica: presa effettiva in modalità riga (D-199)', () => {
     fornitori: new Map([['f1', { id: 'f1', nome: 'F', maturazione: 'fatturato', giorni_conferma: 30, giorno_bollettino: 10, giorni_incasso: 60, spese_base_provvigione: false, raggruppamento: 'riga', scaglioni_esatti: false }]]),
     clienti: new Map([['c1', { id: 'c1', nome: 'C', piva: null }]]),
     subagenti: new Map([['s1', { id: 's1', nome: 'S', attivo: true }]]),
-    eccezioni: [], interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+    eccezioni: [], interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
     bollettini: [], liquidazioni_chiuse: [], pratiche: [], fotografie: new Map(),
   });
 

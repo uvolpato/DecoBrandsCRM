@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { importaRigheDalPdf } from './bollettino';
-import { type Linea, LINEE, LINEA_RAPPRESENTANZA, colonnaAbilitato, giornoRoma } from './motore/dati';
+import { type Linea, LINEE, LINEA_RAPPRESENTANZA, giornoRoma } from './motore/dati';
 import { PrismaService } from './prisma.service';
 import { logEvent } from './registro';
 
@@ -31,7 +31,7 @@ class FiltroBollettini {
 }
 
 class CaricaBollettino {
-  @IsInt() @Min(1) fornitore_id!: number;
+  @IsInt() @Min(1) mandante_id!: number;
   @IsInt() @Min(2000) @Max(2100) anno!: number;
   @IsInt() @Min(1) @Max(12) mese!: number;
   @IsOptional() @IsInt() @Min(1) arrivo_id?: number; // PDF già passato da POST /api/documenti/carica
@@ -39,7 +39,7 @@ class CaricaBollettino {
 }
 
 type CellaDb = {
-  fornitore_id: bigint; fornitore: string; tipo_provvigione: string;
+  mandante_id: bigint; fornitore: string; tipo_provvigione: string;
   chiave: string; anno: number; mese: number; fine: string;
   bollettino_id: bigint | null; stato: string | null;
   importo: Prisma.Decimal | null; documenti: boolean; entro: string;
@@ -70,9 +70,7 @@ export class BollettiniController {
     const al = q.al ?? fine;
     const da = mese(al, -(MESI - 1));
     const fornitori = q.fornitori ? q.fornitori.split(',').map((x) => BigInt(x)) : [];
-    const filtro = fornitori.length ? Prisma.sql`AND f.id IN (${Prisma.join(fornitori)})` : Prisma.empty;
-    // D-236 §19: solo i fornitori abilitati alla linea
-    const abilitato = Prisma.raw(colonnaAbilitato(linea));
+    const filtro = fornitori.length ? Prisma.sql`AND m.id IN (${Prisma.join(fornitori)})` : Prisma.empty;
 
     const righe = await this.db.$queryRaw<CellaDb[]>`
       WITH periodi AS (
@@ -81,21 +79,22 @@ export class BollettiniController {
                extract(year FROM g)::int AS anno, extract(month FROM g)::int AS mese
         FROM generate_series(${da + '-01'}::date, ${al + '-01'}::date, interval '1 month') g
       )
-      SELECT f.id AS fornitore_id, coalesce(s.ragione_sociale, '') AS fornitore, f.tipo_provvigione,
+      SELECT m.id AS mandante_id, coalesce(s.ragione_sociale, '') AS fornitore, m.tipo_provvigione,
              p.chiave, p.anno, p.mese, to_char(p.fine, 'YYYY-MM-DD') AS fine,
              b.id AS bollettino_id, b.stato,
              (SELECT coalesce(sum(r.importo_riconosciuto), 0) FROM bollettini_righe r WHERE r.testata_id = b.id) AS importo,
              EXISTS (SELECT 1 FROM ordini_fornitore_documenti d
                      JOIN ordini_fornitore_testata t ON t.id = d.testata_id
-                     WHERE t.fornitore_id = f.id AND t.linea = ${linea} AND d.tipo IN ('fattura', 'nota_credito')
+                     WHERE t.mandante_id = m.id AND t.linea = ${linea} AND d.tipo IN ('fattura', 'nota_credito')
                        AND d.data BETWEEN p.inizio AND p.fine) AS documenti,
              to_char(p.inizio + interval '1 month'
-                     + (least(28, greatest(1, f.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro
-      FROM fornitori f
-      JOIN soggetti s ON s.id = f.soggetto_id
+                     + (least(28, greatest(1, m.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro
+      FROM mandanti m
+      JOIN clienti c ON c.id = m.cliente_id
+      JOIN soggetti s ON s.id = c.soggetto_id
       CROSS JOIN periodi p
-      LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
-      WHERE f.attivo AND f.${abilitato} ${filtro}
+      LEFT JOIN bollettini_testata b ON b.mandante_id = m.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
+      WHERE m.attivo ${filtro}
       ORDER BY s.ragione_sociale, p.chiave`;
 
     // stato della cella (§5.6, D-03): bollettino arrivato, mese in corso, nessun documento, atteso o in ritardo
@@ -105,7 +104,7 @@ export class BollettiniController {
 
     const perFornitore = new Map<string, { id: string; fornitore: string; maturazione: string; celle: unknown[]; dafare: boolean }>();
     for (const r of righe) {
-      const id = String(r.fornitore_id);
+      const id = String(r.mandante_id);
       let f = perFornitore.get(id);
       if (!f) {
         f = { id, fornitore: r.fornitore, maturazione: r.tipo_provvigione, celle: [], dafare: false };
@@ -139,18 +138,20 @@ export class BollettiniController {
   @Richiede('provvigioni.modifica')
   async carica(@Req() req: Request, @Body() b: CaricaBollettino) {
     const ctx = contesto(req);
-    const fornitore_id = BigInt(b.fornitore_id);
+    const mandante_id = BigInt(b.mandante_id);
     const arrivo_id = b.arrivo_id == null ? null : BigInt(b.arrivo_id);
     let id: bigint;
     try {
       id = await this.db.$transaction(async (tx) => {
         // blocchi in ordine fisso (D-51, D-54): prima il fornitore, poi il documento in arrivo
         const [f] = await tx.$queryRaw<{ id: bigint; fornitore: string }[]>`
-          SELECT f.id, coalesce(s.ragione_sociale, '') AS fornitore
-          FROM fornitori f JOIN soggetti s ON s.id = f.soggetto_id
-          WHERE f.id = ${fornitore_id}
-          FOR UPDATE OF f`;
-        if (!f) throw new NotFoundException('Fornitore non trovato');
+          SELECT m.id, coalesce(s.ragione_sociale, '') AS fornitore
+          FROM mandanti m
+          JOIN clienti c ON c.id = m.cliente_id
+          JOIN soggetti s ON s.id = c.soggetto_id
+          WHERE m.id = ${mandante_id}
+          FOR UPDATE OF m`;
+        if (!f) throw new NotFoundException('Mandante non trovato');
 
         let file_nome: string | null = null;
         if (arrivo_id) {
@@ -163,12 +164,12 @@ export class BollettiniController {
         }
 
         const gia = await tx.bollettini_testata.findUnique({
-          where: { fornitore_id_linea_mese_anno: { fornitore_id, linea: b.linea ?? LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno } }, select: { id: true },
+          where: { mandante_id_linea_mese_anno: { mandante_id, linea: b.linea ?? LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno } }, select: { id: true },
         });
         if (gia) throw new ConflictException(`Il bollettino di ${b.mese}/${b.anno} di ${f.fornitore} c'è già: aprilo per verificarlo`);
 
         const t = await tx.bollettini_testata.create({
-          data: { fornitore_id, linea: b.linea ?? LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno }, // D-226 §19: predefinito Rappresentanza
+          data: { mandante_id, linea: b.linea ?? LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno }, // D-226 §19: predefinito Rappresentanza
         });
         // D-140: il PDF legato al bollettino del suo fornitore e mese è «abbinato», come quello di una pratica:
         // «da controllare» si conta con lo stato, senza filtri a parte
@@ -177,7 +178,7 @@ export class BollettiniController {
         if (arrivo_id) await importaRigheDalPdf(tx, t.id, arrivo_id);
         await logEvent(tx, {
           tipo: 'crud', azione: 'create', entita: 'bollettino', entita_id: t.id, esito: 'successo',
-          dettaglio: { etichetta: `${b.mese}/${b.anno} · ${f.fornitore}`, fornitore_id: String(fornitore_id), mese: b.mese, anno: b.anno, file_nome },
+          dettaglio: { etichetta: `${b.mese}/${b.anno} · ${f.fornitore}`, mandante_id: String(mandante_id), mese: b.mese, anno: b.anno, file_nome },
         }, ctx);
         return t.id;
       });

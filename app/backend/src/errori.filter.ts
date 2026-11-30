@@ -27,7 +27,7 @@ const NOME_CAMPO: Record<string, string> = {
   numero: 'Numero', data: 'Data', importo: 'Importo', importo_totale: 'Importo', tipo: 'Tipo',
   note: 'Note', motivo: 'Motivo', valore: 'Valore', codice: 'Codice', nome: 'Nome', cognome: 'Cognome',
   email: 'Email', utente: 'Utente', password: 'Password', mese: 'Mese', anno: 'Anno',
-  cliente: 'Cliente', fornitore: 'Fornitore', cliente_id: 'Cliente', fornitore_id: 'Fornitore',
+  cliente: 'Cliente', fornitore: 'Fornitore', cliente_id: 'Cliente', mandante_id: 'Mandante',
   codice_cliente: 'Codice cliente', piva_cliente: 'P.IVA cliente', piva_fornitore: 'P.IVA fornitore',
   riferimento_fattura: 'Fattura stornata', numero_ordine_fornitore: 'Ordine fornitore',
   pratica_id: 'Pratica', subagente_id: 'Subagente', fattura_id: 'Fattura', ragione_sociale: 'Ragione sociale',

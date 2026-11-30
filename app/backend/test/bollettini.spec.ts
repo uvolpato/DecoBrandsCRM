@@ -51,7 +51,7 @@ const statoApi = (x: string) => x === 'da_verificare' || x === 'pronto' ? 'arriv
   : x === 'mancante' ? 'ritardo' : x === 'non_atteso' ? 'nessuno' : x;
 const somma = (b: any) => M.r2(b.righe.reduce((s: number, r: any) => s + r.importo, 0));
 const fornitoreId = async (inizio: string) =>
-  (await db.fornitori.findFirstOrThrow({ where: { soggetto: { ragione_sociale: { startsWith: inizio } } } })).id;
+  (await db.mandanti.findFirstOrThrow({ where: { cliente: { soggetto: { ragione_sociale: { startsWith: inizio  } } } } })).id;
 
 beforeAll(async () => {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -128,8 +128,8 @@ describe('GET /api/bollettini', () => {
     expect(b.al).toBe(oggi);
     expect(b.colonne[b.colonne.length - 1]).toBe(oggi);
     const con = new Set((await db.bollettini_testata.findMany({
-      where: { anno: Number(oggi.slice(0, 4)), mese: Number(oggi.slice(5, 7)) }, select: { fornitore_id: true },
-    })).map((x) => String(x.fornitore_id)));
+      where: { anno: Number(oggi.slice(0, 4)), mese: Number(oggi.slice(5, 7)) }, select: { mandante_id: true },
+    })).map((x) => String(x.mandante_id)));
     expect(b.fornitori.every((f) => con.has(f.id) || f.celle[f.celle.length - 1].stato === 'in_corso')).toBe(true);
   });
 
@@ -170,16 +170,16 @@ describe('GET /api/bollettini', () => {
 describe('POST /api/bollettini', () => {
   it('carica un bollettino da verificare, con il fornitore bloccato e l’evento (§15.2.5)', async () => {
     const ing = await fornitoreId("Ing's");
-    const r = await op.post('/bollettini', { fornitore_id: Number(ing), anno: 2026, mese: 9 }).expect(201);
+    const r = await op.post('/bollettini', { mandante_id: Number(ing), anno: 2026, mese: 9 }).expect(201);
     const id = BigInt(r.body.id as string);
     const t = await db.bollettini_testata.findUniqueOrThrow({ where: { id } });
     expect(t.stato).toBe('da_verificare');
-    expect(t.fornitore_id).toBe(ing);
+    expect(t.mandante_id).toBe(ing);
 
     const eventi = await db.registro.findMany({ where: { codice: 'crud.create', entita: 'bollettino', entita_id: id } });
     expect(eventi).toHaveLength(1);
     expect(eventi[0].dettaglio).toMatchObject({
-      etichetta: "9/2026 · Ing's Christmas Decor GmbH", fornitore_id: String(ing), mese: 9, anno: 2026, file_nome: null,
+      etichetta: "9/2026 · Ing's Christmas Decor GmbH", mandante_id: String(ing), mese: 9, anno: 2026, file_nome: null,
     });
     expect(eventi[0].utente_id).not.toBeNull();
   });
@@ -188,7 +188,7 @@ describe('POST /api/bollettini', () => {
     const ing = await fornitoreId("Ing's");
     const prima = await db.bollettini_testata.count();
     const eventi = await db.registro.count({ where: { codice: 'crud.create', entita: 'bollettino' } });
-    const r = await op.post('/bollettini', { fornitore_id: Number(ing), anno: 2026, mese: 9 }).expect(409);
+    const r = await op.post('/bollettini', { mandante_id: Number(ing), anno: 2026, mese: 9 }).expect(409);
     expect(r.body.message).toMatch(/c'è già/);
     expect(await db.bollettini_testata.count()).toBe(prima);
     expect(await db.registro.count({ where: { codice: 'crud.create', entita: 'bollettino' } })).toBe(eventi);
@@ -198,7 +198,7 @@ describe('POST /api/bollettini', () => {
     const gasper = await fornitoreId('Gasper');
     const c = await op.carica(pdf('bollettino gasper 10/2026'), 'bollettino-ottobre.pdf').expect(201);
     const arrivo = BigInt(c.body.id as string);
-    const r = await op.post('/bollettini', { fornitore_id: Number(gasper), anno: 2026, mese: 10, arrivo_id: Number(arrivo) }).expect(201);
+    const r = await op.post('/bollettini', { mandante_id: Number(gasper), anno: 2026, mese: 10, arrivo_id: Number(arrivo) }).expect(201);
     const t = await db.bollettini_testata.findUniqueOrThrow({ where: { id: BigInt(r.body.id as string) } });
     const d = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: arrivo } });
     expect(d.abbinato_bollettino_id).toBe(t.id);
@@ -211,14 +211,14 @@ describe('POST /api/bollettini', () => {
 
     // lo stesso documento non si lega a un secondo bollettino: 409 e nessuna testata nuova
     const prima = await db.bollettini_testata.count();
-    await op.post('/bollettini', { fornitore_id: Number(gasper), anno: 2026, mese: 11, arrivo_id: Number(arrivo) }).expect(409);
+    await op.post('/bollettini', { mandante_id: Number(gasper), anno: 2026, mese: 11, arrivo_id: Number(arrivo) }).expect(409);
     expect(await db.bollettini_testata.count()).toBe(prima);
 
     // A3-02: il PDF di un bollettino non si scarta (la pulizia degli scartati lo cancellerebbe)...
     await op.post(`/documenti/${arrivo}/scarta`, { motivo: 'Altro' }).expect(409);
     expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: arrivo } })).stato).toBe('abbinato');
     // ...e non diventa anche il documento di una pratica
-    const p = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { fornitore_id: gasper }, select: { id: true } });
+    const p = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: gasper }, select: { id: true } });
     const a = await op.post(`/documenti/${arrivo}/abbina`, { tipo: 'conferma', data: '2026-09-01', pratica_id: Number(p.id) }).expect(409);
     // D-140: il file ora è `abbinato`, quindi il rifiuto arriva dal controllo di stato, non da quello del bollettino
     expect(a.body.message).toBe('Il file non è più in coda: è già abbinato, scartato o in lettura');
@@ -228,27 +228,27 @@ describe('POST /api/bollettini', () => {
   it('documento inesistente o scartato: errore e rollback, nessuna testata', async () => {
     const gries = await fornitoreId('Gries');
     const prima = await db.bollettini_testata.count();
-    await op.post('/bollettini', { fornitore_id: Number(gries), anno: 2025, mese: 1, arrivo_id: 999999 }).expect(404);
+    await op.post('/bollettini', { mandante_id: Number(gries), anno: 2025, mese: 1, arrivo_id: 999999 }).expect(404);
     const scartato = await db.documenti_in_arrivo.findFirstOrThrow({ where: { stato: 'scartato' } });
-    await op.post('/bollettini', { fornitore_id: Number(gries), anno: 2025, mese: 1, arrivo_id: Number(scartato.id) }).expect(409);
+    await op.post('/bollettini', { mandante_id: Number(gries), anno: 2025, mese: 1, arrivo_id: Number(scartato.id) }).expect(409);
     expect(await db.bollettini_testata.count()).toBe(prima);
-    expect(await db.bollettini_testata.count({ where: { fornitore_id: gries, anno: 2025, mese: 1 } })).toBe(0);
+    expect(await db.bollettini_testata.count({ where: { mandante_id: gries, anno: 2025, mese: 1 } })).toBe(0);
   });
 
   it('fornitore inesistente: 404', async () => {
-    await op.post('/bollettini', { fornitore_id: 999999, anno: 2026, mese: 10 }).expect(404);
+    await op.post('/bollettini', { mandante_id: 999999, anno: 2026, mese: 10 }).expect(404);
   });
 
   it('in sola lettura e senza l’area: 403', async () => {
     const gries = await fornitoreId('Gries');
-    await lett.post('/bollettini', { fornitore_id: Number(gries), anno: 2025, mese: 2 }).expect(403);
-    await dati.post('/bollettini', { fornitore_id: Number(gries), anno: 2025, mese: 2 }).expect(403);
+    await lett.post('/bollettini', { mandante_id: Number(gries), anno: 2025, mese: 2 }).expect(403);
+    await dati.post('/bollettini', { mandante_id: Number(gries), anno: 2025, mese: 2 }).expect(403);
   });
 
   it('campi non dichiarati o mese fuori intervallo: 400', async () => {
     const gries = await fornitoreId('Gries');
-    await op.post('/bollettini', { fornitore_id: Number(gries), anno: 2025, mese: 2, importo: 10 }).expect(400);
-    await op.post('/bollettini', { fornitore_id: Number(gries), anno: 2025, mese: 13 }).expect(400);
+    await op.post('/bollettini', { mandante_id: Number(gries), anno: 2025, mese: 2, importo: 10 }).expect(400);
+    await op.post('/bollettini', { mandante_id: Number(gries), anno: 2025, mese: 13 }).expect(400);
   });
 });
 
@@ -268,7 +268,7 @@ describe('righe del bollettino dal PDF letto (F7-A7)', () => {
         ] } },
       },
     });
-    const r = await op.post('/bollettini', { fornitore_id: Number(gasper), anno: 2026, mese: 11, arrivo_id: Number(arrivo) }).expect(201);
+    const r = await op.post('/bollettini', { mandante_id: Number(gasper), anno: 2026, mese: 11, arrivo_id: Number(arrivo) }).expect(201);
     const id = BigInt(r.body.id as string);
     const righe = await db.bollettini_righe.findMany({ where: { testata_id: id }, orderBy: { id: 'asc' } });
     expect(righe).toHaveLength(3);
@@ -295,7 +295,7 @@ describe('righe del bollettino dal PDF letto (F7-A7)', () => {
 
   it('senza PDF: 409; PDF senza righe lette: nessuna riga e nessun errore; in sola lettura: 403', async () => {
     const gasper = await fornitoreId('Gasper');
-    const senza = await op.post('/bollettini', { fornitore_id: Number(gasper), anno: 2026, mese: 12 }).expect(201);
+    const senza = await op.post('/bollettini', { mandante_id: Number(gasper), anno: 2026, mese: 12 }).expect(201);
     const id = BigInt(senza.body.id as string);
     const r = await op.post(`/bollettini/${id}/righe/importa`, {}).expect(409);
     expect(r.body.message).toBe('Questo bollettino non ha un PDF da cui leggere le righe');
@@ -303,7 +303,7 @@ describe('righe del bollettino dal PDF letto (F7-A7)', () => {
 
     // un PDF caricato ma non ancora letto: la rotta non inventa righe
     const c = await op.carica(pdf('bollettino gasper 1/2027'), 'bollettino-gennaio.pdf').expect(201);
-    const creato = await op.post('/bollettini', { fornitore_id: Number(gasper), anno: 2027, mese: 1, arrivo_id: Number(c.body.id) }).expect(201);
+    const creato = await op.post('/bollettini', { mandante_id: Number(gasper), anno: 2027, mese: 1, arrivo_id: Number(c.body.id) }).expect(201);
     const creatoId = BigInt(creato.body.id as string);
     await op.post(`/bollettini/${creatoId}/righe/importa`, {}).expect(200);
     expect(await db.bollettini_righe.count({ where: { testata_id: creatoId } })).toBe(0);

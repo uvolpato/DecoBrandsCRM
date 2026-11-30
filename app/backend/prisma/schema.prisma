@@ -13,40 +13,52 @@ datasource db {
 
 // ---------- Anagrafiche (§4.2.1–§4.2.6) ----------
 
-/// Ruolo fornitore (D-224, §4.2): solo il ruolo e le regole del CRM. I dati descrittivi stanno sul soggetto.
+/// Ruolo fornitore (D-224, §4.2): solo il ruolo per la **Distribuzione** (D-243 §19). I dati descrittivi
+/// stanno sul soggetto; le impostazioni del mandante (Rappresentanza) stanno su `mandanti`.
 model fornitori {
   id                     BigInt    @id @default(autoincrement())
   soggetto_id            BigInt    @unique
   codice                 String?   @db.VarChar(50) // codice di ruolo di Integra (cla_codstr)
-  giorni_attesa_conferma Int       @default(30)
-  giorno_bollettino      Int       @default(10) @db.SmallInt // CHECK 1–28 (§5.6, D-03)
-  tipo_provvigione       String    @default("fatturato") @db.VarChar(20) // maturato | fatturato (§5.5)
-  giorni_incasso         Int       @default(60) @db.SmallInt // §5.14
-  // D-183 §19: le spese in fattura (trasporto, imballo) entrano nella base della provvigione? no = escluse
-  spese_base_provvigione Boolean   @default(false)
-  // D-199 §19: come si raggruppano le righe per lo scaglione: documento (sconto medio) o riga (per sconto di riga)
-  raggruppamento         String    @default("documento") @db.VarChar(10) // documento | riga (CHECK)
-  // D-200 §19, D-202 §19: solo sconti esatti (±0,05) per lo scaglione, altrimenti anomalia; false = a fascia (da soglia in su)
-  scaglioni_esatti       Boolean   @default(false)
-  // D-223 §19: il primo documento che arriva è già la conferma d'ordine (es. Arte): la pratica va subito in attesa fattura
-  primo_documento_conferma Boolean  @default(false)
-  note                   String?
-  attivo                 Boolean   @default(true)
-  // D-236 §19: abilitazione alla linea (dato nostro, non di Integra; la sincronizzazione D-230 non lo tocca)
-  abilitato_rappresentanza Boolean @default(false)
-  abilitato_distribuzione  Boolean @default(false)
+  attivo                 Boolean   @default(true) // scritto dalla sincronizzazione (D-230)
+  // D-236 §19: abilitazione alla Distribuzione (dato nostro, non di Integra). La Rappresentanza sta su `mandanti` (D-243 §19).
+  abilitato_distribuzione Boolean  @default(false)
   creato_il              DateTime  @default(now()) @db.Timestamptz(6)
   modificato_il          DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
   sincronizzato_il       DateTime? @db.Timestamptz(6)
 
-  soggetto   soggetti                  @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
+  soggetto soggetti @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
+}
+
+/// Mandante della Rappresentanza (D-243 §19): una riga per mandante, `cliente_id` UNIQUE → `clienti`.
+/// Porta le impostazioni del mandante oggi su `fornitori`. Esserci = abilitato alla Rappresentanza.
+model mandanti {
+  id                       BigInt    @id @default(autoincrement())
+  cliente_id               BigInt    @unique
+  giorni_attesa_conferma   Int       @default(30)
+  giorno_bollettino        Int       @default(10) @db.SmallInt // CHECK 1–28 (§5.6, D-03)
+  tipo_provvigione         String    @default("fatturato") @db.VarChar(20) // maturato | fatturato (§5.5)
+  giorni_incasso           Int       @default(60) @db.SmallInt // §5.14
+  // D-183 §19: le spese in fattura (trasporto, imballo) entrano nella base della provvigione? no = escluse
+  spese_base_provvigione   Boolean   @default(false)
+  // D-199 §19: come si raggruppano le righe per lo scaglione: documento (sconto medio) o riga (per sconto di riga)
+  raggruppamento           String    @default("documento") @db.VarChar(10) // documento | riga (CHECK)
+  // D-200 §19, D-202 §19: solo sconti esatti (±0,05) per lo scaglione, altrimenti anomalia; false = a fascia (da soglia in su)
+  scaglioni_esatti         Boolean   @default(false)
+  // D-223 §19: il primo documento che arriva è già la conferma d'ordine (es. Arte): la pratica va subito in attesa fattura
+  primo_documento_conferma Boolean   @default(false)
+  note                     String?
+  attivo                   Boolean   @default(true)
+  creato_il                DateTime  @default(now()) @db.Timestamptz(6)
+  modificato_il            DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  cliente    clienti                  @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
   scaglioni  provvigioni_scaglioni[]
   eccezioni  provvigioni_eccezioni[]
   agenzie    interscambio[]
   pratiche   ordini_fornitore_testata[]
   bollettini bollettini_testata[]
   documenti  documenti_in_arrivo[]
-  codici     codici_fornitore[]
+  codici     codici_mandante[]
 }
 
 /// Ruolo cliente (D-224, §4.2): solo il ruolo. I dati descrittivi stanno sul soggetto. P.IVA doppie ammesse (D-35).
@@ -63,14 +75,15 @@ model clienti {
   agenzie  interscambio[]
   pratiche ordini_fornitore_testata[]
   righe    bollettini_righe[]
+  mandante mandanti?
 }
 
-/// D-164: nomi letti che l'operatore ha già abbinato a mano a un fornitore o a un cliente. Il documento
+/// D-164: nomi letti che l'operatore ha già abbinato a mano a un mandante o a un cliente. Il documento
 /// successivo con lo stesso nome letto (normalizzato) si riconosce subito. `ruolo_id` è clienti.id o
-/// fornitori.id secondo il tipo: niente FK, come codici_esterni.
+/// mandanti.id secondo il tipo: niente FK, come codici_esterni.
 model alias_letti {
   id                BigInt   @id @default(autoincrement())
-  tipo              String   @db.VarChar(12) // fornitore | cliente (CHECK)
+  tipo              String   @db.VarChar(12) // mandante | cliente (CHECK)
   nome_normalizzato String   @db.VarChar(255)
   nome_letto        String   @db.VarChar(255) // com'era scritto sul documento, per la scheda
   ruolo_id          BigInt
@@ -95,28 +108,29 @@ model codici_esterni {
   @@index([tipo, entita_id])
 }
 
-/// Codice del fornitore per soggetto (D-234 §19, spec anagrafica §4.5): il codice che il fornitore dà
+/// Codice del mandante per soggetto (D-234 §19, spec anagrafica §4.5): il codice che il mandante dà
 /// a un soggetto. La sede è un soggetto (D-224), quindi il codice proprio della sede sta qui per coppia
-/// fornitore × soggetto; senza riga, la sede eredita il codice del cliente padrone (D-227).
-model codici_fornitore {
+/// mandante × soggetto; senza riga, la sede eredita il codice del cliente padrone (D-227). D-243 §19:
+/// `codici_fornitore` → `codici_mandante`.
+model codici_mandante {
   id           BigInt    @id @default(autoincrement())
-  fornitore_id BigInt
+  mandante_id  BigInt
   soggetto_id  BigInt // il soggetto della sede (sedi.sede_soggetto_id)
   codice       String    @db.VarChar(50)
   creato_da    BigInt?
   creato_il    DateTime  @default(now()) @db.Timestamptz(6)
 
-  fornitore fornitori @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
-  soggetto  soggetti  @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
+  mandante mandanti @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
+  soggetto soggetti @relation(fields: [soggetto_id], references: [id], onDelete: Restrict)
 
-  @@unique([fornitore_id, soggetto_id])
+  @@unique([mandante_id, soggetto_id])
   @@index([soggetto_id])
 }
 
 /// Percentuali per scaglione di sconto, in versioni datate (§5.11, D-25).
 model provvigioni_scaglioni {
   id            BigInt   @id @default(autoincrement())
-  fornitore_id  BigInt
+  mandante_id   BigInt
   linea         String   @default("rappresentanza") @db.VarChar(20) // D-226 §19: rappresentanza | distribuzione (CHECK)
   sconto_min    Decimal  @default(0) @db.Decimal(5, 2)
   pct_agente    Decimal  @default(0) @db.Decimal(5, 2)
@@ -124,16 +138,16 @@ model provvigioni_scaglioni {
   valido_dal    DateTime @db.Date
   creato_il     DateTime @default(now()) @db.Timestamptz(6)
 
-  fornitore fornitori @relation(fields: [fornitore_id], references: [id], onDelete: Cascade)
+  mandante mandanti @relation(fields: [mandante_id], references: [id], onDelete: Cascade)
 
-  @@unique([fornitore_id, linea, sconto_min, valido_dal])
+  @@unique([mandante_id, linea, sconto_min, valido_dal])
 }
 
-/// Eccezioni personali del subagente per fornitore × sconto, con un periodo (§4.2.3, D-51): non legate
+/// Eccezioni personali del subagente per mandante × sconto, con un periodo (§4.2.3, D-51): non legate
 /// alle versioni delle percentuali. Periodi [dal, al) senza sovrapposizioni: EXCLUDE nella migrazione eccezioni_periodo.
 model provvigioni_eccezioni {
   id            BigInt    @id @default(autoincrement())
-  fornitore_id  BigInt
+  mandante_id   BigInt
   linea         String    @default("rappresentanza") @db.VarChar(20) // D-226 §19: rappresentanza | distribuzione (CHECK)
   subagente_id  BigInt
   sconto_min    Decimal   @db.Decimal(5, 2) // la soglia dello scaglione a cui si applica
@@ -142,8 +156,8 @@ model provvigioni_eccezioni {
   valido_al     DateTime? @db.Date // escluso, come interscambio; NULL = senza fine
   creato_il     DateTime  @default(now()) @db.Timestamptz(6)
 
-  fornitore fornitori @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
-  agente    agenti    @relation(fields: [subagente_id], references: [id]) // D-225: colonna storica `subagente_id` → agenti
+  mandante mandanti @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
+  agente   agenti   @relation(fields: [subagente_id], references: [id]) // D-225: colonna storica `subagente_id` → agenti
 
   @@index([subagente_id])
 }
@@ -169,12 +183,12 @@ model agenti {
   @@index([agente_padre_id])
 }
 
-/// Subagente × cliente × fornitore: chi segue il cliente e con che sconto (§4.2.6, D-27).
+/// Subagente × cliente × mandante: chi segue il cliente e con che sconto (§4.2.6, D-27).
 model interscambio {
   id                       BigInt    @id @default(autoincrement())
   subagente_id             BigInt? // null = senza subagente: la provvigione è tutta di Decobrands
   cliente_id               BigInt
-  fornitore_id             BigInt
+  mandante_id              BigInt
   linea                    String    @default("rappresentanza") @db.VarChar(20) // D-226 §19: rappresentanza | distribuzione (CHECK)
   codice_cliente_fornitore String?   @db.VarChar(50)
   sconto                   Decimal   @default(0) @db.Decimal(5, 2)
@@ -187,20 +201,20 @@ model interscambio {
 
   subagente agenti?   @relation(fields: [subagente_id], references: [id], onDelete: Restrict) // D-225: colonna storica → agenti
   cliente   clienti   @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
-  fornitore fornitori @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
+  mandante  mandanti  @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
   sconti    sconti[]
 
   // periodi senza sovrapposizioni per cliente e per codice: EXCLUDE nella migrazione iniziale (D-35 §19): vale anche per il codice, quindi niente UNIQUE semplice
   @@index([subagente_id])
   @@index([cliente_id])
-  @@index([fornitore_id, codice_cliente_fornitore])
+  @@index([mandante_id, codice_cliente_fornitore])
 }
 
 // ---------- Pratiche (§4.2.7–§4.2.8) ----------
 
 model ordini_fornitore_testata {
   id                    BigInt    @id @default(autoincrement())
-  fornitore_id          BigInt
+  mandante_id           BigInt
   linea                 String    @default("rappresentanza") @db.VarChar(20) // D-226 §19: rappresentanza | distribuzione (CHECK)
   ordine_cliente_id     BigInt? // senza FK fino alla vendita diretta (§17, D-33)
   numero_ordine         String    @db.VarChar(50)
@@ -209,9 +223,9 @@ model ordini_fornitore_testata {
   importo_merce         Decimal?  @db.Decimal(12, 2)
   stato                 String    @default("inviato") @db.VarChar(20) // inviato | confermato | fatturato: dal motore (D-52)
   // numero_ordine = numero della pratica, data_ordine = data del primo ordine (D-60); ordini e conferme sono documenti
-  // numero_ordine_fornitore = numero d'ordine del fornitore (D-169); unico per fornitore (indice parziale nella migrazione)
+  // numero_ordine_fornitore = numero d'ordine del mandante (D-169); unico per mandante (indice parziale nella migrazione)
   numero_ordine_fornitore String? @db.VarChar(50)
-  // D-199 §19: deroga della pratica sul raggruppamento del fornitore (null = come il fornitore)
+  // D-199 §19: deroga della pratica sul raggruppamento del mandante (null = come il mandante)
   raggruppamento         String?   @db.VarChar(10) // documento | riga (CHECK)
   // D-207 §19: pratica annullata (reversibile): davanti a ogni stato ricavato; non si elimina
   annullata_il           DateTime? @db.Date
@@ -222,12 +236,12 @@ model ordini_fornitore_testata {
   importo               Decimal   @default(0) @db.Decimal(14, 2) // importoPratica
   variazioni            Boolean   @default(false) // haVariazioni
   variazione            Decimal   @default(0) @db.Decimal(14, 2) // scostamento delle righe che variano
-  // D-224 §19: fotografia leggera del cliente e del fornitore alla creazione della pratica: non si aggiorna
+  // D-224 §19: fotografia leggera del cliente e del mandante alla creazione della pratica: non si aggiorna
   // con le modifiche dell'anagrafica; pagine ed esportazioni della pratica mostrano questi valori
-  fornitore_ragione_sociale String   @db.VarChar(255)
-  fornitore_piva_paese      String?  @db.Char(2)
-  fornitore_piva_numero     String?  @db.VarChar(30)
-  fornitore_indirizzo       String?  @db.VarChar(255)
+  mandante_ragione_sociale String   @db.VarChar(255)
+  mandante_piva_paese      String?  @db.Char(2)
+  mandante_piva_numero     String?  @db.VarChar(30)
+  mandante_indirizzo       String?  @db.VarChar(255)
   cliente_ragione_sociale   String   @db.VarChar(255)
   cliente_piva_paese        String?  @db.Char(2)
   cliente_piva_numero       String?  @db.VarChar(30)
@@ -235,14 +249,14 @@ model ordini_fornitore_testata {
   creato_il             DateTime  @default(now()) @db.Timestamptz(6)
   modificato_il         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  fornitore   fornitori                    @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
+  mandante    mandanti                     @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
   cliente     clienti                      @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
   annullatore utenti?                      @relation("pratica_annullata", fields: [annullata_da], references: [id], onDelete: Restrict)
   righe       ordini_fornitore_righe[]
   documenti   ordini_fornitore_documenti[]
   arrivati    documenti_in_arrivo[]
 
-  @@index([fornitore_id, stato])
+  @@index([mandante_id, stato])
   @@index([cliente_id])
   @@index([data_ordine])
   @@index([importo])
@@ -344,7 +358,7 @@ model ordini_fornitore_righe {
 
 model bollettini_testata {
   id          BigInt    @id @default(autoincrement())
-  fornitore_id BigInt
+  mandante_id BigInt
   linea       String    @default("rappresentanza") @db.VarChar(20) // D-226 §19: rappresentanza | distribuzione (CHECK)
   mese        Int // CHECK 1–12
   anno        Int
@@ -356,12 +370,12 @@ model bollettini_testata {
   modificato_il DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
   chiusore  utenti?               @relation(fields: [chiuso_da], references: [id], onDelete: Restrict)
-  fornitore fornitori             @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
+  mandante  mandanti              @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
   righe     bollettini_righe[]
   attese    bollettini_attese[]
   arrivati  documenti_in_arrivo[]
 
-  @@unique([fornitore_id, linea, mese, anno])
+  @@unique([mandante_id, linea, mese, anno])
 }
 
 /// Righe del bollettino; pct_calcolata e importo_calcolato si congelano alla verifica (§5.11).
@@ -453,7 +467,7 @@ model documenti_in_arrivo {
   tentativi              Int       @default(0)
   errore                 String?
   tipo                   String?   @db.VarChar(16)
-  fornitore_id           BigInt?
+  mandante_id            BigInt?
   livello                String?   @db.VarChar(16) // dal campo meno affidabile in documenti_campi
   controlli              Json?
   lettura_grezza         Json? // D-170: risposta completa del lettore, per ricavare campi nuovi senza rileggere (mai al browser)
@@ -469,7 +483,7 @@ model documenti_in_arrivo {
   motivo_scarto          String?   @db.VarChar(40)
   nota_scarto            String?
 
-  fornitore  fornitori?                  @relation(fields: [fornitore_id], references: [id], onDelete: Restrict)
+  mandante   mandanti?                    @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
   pratica    ordini_fornitore_testata?    @relation(fields: [abbinato_pratica_id], references: [id])
   bollettino bollettini_testata?          @relation(fields: [abbinato_bollettino_id], references: [id])
   utente     utenti?                      @relation("documento_utente", fields: [utente_id], references: [id], onDelete: SetNull)
@@ -478,7 +492,7 @@ model documenti_in_arrivo {
   documenti  ordini_fornitore_documenti[]
 
   @@index([stato])
-  @@index([fornitore_id])
+  @@index([mandante_id])
   @@index([abbinato_pratica_id])
   @@index([abbinato_bollettino_id])
   @@index([utente_id]) // FK SET NULL senza indice (A3-11)
@@ -691,7 +705,7 @@ model soggetti {
   agenti       agenti[]
   sedi         sedi[]               @relation("sede_padrone")
   sedi_di      sedi[]               @relation("sede_soggetto")
-  codici_fornitore codici_fornitore[]
+  codici_mandante codici_mandante[]
   recapiti     recapiti[]
   contatti     persone_contatti[]
   fatturazione fatturazione?

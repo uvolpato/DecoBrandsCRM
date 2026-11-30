@@ -115,7 +115,7 @@ describe('pagina di ingresso per area', () => {
 
   it('percorso di un\'altra area 400', async () => {
     const a = await entra('oper');
-    await a.put('/api/accesso/profilo').set('x-csrf-token', a.csrf).send({ ingressi: { provvigioni: '/fornitori' } }).expect(400, /Percorso non valido/);
+    await a.put('/api/accesso/profilo').set('x-csrf-token', a.csrf).send({ ingressi: { provvigioni: '/mandanti' } }).expect(400, /Percorso non valido/);
   });
 
   it('percorso non permesso 400 (sola lettura su /scartati)', async () => {

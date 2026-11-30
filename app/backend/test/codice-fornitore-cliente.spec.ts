@@ -41,7 +41,7 @@ async function apri(utente: string) {
 const entra = async (u: string) => (sessioni[u] ??= await apri(u));
 
 const LETTO = (l: Partial<Letto>): Letto => ({
-  tipo: 'ordine', fornitore_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null,
+  tipo: 'ordine', mandante_id: null, fornitore: null, numero: null, numero_ordine_fornitore: null,
   data: null, codice_cliente: null, cliente: null, cliente_id: null, piva_cliente: null,
   importo: null, mese: null, anno: null, riferimento_fattura: null, righe: [], ...l,
 });
@@ -90,7 +90,7 @@ describe('codice del fornitore sul soggetto del cliente (D-227)', () => {
   let clienteSoggettoId: bigint;
 
   beforeAll(async () => {
-    fornitoreId = (await db.fornitori.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
+    fornitoreId = (await db.mandanti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
     const s = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Cliente D227', piva_paese: 'IT', piva_numero: '99999999980', paese: 'IT' } });
     clienteSoggettoId = s.id;
     clienteId = (await db.clienti.create({ data: { soggetto_id: s.id, attivo: true } })).id;
@@ -98,19 +98,19 @@ describe('codice del fornitore sul soggetto del cliente (D-227)', () => {
 
   it('il codice si scrive sul cliente (PUT codice-fornitore) e si legge dal punto unico', async () => {
     const a = await entra('oper-cliente');
-    await a.put(`/clienti/${clienteId}/codice-fornitore`, { fornitore_id: Number(fornitoreId), codice: 'K-CLIENTE' }).expect(200);
+    await a.put(`/clienti/${clienteId}/codice-fornitore`, { mandante_id: Number(fornitoreId), codice: 'K-CLIENTE' }).expect(200);
     expect(await codiceValidoSoggetto(db, fornitoreId, clienteSoggettoId)).toBe('K-CLIENTE');
     expect(await codiceClienteFornitore(db, fornitoreId, clienteId, new Date())).toBe('K-CLIENTE');
   });
 
   it('il documento col codice del soggetto riconosce il cliente', async () => {
-    const p = await propostaDocumento(db, LETTO({ fornitore_id: fornitoreId, codice_cliente: 'k-cliente' }));
+    const p = await propostaDocumento(db, LETTO({ mandante_id: fornitoreId, codice_cliente: 'k-cliente' }));
     expect(p.abbinamento?.cliente_id).toBe(clienteId);
   });
 
   it('il cambio è nello storico (modifiche) e nel registro', async () => {
     const a = await entra('oper-cliente');
-    await a.put(`/clienti/${clienteId}/codice-fornitore`, { fornitore_id: Number(fornitoreId), codice: 'K-NUOVO' }).expect(200);
+    await a.put(`/clienti/${clienteId}/codice-fornitore`, { mandante_id: Number(fornitoreId), codice: 'K-NUOVO' }).expect(200);
     const m = await db.modifiche.findMany({ where: { entita: 'cliente', entita_id: clienteId, campo: 'codice_fornitore' }, orderBy: { id: 'asc' } });
     expect(m.length).toBeGreaterThanOrEqual(1);
     expect(m[m.length - 1].valore_dopo).toBe('K-NUOVO');
@@ -118,26 +118,26 @@ describe('codice del fornitore sul soggetto del cliente (D-227)', () => {
   });
 
   it('codice vuoto annulla: si torna all\'archivio interscambio', async () => {
-    await db.interscambio.create({ data: { cliente_id: clienteId, fornitore_id: fornitoreId, codice_cliente_fornitore: 'K-ARCHIVIO', valido_dal: new Date('2025-01-01') } });
+    await db.interscambio.create({ data: { cliente_id: clienteId, mandante_id: fornitoreId, codice_cliente_fornitore: 'K-ARCHIVIO', valido_dal: new Date('2025-01-01') } });
     const a = await entra('oper-cliente');
-    await a.put(`/clienti/${clienteId}/codice-fornitore`, { fornitore_id: Number(fornitoreId), codice: null }).expect(200);
+    await a.put(`/clienti/${clienteId}/codice-fornitore`, { mandante_id: Number(fornitoreId), codice: null }).expect(200);
     expect(await codiceValidoSoggetto(db, fornitoreId, clienteSoggettoId)).toBeNull();
     expect(await codiceClienteFornitore(db, fornitoreId, clienteId, new Date())).toBe('K-ARCHIVIO');
   });
 
   it('il codice scritto dalla finestra Agenzia vale nel riconoscimento (D-227)', async () => {
     // coppia nuova per non sovrapporre il periodo dell'archivio creato sopra
-    const f2 = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Agenzia' } }, abilitato_rappresentanza: true } });
+    const f2 = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Agenzia'    } } } }, attivo: true } });
     const s3 = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Cliente Agenzia', piva_paese: 'IT', piva_numero: '99999999983', paese: 'IT' } });
     const c3 = await db.clienti.create({ data: { soggetto_id: s3.id, attivo: true } });
     const a = await entra('oper-cliente');
-    const ag = await a.post(`/clienti/${c3.id}/agenzie`, { fornitore_id: Number(f2.id), valido_dal: '2027-01-01', codice_cliente_fornitore: 'K-AGENZIA' }).expect(201);
+    const ag = await a.post(`/clienti/${c3.id}/agenzie`, { mandante_id: Number(f2.id), valido_dal: '2027-01-01', codice_cliente_fornitore: 'K-AGENZIA' }).expect(201);
     expect(await codiceValidoSoggetto(db, f2.id, s3.id)).toBe('K-AGENZIA');
     // l'interscambio non si scrive più: resta archivio (null sulla riga nuova)
     const riga = await db.interscambio.findUnique({ where: { id: BigInt(ag.body.id) } });
     expect(riga?.codice_cliente_fornitore).toBeNull();
     // e il documento col codice si riconosce
-    const p = await propostaDocumento(db, LETTO({ fornitore_id: f2.id, codice_cliente: 'K-AGENZIA' }));
+    const p = await propostaDocumento(db, LETTO({ mandante_id: f2.id, codice_cliente: 'K-AGENZIA' }));
     expect(p.abbinamento?.cliente_id).toBe(c3.id);
   });
 });
@@ -146,7 +146,7 @@ describe('disambiguazione per indirizzo di spedizione (D-229)', () => {
   let fornitoreId: bigint;
 
   beforeAll(async () => {
-    fornitoreId = (await db.fornitori.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
+    fornitoreId = (await db.mandanti.findFirstOrThrow({ orderBy: { id: 'asc' } })).id;
   });
 
   it('due clienti con lo stesso codice → decide l\'indirizzo di spedizione', async () => {
@@ -154,14 +154,14 @@ describe('disambiguazione per indirizzo di spedizione (D-229)', () => {
     const b = await creaSoggettoCliente('99999999982', 'Catena Due');
     const sedeA = await creaSede(a.soggetto_id, 'Via Alfa 10', '20100', 'Milano');
     const sedeB = await creaSede(b.soggetto_id, 'Via Beta 20', '00100', 'Roma');
-    await db.codici_fornitore.create({ data: { fornitore_id: fornitoreId, soggetto_id: sedeA.sede_soggetto_id, codice: 'K-CONDIVISO' } });
-    await db.codici_fornitore.create({ data: { fornitore_id: fornitoreId, soggetto_id: sedeB.sede_soggetto_id, codice: 'K-CONDIVISO' } });
+    await db.codici_mandante.create({ data: { mandante_id: fornitoreId, soggetto_id: sedeA.sede_soggetto_id, codice: 'K-CONDIVISO' } });
+    await db.codici_mandante.create({ data: { mandante_id: fornitoreId, soggetto_id: sedeB.sede_soggetto_id, codice: 'K-CONDIVISO' } });
 
     // senza indirizzo resta ambiguo
-    const senza = await propostaDocumento(db, LETTO({ fornitore_id: fornitoreId, codice_cliente: 'K-CONDIVISO' }));
+    const senza = await propostaDocumento(db, LETTO({ mandante_id: fornitoreId, codice_cliente: 'K-CONDIVISO' }));
     expect(senza.abbinamento).toBeNull();
     // l'indirizzo di spedizione letto combacia con la sede di B → B
-    const con = await propostaDocumento(db, LETTO({ fornitore_id: fornitoreId, codice_cliente: 'K-CONDIVISO', indirizzo_spedizione: 'Via Beta 20, 00100 Roma' }));
+    const con = await propostaDocumento(db, LETTO({ mandante_id: fornitoreId, codice_cliente: 'K-CONDIVISO', indirizzo_spedizione: 'Via Beta 20, 00100 Roma' }));
     expect(con.abbinamento?.cliente_id).toBe(b.cliente_id);
   });
 });

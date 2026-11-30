@@ -24,8 +24,8 @@ describe('seed §12', () => {
   });
 
   it('conteggi principali', async () => {
-    expect(await db.fornitori.count()).toBe(12); // 11 del prototipo + MCL (D-101)
-    expect(await db.clienti.count()).toBe(13); // 11 del prototipo + MCL e Consorzio Agrario
+    expect(await db.mandanti.count()).toBe(12); // 11 del prototipo + MCL (D-101)
+    expect(await db.clienti.count()).toBe(24); // D-243: i mandanti sono clienti: 11 mandanti + 11 clienti + MCL e Consorzio
     expect(await db.codici_esterni.count()).toBe(0); // D-228 §19: i codici di ruolo stanno sulle tabelle, codici_esterni vuoto
     expect(await db.agenti.count()).toBe(4);
     expect(await db.interscambio.count()).toBe(18);
@@ -57,19 +57,18 @@ describe('seed §12', () => {
     expect(await db.persone_contatti.count()).toBe(2); // la stessa persona referente di due aziende
     expect(await db.fatturazione.count()).toBe(2);
 
-    const mcl = await db.soggetti.findFirstOrThrow({ where: { piva_numero: '08943010155' }, include: { clienti: true, fornitori: true } });
+    const mcl = await db.soggetti.findFirstOrThrow({ where: { piva_numero: '08943010155' }, include: { clienti: { include: { mandante: true } } } });
     expect(mcl.codice).toMatch(/^C\d{6}$/);
     expect(mcl.clienti).toHaveLength(1);
-    expect(mcl.fornitori).toHaveLength(1);
     expect(mcl.clienti[0].codice).toBe('C02477'); // D-228 §19: il codice di ruolo sta sul ruolo
-    expect(mcl.fornitori[0].codice).toBe('F90012');
+    expect(mcl.clienti[0].mandante).not.toBeNull(); // D-243: MCL è anche mandante
     expect(await db.agenti.count()).toBe(4); // D-225: ogni agente ha il suo soggetto (NOT NULL)
   });
 
   it('ogni pratica porta la fotografia del fornitore e del cliente (D-224)', async () => {
-    const t = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { numero_ordine: 'OF/2026/045' }, include: { fornitore: { include: { soggetto: true } }, cliente: { include: { soggetto: true } } } });
-    expect(t.fornitore_ragione_sociale).toBe(t.fornitore.soggetto.ragione_sociale);
-    expect(t.fornitore_ragione_sociale).toMatch(/^Gries/);
+    const t = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { numero_ordine: 'OF/2026/045' }, include: { mandante: { include: { cliente: { include: { soggetto: true } } } }, cliente: { include: { soggetto: true } } } });
+    expect(t.mandante_ragione_sociale).toBe(t.mandante.cliente.soggetto.ragione_sociale);
+    expect(t.mandante_ragione_sociale).toMatch(/^Gries/);
     expect(t.cliente_ragione_sociale).toBe(t.cliente.soggetto.ragione_sociale);
   });
 
@@ -94,12 +93,12 @@ describe('seed §12', () => {
   });
 
   it('eccezione Bastasin 3 sullo sconto 1 % di Gries, dal 2025-01-01 senza fine (D-51)', async () => {
-    const e = await db.provvigioni_eccezioni.findMany({ include: { fornitore: { include: { soggetto: true } }, agente: { include: { soggetto: true } } } });
+    const e = await db.provvigioni_eccezioni.findMany({ include: { mandante: { include: { cliente: { include: { soggetto: true } } } }, agente: { include: { soggetto: true } } } });
     expect(e).toHaveLength(1);
     expect(e[0].agente.soggetto.cognome).toBe('Bastasin');
     expect(Number(e[0].pct_personale)).toBe(3);
     expect(Number(e[0].sconto_min)).toBe(1);
     expect([e[0].valido_dal.toISOString().slice(0, 10), e[0].valido_al]).toEqual(['2025-01-01', null]);
-    expect(e[0].fornitore.soggetto?.ragione_sociale).toMatch(/^Gries/);
+    expect(e[0].mandante.cliente.soggetto?.ragione_sociale).toMatch(/^Gries/);
   });
 });

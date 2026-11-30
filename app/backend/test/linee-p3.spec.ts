@@ -37,16 +37,16 @@ beforeAll(async () => {
   // un fornitore e un cliente con percentuali e pratiche in entrambe le linee (stesso fornitore/cliente)
   const sf = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Fornitore P3' } });
   const sc = await db.soggetti.create({ data: { natura: 'azienda', ragione_sociale: 'Cliente P3' } });
-  const fornitore = await db.fornitori.create({ data: { soggetto_id: sf.id, abilitato_rappresentanza: true, abilitato_distribuzione: true } });
+  const fornitore = await db.mandanti.create({ data: { cliente: { create: { soggetto_id: sf.id } }, attivo: true } });
   const cliente = await db.clienti.create({ data: { soggetto_id: sc.id } });
   f = fornitore.id;
   await db.provvigioni_scaglioni.createMany({ data: [
-    { fornitore_id: f, linea: 'rappresentanza', sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2026-01-01') },
-    { fornitore_id: f, linea: 'distribuzione', sconto_min: 0, pct_agente: 9, pct_subagente: 4, valido_dal: new Date('2026-01-01') },
+    { mandante_id: f, linea: 'rappresentanza', sconto_min: 0, pct_agente: 5, pct_subagente: 2, valido_dal: new Date('2026-01-01') },
+    { mandante_id: f, linea: 'distribuzione', sconto_min: 0, pct_agente: 9, pct_subagente: 4, valido_dal: new Date('2026-01-01') },
   ] });
   await db.ordini_fornitore_testata.createMany({ data: [
-    { fornitore_id: f, linea: 'rappresentanza', numero_ordine: 'OF/2026/1', data_ordine: new Date('2026-03-01'), cliente_id: cliente.id, fornitore_ragione_sociale: 'Fornitore P3', cliente_ragione_sociale: 'Cliente P3' },
-    { fornitore_id: f, linea: 'distribuzione', numero_ordine: 'OF/2026/2', data_ordine: new Date('2026-03-01'), cliente_id: cliente.id, fornitore_ragione_sociale: 'Fornitore P3', cliente_ragione_sociale: 'Cliente P3' },
+    { mandante_id: f, linea: 'rappresentanza', numero_ordine: 'OF/2026/1', data_ordine: new Date('2026-03-01'), cliente_id: cliente.id, mandante_ragione_sociale: 'Fornitore P3', cliente_ragione_sociale: 'Cliente P3' },
+    { mandante_id: f, linea: 'distribuzione', numero_ordine: 'OF/2026/2', data_ordine: new Date('2026-03-01'), cliente_id: cliente.id, mandante_ragione_sociale: 'Fornitore P3', cliente_ragione_sociale: 'Cliente P3' },
   ] });
 });
 
@@ -67,7 +67,7 @@ describe('linea nei calcoli (P3, D-226)', () => {
 
   it('ultimaChiusura vale per linea: un bollettino chiuso in Rappresentanza non chiude la Distribuzione', async () => {
     await db.bollettini_testata.create({
-      data: { fornitore_id: f, linea: 'rappresentanza', anno: 2026, mese: 5, stato: 'verificato', chiuso_il: new Date('2026-05-15'), chiuso_da: uid },
+      data: { mandante_id: f, linea: 'rappresentanza', anno: 2026, mese: 5, stato: 'verificato', chiuso_il: new Date('2026-05-15'), chiuso_da: uid },
     });
     expect(await ultimaChiusura(db, f, 'rappresentanza')).toBe('2026-05-31');
     expect(await ultimaChiusura(db, f, 'distribuzione')).toBeNull();

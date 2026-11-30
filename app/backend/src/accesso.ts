@@ -105,7 +105,7 @@ export const PAGINE: Record<string, { percorso: string; permesso: Permesso }[]> 
     { percorso: '/analisi', permesso: 'provvigioni.consulta' },
   ],
   dati: [
-    { percorso: '/fornitori', permesso: 'dati.consulta' },
+    { percorso: '/mandanti', permesso: 'dati.consulta' },
     { percorso: '/subagenti', permesso: 'dati.consulta' },
     { percorso: '/clienti', permesso: 'dati.consulta' },
   ],

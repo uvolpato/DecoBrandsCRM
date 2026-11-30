@@ -18,18 +18,18 @@ const nuovoReport = (): ResocontoSistemaDati => ({
 });
 
 async function creaFornitore(nome: string) {
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } }, abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: nome    } } } }, attivo: true } });
   return { id: f.id };
 }
 async function creaCliente(nome: string) {
-  const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: nome } } } });
+  const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: nome   } } } });
   return { id: c.id };
 }
 
 /** Pratica con numero d'ordine del fornitore nullable (come le pratiche create prima di D-169). */
 async function creaPratica(f: { id: bigint }, c: { id: bigint }, numeroOrdine: string | null, numero = 'OF/2026/001') {
   return db.ordini_fornitore_testata.create({
-    data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: '', cliente_ragione_sociale: '', numero_ordine: numero, numero_ordine_fornitore: numeroOrdine, data_ordine: giorno('2026-04-08') },
+    data: { mandante_id: f.id, cliente_id: c.id, mandante_ragione_sociale: '', cliente_ragione_sociale: '', numero_ordine: numero, numero_ordine_fornitore: numeroOrdine, data_ordine: giorno('2026-04-08') },
   });
 }
 
@@ -40,7 +40,7 @@ async function arrivo(opts: { stato?: string; campi?: [string, string | null][];
       origine: 'email', file_nome: `d${++n}.pdf`, stato: opts.stato ?? 'da_controllare',
       ricevuto_il: new Date('2026-09-04T10:00:00Z'),
       file_hash: createHash('sha256').update(String(n)).digest('hex'), file_percorso: `in_arrivo/d${n}.pdf`,
-      tipo: 'ordine', fornitore_id: null,
+      tipo: 'ordine', mandante_id: null,
     },
   });
   const campi: [string, string | null][] = [...(opts.campi ?? [])];
@@ -91,7 +91,7 @@ describe('sistema-dati (comando di servizio)', () => {
     const r = await esegui();
     expect(r.fornitori_riconosciuti).toBe(1);
     const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
-    expect(dopo.fornitore_id).toBe(f.id);
+    expect(dopo.mandante_id).toBe(f.id);
   });
 
   it('2b: un nome non riconoscibile non si salva (mai a caso)', async () => {
@@ -133,10 +133,10 @@ describe('sistema-dati (comando di servizio)', () => {
     const f = await creaFornitore('ARTE WOHNACCESSORIES GMBH & CO.KG');
     const f2 = await creaFornitore('Gasper GmbH');
     const d = await arrivo({ stato: 'da_controllare', campi: [['fornitore', 'ARTE WOHNACCESSORIES GMBH & CO.KG']] });
-    await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { fornitore_id: f2.id } });
+    await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { mandante_id: f2.id } });
     const r = await esegui();
     expect(r.fornitori_riconosciuti).toBe(0);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).fornitore_id).toBe(f2.id);
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).mandante_id).toBe(f2.id);
   });
 
   it('secondo giro: nessuna modifica (idempotente) e un solo evento', async () => {

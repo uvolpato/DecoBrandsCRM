@@ -1,6 +1,6 @@
 // Prova della sincronizzazione da Integra (F1-A4/F1-A7/F1-A11, §4.5, D-32, D-46, D-111). Il CRM sta su
 // decobrands_test; il ponte finto decobrands_ponte_prova lo riempie e lo svuota questa prova.
-// D-111: la sincronizzazione aggiorna e non crea più: i clienti/fornitori si pre-seedano con importa.
+// D-111: la sincronizzazione aggiorna e non crea più: i clienti/mandanti si pre-seedano con importa.
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -220,11 +220,14 @@ describe('un giro', () => {
     await sincronizzaGiro(db, ponte, ora);
     const cliente = await db.clienti.findFirstOrThrow({ include: { soggetto: true } });
     const fornitore = await db.fornitori.findFirstOrThrow({ include: { soggetto: true } });
+    // D-243: il mandante è un cliente sullo stesso soggetto del fornitore importato
+    const mc = await db.clienti.create({ data: { soggetto_id: fornitore.soggetto_id, codice: 'C99001' } });
+    const mandante = await db.mandanti.create({ data: { cliente_id: mc.id } });
     const pratica = await db.ordini_fornitore_testata.create({
       data: {
-        fornitore_id: fornitore.id,
+        mandante_id: mandante.id,
         cliente_id: cliente.id,
-        fornitore_ragione_sociale: fornitore.soggetto.ragione_sociale,
+        mandante_ragione_sociale: fornitore.soggetto.ragione_sociale,
         cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
         numero_ordine: 'OF/2026/900', data_ordine: new Date('2026-09-01'),
       },
@@ -253,11 +256,14 @@ describe('un giro', () => {
     await sincronizzaGiro(db, ponte, ora);
     const cliente = await db.clienti.findFirstOrThrow({ include: { soggetto: true } });
     const fornitore = await db.fornitori.findFirstOrThrow({ include: { soggetto: true } });
+    // D-243: il mandante è un cliente sullo stesso soggetto del fornitore importato
+    const mc = await db.clienti.create({ data: { soggetto_id: fornitore.soggetto_id, codice: 'C99002' } });
+    const mandante = await db.mandanti.create({ data: { cliente_id: mc.id } });
     await db.ordini_fornitore_testata.create({
       data: {
-        fornitore_id: fornitore.id,
+        mandante_id: mandante.id,
         cliente_id: cliente.id,
-        fornitore_ragione_sociale: fornitore.soggetto.ragione_sociale,
+        mandante_ragione_sociale: fornitore.soggetto.ragione_sociale,
         cliente_ragione_sociale: cliente.soggetto.ragione_sociale,
         numero_ordine: 'OF/2026/901', data_ordine: new Date('2026-09-01'),
       },
@@ -265,7 +271,7 @@ describe('un giro', () => {
     await ponte.query('UPDATE public.integra_v_clienti SET attivo = false, modificato_il = now()');
     const c = await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
     expect(c.clienti.disattivati).toBe(1);
-    expect((await db.clienti.findFirstOrThrow()).attivo).toBe(false);
+    expect((await db.clienti.findUniqueOrThrow({ where: { id: cliente.id } })).attivo).toBe(false);
     expect(await db.ordini_fornitore_testata.count()).toBe(1);
   });
 
@@ -331,11 +337,10 @@ describe('un giro', () => {
     await importaFornitore({});
     await sincronizzaGiro(db, ponte, ora);
     const f = await db.fornitori.findFirstOrThrow();
-    await db.fornitori.update({ where: { id: f.id }, data: { giorni_incasso: 99, note: 'del CRM' } });
+    await db.fornitori.update({ where: { id: f.id }, data: { abilitato_distribuzione: true } });
     await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
     const dopo = await db.fornitori.findUniqueOrThrow({ where: { id: f.id } });
-    expect(dopo.giorni_incasso).toBe(99);
-    expect(dopo.note).toBe('del CRM');
+    expect(dopo.abilitato_distribuzione).toBe(true);
   });
 
   it('margine: una riga di poco prima dell\'ultimo giro viene letta', async () => {
@@ -500,12 +505,10 @@ describe('D-230 allineamento e storico', () => {
     await importaFornitore({});
     await sincronizzaGiro(db, ponte, ora);
     const f = await db.fornitori.findFirstOrThrow();
-    await db.fornitori.update({ where: { id: f.id }, data: { abilitato_rappresentanza: true, abilitato_distribuzione: true, giorni_incasso: 77 } });
+    await db.fornitori.update({ where: { id: f.id }, data: { attivo: true, abilitato_distribuzione: true } });
     await sincronizzaGiro(db, ponte, new Date(ora.getTime() + 60_000));
     const dopo = await db.fornitori.findUniqueOrThrow({ where: { id: f.id } });
-    expect(dopo.abilitato_rappresentanza).toBe(true);
     expect(dopo.abilitato_distribuzione).toBe(true);
-    expect(dopo.giorni_incasso).toBe(77);
   });
 });
 

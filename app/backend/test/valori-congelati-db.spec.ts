@@ -67,16 +67,16 @@ describe('valori congelati sul server (D-183)', () => {
 
   it('il parametro delle spese lo cambia solo chi ha dati.condizioni (403 altrimenti)', async () => {
     const lett = await apri('lett-congelati');
-    const f = await db.fornitori.findFirstOrThrow();
-    const r = await lett.put(`/fornitori/${f.id}`, { spese_base_provvigione: true });
+    const f = await db.mandanti.findFirstOrThrow();
+    const r = await lett.put(`/mandanti/${f.id}`, { spese_base_provvigione: true });
     expect(r.status).toBe(403);
   });
 
   it('ricalcolo degli aperti: il cambio di percentuali aggiorna l\'aperto e non il congelato (D-183)', async () => {
-    const gries = (await db.provvigioni_eccezioni.findFirstOrThrow()).fornitore_id;
+    const gries = (await db.provvigioni_eccezioni.findFirstOrThrow()).mandante_id;
     // un documento aperto con una percentuale risolta (agenzia e scaglione): ne riempie il calcolo
     const aperti = await db.ordini_fornitore_documenti.findMany({
-      where: { testata: { fornitore_id: gries }, tipo: 'fattura', congelato_il: null },
+      where: { testata: { mandante_id: gries }, tipo: 'fattura', congelato_il: null },
       orderBy: { id: 'asc' },
     });
     expect(aperti.length).toBeGreaterThanOrEqual(2);
@@ -94,7 +94,7 @@ describe('valori congelati sul server (D-183)', () => {
     await db.ordini_fornitore_documenti.update({ where: { id: congelato.id }, data: { congelato_il: new Date() } });
     const congelatoPrima = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: congelato.id } })).calcolo;
     await db.$transaction(async (tx) => {
-      await tx.provvigioni_scaglioni.updateMany({ where: { fornitore_id: gries }, data: { pct_agente: 25 } });
+      await tx.provvigioni_scaglioni.updateMany({ where: { mandante_id: gries }, data: { pct_agente: 25 } });
       await ricalcolaDocumentiAperti(tx, gries);
     });
     const apertoDopo = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperto.id } })).calcolo as { pct_agente: string | null };

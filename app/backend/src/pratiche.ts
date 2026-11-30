@@ -41,7 +41,7 @@ class FiltroPratiche {
 
 /** Campo di ricerca delle pratiche per fornitore (D-60, §7.3: lo *Sposta*). */
 class CercaPratiche {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) fornitore_id?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) mandante_id?: number;
   // il documento è vincolato a cliente e fornitore: la ricerca filtra per tutti e due (15/11/2026)
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) cliente_id?: number;
   // D-177 §19: filtro per stato nella ricerca per l'abbinamento (lista chiusa, V12).
@@ -96,7 +96,7 @@ export async function aggiornaPratica(tx: Prisma.TransactionClient, id: bigint, 
   const variazione = r2(confronto(p).filter((r) => r.varia).reduce((s, r) => s.plus(r.delta), new Prisma.Decimal(0)));
   // la data della pratica è quella del primo ordine rimasto (annullamenti, spostamenti, correzioni: D-60)
   const primo = t.documenti.filter((d) => d.tipo === 'ordine').reduce<Date | null>((m, d) => (!m || d.data < m ? d.data : m), null);
-  const forn = await tx.fornitori.findUnique({ where: { id: t.fornitore_id }, select: { primo_documento_conferma: true } });
+  const forn = await tx.mandanti.findUnique({ where: { id: t.mandante_id }, select: { primo_documento_conferma: true } });
   const nuovi = { stato: STATO_DB[fasePratica(p, forn?.primo_documento_conferma ?? false)], importo: importoPratica(p), variazioni: haVariazioni(p), variazione, ...(primo ? { data_ordine: primo } : {}) };
   await tx.ordini_fornitore_testata.update({ where: { id }, data: nuovi });
   await aggiornaAnomalieProvvigione(tx, p);
@@ -130,8 +130,8 @@ async function salvaCalcolo(tx: Prisma.TransactionClient, id: bigint) {
 
 /** D-183: un cambio di parametro del fornitore (spese nella base) o di scaglioni/percentuali ricalcola i
  *  documenti aperti del fornitore; i congelati restano con i valori con cui sono stati chiusi. */
-export async function ricalcolaDocumentiAperti(tx: Prisma.TransactionClient, fornitore_id: bigint) {
-  const testate = await tx.ordini_fornitore_testata.findMany({ where: { fornitore_id }, select: { id: true } });
+export async function ricalcolaDocumentiAperti(tx: Prisma.TransactionClient, mandante_id: bigint) {
+  const testate = await tx.ordini_fornitore_testata.findMany({ where: { mandante_id }, select: { id: true } });
   for (const t of testate) await salvaCalcolo(tx, t.id); // ponytail: una carica per pratica; filtro per fornitore se cresce
 }
 
@@ -160,15 +160,15 @@ async function aggiornaAnomalieProvvigione(
   tx: Prisma.TransactionClient,
   p: ReturnType<typeof praticaDaDb>,
   fornitore?: { raggruppamento: string | null; scaglioni_esatti: boolean },
-  scaglioni?: { id: bigint; fornitore_id: bigint; sconto_min: Prisma.Decimal; pct_agente: Prisma.Decimal; pct_subagente: Prisma.Decimal; valido_dal: Date }[],
+  scaglioni?: { id: bigint; mandante_id: bigint; sconto_min: Prisma.Decimal; pct_agente: Prisma.Decimal; pct_subagente: Prisma.Decimal; valido_dal: Date }[],
 ) {
   if (!fornitore || !scaglioni) {
     [fornitore, scaglioni] = await Promise.all([
-      tx.fornitori.findUniqueOrThrow({ where: { id: BigInt(p.fornitore_id) }, select: { raggruppamento: true, scaglioni_esatti: true } }),
-      tx.provvigioni_scaglioni.findMany({ where: { fornitore_id: BigInt(p.fornitore_id) } }),
+      tx.mandanti.findUniqueOrThrow({ where: { id: BigInt(p.mandante_id) }, select: { raggruppamento: true, scaglioni_esatti: true } }),
+      tx.provvigioni_scaglioni.findMany({ where: { mandante_id: BigInt(p.mandante_id) } }),
     ]);
   }
-  const S = { scaglioni: scaglioni.map((s) => ({ id: String(s.id), fornitore_id: String(s.fornitore_id), sconto: s.sconto_min, pct_agente: s.pct_agente, pct_sub: s.pct_subagente, valido_dal: iso(s.valido_dal) })), fornitori: new Map([[p.fornitore_id, fornitore]]) } as unknown as Dati;
+  const S = { scaglioni: scaglioni.map((s) => ({ id: String(s.id), mandante_id: String(s.mandante_id), sconto: s.sconto_min, pct_agente: s.pct_agente, pct_sub: s.pct_subagente, valido_dal: iso(s.valido_dal) })), fornitori: new Map([[p.mandante_id, fornitore]]) } as unknown as Dati;
   const ragg = p.raggruppamento ?? fornitore.raggruppamento ?? 'documento';
   // D-200 §19: con «solo sconti esatti» l'anomalia è lo sconto senza soglia esatta (±0,05), non sotto la prima soglia
   const esatti = fornitore.scaglioni_esatti;
@@ -206,15 +206,15 @@ async function aggiornaAnomalieProvvigione(
 /** D-199/D-200 §19: dopo un cambio di `raggruppamento` o di `scaglioni_esatti` sul fornitore, riapre o
  *  chiude le anomalie di provvigione delle sue pratiche nella stessa transazione. Il solo ricalcolo dei
  *  calcoli non basta: l'elenco anomalie resterebbe incoerente fino a un'altra modifica. */
-export async function aggiornaAnomalieFornitore(tx: Prisma.TransactionClient, fornitore_id: bigint) {
-  const fornitore = await tx.fornitori.findUniqueOrThrow({ where: { id: fornitore_id }, select: { raggruppamento: true, scaglioni_esatti: true } });
-  const scaglioni = await tx.provvigioni_scaglioni.findMany({ where: { fornitore_id } });
-  const testate = await tx.ordini_fornitore_testata.findMany({ where: { fornitore_id }, include: CON_PRATICA });
+export async function aggiornaAnomalieFornitore(tx: Prisma.TransactionClient, mandante_id: bigint) {
+  const fornitore = await tx.mandanti.findUniqueOrThrow({ where: { id: mandante_id }, select: { raggruppamento: true, scaglioni_esatti: true } });
+  const scaglioni = await tx.provvigioni_scaglioni.findMany({ where: { mandante_id } });
+  const testate = await tx.ordini_fornitore_testata.findMany({ where: { mandante_id }, include: CON_PRATICA });
   for (const t of testate) await aggiornaAnomalieProvvigione(tx, praticaDaDb(t), fornitore, scaglioni);
 }
 
 type Riga = {
-  id: bigint; numero: string; numero_ordine_fornitore: string | null; cliente_id: bigint; cliente: string; fornitore_id: bigint; fornitore: string;
+  id: bigint; numero: string; numero_ordine_fornitore: string | null; cliente_id: bigint; cliente: string; mandante_id: bigint; fornitore: string;
   subagente_id: bigint | null; subagente: string | null; data: string; importo: Prisma.Decimal; stato: string; giorni: number;
   variazioni: boolean; variazione: Prisma.Decimal; pagato: boolean; deroga: boolean;
 };
@@ -233,7 +233,7 @@ export class PraticheController {
 
     // tutti i filtri tranne lo stato: base dei conteggi dei segmenti (D-23)
     const filtri: Prisma.Sql[] = [Prisma.sql`t.linea = ${q.linea ?? LINEA_RAPPRESENTANZA}`]; // D-226 §19
-    if (fornitori.length) filtri.push(Prisma.sql`t.fornitore_id IN (${Prisma.join(fornitori)})`);
+    if (fornitori.length) filtri.push(Prisma.sql`t.mandante_id IN (${Prisma.join(fornitori)})`);
     if (clienti.length) filtri.push(Prisma.sql`t.cliente_id IN (${Prisma.join(clienti)})`);
     if (subagenti.length) filtri.push(Prisma.sql`a.subagente_id IN (${Prisma.join(subagenti)})`);
     if (q.dal) filtri.push(Prisma.sql`t.data_ordine >= ${q.dal}::date`);
@@ -249,7 +249,7 @@ export class PraticheController {
     const base = Prisma.sql`
       WITH base AS (
         SELECT t.id, t.numero_ordine AS numero, t.numero_ordine_fornitore, t.cliente_id, coalesce(cs.ragione_sociale, '') AS cliente,
-               t.fornitore_id, coalesce(fs.ragione_sociale, '') AS fornitore,
+               t.mandante_id, coalesce(fs.ragione_sociale, '') AS fornitore,
                a.subagente_id, CASE WHEN ss.cognome IS NOT NULL OR ss.nome IS NOT NULL
                  THEN trim(coalesce(ss.cognome, '') || ' ' || coalesce(ss.nome, '')) ELSE ss.ragione_sociale END AS subagente,
                to_char(t.data_ordine, 'YYYY-MM-DD') AS data,
@@ -257,14 +257,15 @@ export class PraticheController {
                (t.raggruppamento IS NOT NULL) AS deroga,
                CASE WHEN t.annullata_il IS NOT NULL THEN 'annullata' -- D-207: davanti a ogni stato ricavato
                  WHEN t.stato = 'fatturato' THEN 'fatturata' WHEN t.stato = 'confermato' THEN 'confermata'
-                 ELSE CASE WHEN f.giorni_attesa_conferma > 0 AND t.data_ordine + f.giorni_attesa_conferma < ${oggi}::date THEN 'scaduta' ELSE 'attesa' END END AS stato,
-               CASE WHEN f.giorni_attesa_conferma > 0 THEN (t.data_ordine + f.giorni_attesa_conferma) - ${oggi}::date END AS giorni -- 0 = nessuna scadenza (D-60)
+                 ELSE CASE WHEN m.giorni_attesa_conferma > 0 AND t.data_ordine + m.giorni_attesa_conferma < ${oggi}::date THEN 'scaduta' ELSE 'attesa' END END AS stato,
+               CASE WHEN m.giorni_attesa_conferma > 0 THEN (t.data_ordine + m.giorni_attesa_conferma) - ${oggi}::date END AS giorni -- 0 = nessuna scadenza (D-60)
         FROM ordini_fornitore_testata t
-        JOIN fornitori f ON f.id = t.fornitore_id
-        LEFT JOIN soggetti fs ON fs.id = f.soggetto_id
+        JOIN mandanti m ON m.id = t.mandante_id
+        LEFT JOIN clienti mc ON mc.id = m.cliente_id
+        LEFT JOIN soggetti fs ON fs.id = mc.soggetto_id
         JOIN clienti c ON c.id = t.cliente_id
         LEFT JOIN soggetti cs ON cs.id = c.soggetto_id
-        LEFT JOIN interscambio a ON a.cliente_id = t.cliente_id AND a.fornitore_id = t.fornitore_id
+        LEFT JOIN interscambio a ON a.cliente_id = t.cliente_id AND a.mandante_id = t.mandante_id
           AND a.linea = t.linea
           AND a.valido_dal <= t.data_ordine AND (a.valido_al IS NULL OR t.data_ordine < a.valido_al)
         LEFT JOIN agenti ag ON ag.id = a.subagente_id -- D-225: il subagente è l'agente di Integra
@@ -306,7 +307,7 @@ export class PraticheController {
     return {
       righe: righe.map((r) => ({
         id: String(r.id), numero: r.numero, numero_ordine_fornitore: r.numero_ordine_fornitore, cliente_id: String(r.cliente_id), cliente: r.cliente,
-        fornitore_id: String(r.fornitore_id), fornitore: r.fornitore,
+        mandante_id: String(r.mandante_id), fornitore: r.fornitore,
         subagente_id: r.subagente_id == null ? null : String(r.subagente_id), subagente: r.subagente,
         data: r.data, importo: Number(r.importo), stato: r.stato, nota: notaStato(r.stato, r.giorni),
         variazioni: r.variazioni, variazione: Number(r.variazione), pagato: r.pagato,
@@ -329,7 +330,7 @@ export class PraticheController {
   @Get('cerca')
   @Richiede('provvigioni.consulta')
   async cerca(@Query() q: CercaPratiche) {
-    if (!q.fornitore_id) return [];
+    if (!q.mandante_id) return [];
     // D-177 §19: il filtro per stato lo applica il server; il browser invia solo la scelta (V12).
     // Ugo 18/11/2026: «non_pagata» = fatturata senza un documento di pagamento
     const s = q.stato;
@@ -347,7 +348,7 @@ export class PraticheController {
       FROM ordini_fornitore_testata t
       JOIN clienti c ON c.id = t.cliente_id
       LEFT JOIN soggetti cs ON cs.id = c.soggetto_id
-      WHERE t.fornitore_id = ${BigInt(q.fornitore_id)} ${cliente} ${stato}
+      WHERE t.mandante_id = ${BigInt(q.mandante_id)} ${cliente} ${stato}
       ORDER BY t.data_ordine DESC, t.id DESC`;
     return righe.map((r) => ({ id: String(r.id), numero: r.numero, cliente: r.cliente, data: r.data, stato: r.stato, importo: Number(r.importo) }));
   }
@@ -362,7 +363,7 @@ export class PraticheController {
     if (!r) throw new NotFoundException('Pratica non trovata');
     // D-169: il numero d'ordine del fornitore sta sulla testata, non nei dati del motore
     // D-224 §19: la pagina mostra la fotografia (cliente/fornitore alla creazione), non l'anagrafica viva
-    const t = await this.db.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, select: { numero_ordine_fornitore: true, annullata_il: true, annullata_motivo: true, annullatore: { select: { nome: true } }, fornitore_ragione_sociale: true, cliente_ragione_sociale: true } });
+    const t = await this.db.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, select: { numero_ordine_fornitore: true, annullata_il: true, annullata_motivo: true, annullatore: { select: { nome: true } }, mandante_ragione_sociale: true, cliente_ragione_sociale: true } });
     // D-199: il motivo dell'ultima deroga sul raggruppamento sta nel registro, sull'evento che porta
     // `campo: 'raggruppamento'` (un campo esplicito: non si fida dell'ultimo crud.update sulla pratica)
     const ev = await this.db.registro.findFirst({
@@ -373,7 +374,7 @@ export class PraticheController {
     const raggruppamento_motivo = dd?.motivo ?? null;
     // D-207: la fascia «Annullata il … da … — motivo» della pagina pratica
     const annullata = t?.annullata_il ? { il: iso(t.annullata_il), motivo: t.annullata_motivo, da: t.annullatore?.nome ?? null } : null;
-    return { ...r, cliente: t?.cliente_ragione_sociale ?? r.cliente, fornitore: t?.fornitore_ragione_sociale ?? r.fornitore, numero_ordine_fornitore: t?.numero_ordine_fornitore ?? null, raggruppamento_motivo, annullata };
+    return { ...r, cliente: t?.cliente_ragione_sociale ?? r.cliente, fornitore: t?.mandante_ragione_sociale ?? r.fornitore, numero_ordine_fornitore: t?.numero_ordine_fornitore ?? null, raggruppamento_motivo, annullata };
   }
 
   /** Imposta la deroga sul raggruppamento della pratica (D-199 §19): null = come il fornitore, altrimenti
@@ -466,9 +467,9 @@ export class PraticheController {
     await this.db.$transaction(async (tx) => {
       // blocca prima il fornitore come le altre scritture sui documenti (bloccaFornitore): serializza con
       // la verifica di un bollettino, così `motivoNonEliminabile` non corre con una riga/congelamento che arriva dopo
-      const prima = await tx.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, select: { fornitore_id: true } });
+      const prima = await tx.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, select: { mandante_id: true } });
       if (!prima) throw new NotFoundException('Pratica non trovata');
-      await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${prima.fornitore_id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${prima.mandante_id} FOR UPDATE`;
       await tx.$queryRaw`SELECT 1 FROM ordini_fornitore_testata WHERE id = ${BigInt(id)} FOR UPDATE`;
       const t = await tx.ordini_fornitore_testata.findUnique({ where: { id: BigInt(id) }, include: CON_PRATICA });
       if (!t) throw new NotFoundException('Pratica non trovata');
@@ -480,10 +481,10 @@ export class PraticheController {
       // fotografia per il registro (D-31): la si scrive prima di cancellare, non si tocca mai
       const S = await caricaDatiPratica(tx, BigInt(id));
       const p = S?.pratiche[0];
-      const sub = p ? abbinamento(S, p.cliente_id, p.fornitore_id, p.data) : null;
+      const sub = p ? abbinamento(S, p.cliente_id, p.mandante_id, p.data) : null;
       const foto = {
         numero: t.numero_ordine,
-        fornitore: p ? (S!.fornitori.get(p.fornitore_id)?.nome ?? '') : '',
+        fornitore: p ? (S!.fornitori.get(p.mandante_id)?.nome ?? '') : '',
         cliente: p ? (S!.clienti.get(p.cliente_id)?.nome ?? '') : '',
         subagente: sub?.subagente_id != null && p ? (S!.subagenti.get(sub.subagente_id)?.nome ?? null) : null,
         documenti: t.documenti.map((d) => ({
@@ -593,11 +594,11 @@ export function dettaglioPratica(S: Dati, id: string) {
   const quote = fiscali.map((d) => quotaSub(S, p, d)).filter((q): q is NonNullable<typeof q> => !!q);
   const netto = importoPratica(p);
   const base = basePratica(p); // D-183: la provvigione si calcola sulla base (netto − spese escluse)
-  const sub = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+  const sub = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   // D-182 §19, D-199 §19, D-200 §19: l'anomalia di provvigione dipende dal modo di raggruppamento
   // (sconto medio in documento, gruppo in riga); in riga lo sconto medio non comanda.
   const anomalia = anomaliaProvvigione(S, p);
-  const esatti = S.fornitori.get(p.fornitore_id)?.scaglioni_esatti ?? false;
+  const esatti = S.fornitori.get(p.mandante_id)?.scaglioni_esatti ?? false;
   const sconto_medio = anomalia
     ? {
         valore: Number('sconto_gruppo' in anomalia ? anomalia.sconto_gruppo : anomalia.sconto_medio),
@@ -647,7 +648,7 @@ export function dettaglioPratica(S: Dati, id: string) {
       a_subagente: Number(aSubagente),
       margine: Number(margine),
       margine_pct: Number(r2(agentePct.minus(subPct))),
-      maturazione: S.fornitori.get(p.fornitore_id)?.maturazione ?? null,
+      maturazione: S.fornitori.get(p.mandante_id)?.maturazione ?? null,
       regole: [...new Set(quote.map((q) => q.regola))],
     };
   })();
@@ -665,7 +666,7 @@ export function dettaglioPratica(S: Dati, id: string) {
   return {
     id: p.id, numero: p.numero,
     cliente_id: p.cliente_id, cliente: S.clienti.get(p.cliente_id)?.nome ?? '',
-    fornitore_id: p.fornitore_id, fornitore: S.fornitori.get(p.fornitore_id)?.nome ?? '',
+    mandante_id: p.mandante_id, fornitore: S.fornitori.get(p.mandante_id)?.nome ?? '',
     // D-199 §19: raggruppamento effettivo (deroga della pratica o fornitore) per lo scaglione
     raggruppamento: raggruppamentoDi(S, p).raggruppamento,
     raggruppamento_da: raggruppamentoDi(S, p).da,

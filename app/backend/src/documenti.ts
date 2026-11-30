@@ -13,15 +13,15 @@ import { copyFile, link, mkdir, readFile, rename, rm, writeFile } from 'node:fs/
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import type { Request, Response } from 'express';
 import { permessiDi, Richiede, TentativiGuard, contesto } from './accesso';
-import { Data, Facoltativo } from './fornitori';
+import { Data, Facoltativo } from './mandanti';
 import { letturaConfig, righePagina } from './impostazioni';
-import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, fornitoreAbilitato, giornoRoma, iso, nomeAgente, nomeLinea, praticaDaDb, type Testata } from './motore/dati';
+import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, mandanteAbilitato, giornoRoma, iso, nomeAgente, nomeLinea, praticaDaDb, type Testata } from './motore/dati';
 import { chiaveRiga, netto, perCodice, r2 } from './motore/motore';
 import { aggiornaPratica } from './pratiche';
 import { cerca, importa, TEMPO_AUTO_MS } from './anagrafica-integra';
 import { IntegraService } from './integra';
 import { cercaLegame } from './storico';
-import { type ClienteConCorrente, annullataPerOrdine, candidatiDoppio, controlliFissi, esitoCodiceCliente, fattoreSconto, filtroDalTipo, lettoDaCampi, mancaAgenziaRighe, mancaRappresentanzaRighe, normalizzaNome, normalizzaPiva, propostaDocumento, ricordaAlias, riconosciClienteDai, risolviFornitore, ruoloConferma, soglieLettura, STATI_PRATICHE, superatiConferma, valutaLettura, type Contesto as ContestoProposta, type FiltroPratiche, type Letto, type RigaStorico } from './proposta';
+import { type ClienteConCorrente, annullataPerOrdine, candidatiDoppio, controlliFissi, esitoCodiceCliente, fattoreSconto, filtroDalTipo, lettoDaCampi, mancaAgenziaRighe, mancaRappresentanzaRighe, normalizzaNome, normalizzaPiva, propostaDocumento, ricordaAlias, riconosciClienteDai, risolviMandante, ruoloConferma, soglieLettura, STATI_PRATICHE, superatiConferma, valutaLettura, type Contesto as ContestoProposta, type FiltroPratiche, type Letto, type RigaStorico } from './proposta';
 import { PrismaService } from './prisma.service';
 import { pivaDivisa } from './soggetti';
 import { scriviCodiceCliente } from './codici-fornitore';
@@ -303,7 +303,7 @@ const archiviaDopo = async (db: PrismaService, arrivo_id: bigint | null) => {
 
 /** Parametri della ricerca dei documenti per l'abbinamento a mano (§7.7, §8.1). */
 class CercaDocumenti {
-  @Type(() => Number) @IsInt() @Min(1) fornitore_id!: number;
+  @Type(() => Number) @IsInt() @Min(1) mandante_id!: number;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @Matches(/^\d{4}-\d{2}$/) mese?: string; // AAAA-MM del bollettino: i suoi documenti vengono prima
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limite?: number;
@@ -328,7 +328,7 @@ class ElencoDocumenti {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pagina?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) per_pagina?: number;
   // «Prendi dalla coda» (D-186 §19): filtri sui documenti in coda della pratica (fornitore e cliente riconosciuti)
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) fornitore_id?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) mandante_id?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) cliente_id?: number;
 }
 
@@ -349,14 +349,14 @@ class SostituisciDocumento {
 
 /** D-152: la persona sceglie il fornitore o il cliente fra i candidati del CRM o di Integra. */
 class ScegliSoggetto {
-  @IsIn(['fornitore', 'cliente']) ruolo!: 'fornitore' | 'cliente';
+  @IsIn(['mandante', 'cliente']) ruolo!: 'mandante' | 'cliente';
   @IsIn(['crm', 'integra']) fonte!: 'crm' | 'integra';
   @IsString() @IsNotEmpty() @MaxLength(30) id!: string;
 }
 
 /** D-165: salva nel CRM la P.IVA letta dal documento per il soggetto riconosciuto che non ne ha una. */
 class SalvaPiva {
-  @IsIn(['fornitore', 'cliente']) ruolo!: 'fornitore' | 'cliente';
+  @IsIn(['mandante', 'cliente']) ruolo!: 'mandante' | 'cliente';
 }
 
 /** Correzione dei dati letti: testata e righe arrivano come oggetti, validati qui campo per campo
@@ -404,7 +404,7 @@ const rigaStorico = (r: { cliente_codice_fornitore: string | null; cliente_ragio
  *  ponte si prosegue senza candidati e l'esito resta quello di oggi. */
 async function contestoDocumento(db: DbLetto, ponte: Ponte | null, letto: Letto, fornitoreNome: string | null): Promise<ContestoProposta> {
   const c: ContestoProposta = {};
-  if (letto.fornitore_id == null) {
+  if (letto.mandante_id == null) {
     // D-111: fornitore non riconosciuto → ricerca mirata sul nome letto
     if (ponte && fornitoreNome) {
       const r = await cerca(db as PrismaService, ponte.pool, ponte.schema, 'fornitore', fornitoreNome, TEMPO_AUTO_MS, true);
@@ -414,7 +414,7 @@ async function contestoDocumento(db: DbLetto, ponte: Ponte | null, letto: Letto,
     return c;
   }
   // D-112: fornitore riconosciuto → storico della coppia (per codice del fornitore) e candidati cliente
-  const storico = await cercaLegame(db, { fornitoreId: letto.fornitore_id, codice: letto.codice_cliente ?? null });
+  const storico = await cercaLegame(db, { fornitoreId: letto.mandante_id, codice: letto.codice_cliente ?? null });
   c.storico = storico.map(rigaStorico);
   if (ponte) {
     const q = (letto.codice_cliente || letto.piva_cliente || letto.cliente || '').trim();
@@ -434,7 +434,7 @@ async function contestoDocumento(db: DbLetto, ponte: Ponte | null, letto: Letto,
 async function esitiImportazione(
   db: PrismaService,
   ponte: Ponte | null,
-  righe: { id: bigint; fornitore_id: bigint | null; fornitore: string | null; fornitore_piva: string | null; fornitore_letto: string | null; codice_cliente: string | null; cliente: string | null; piva_cliente: string | null }[],
+  righe: { id: bigint; mandante_id: bigint | null; fornitore: string | null; fornitore_piva: string | null; fornitore_letto: string | null; codice_cliente: string | null; cliente: string | null; piva_cliente: string | null }[],
   clienti: ClienteConCorrente[],
 ): Promise<{ fornitore: Set<bigint>; cliente: Set<bigint>; integra: 'non_disponibile' | null }> {
   const fornitore = new Set<bigint>();
@@ -444,7 +444,7 @@ async function esitiImportazione(
 
   if (ponte) {
     // fornitore non riconosciuto → una ricerca per nome distinto (di norma una per pagina)
-    const senzaFornitore = righe.filter((r) => r.fornitore_id == null && r.fornitore_letto);
+    const senzaFornitore = righe.filter((r) => r.mandante_id == null && r.fornitore_letto);
     for (const nome of new Set(senzaFornitore.map((r) => r.fornitore_letto!))) {
       const r = await cerca(db, ponte.pool, ponte.schema, 'fornitore', nome, TEMPO_AUTO_MS, true);
       if ('errore' in r) { ponteGiu = true; ponteKo = true; break; }
@@ -454,15 +454,15 @@ async function esitiImportazione(
     }
   }
 
-  const conFornitore = righe.filter((r) => r.fornitore_id != null);
+  const conFornitore = righe.filter((r) => r.mandante_id != null);
   if (!conFornitore.length) return { fornitore, cliente, integra: ponteKo ? 'non_disponibile' : null };
-  const fornitori = [...new Set(conFornitore.map((r) => r.fornitore_id!))];
+  const fornitori = [...new Set(conFornitore.map((r) => r.mandante_id!))];
   const interscambi = await db.interscambio.findMany({
-    where: { fornitore_id: { in: fornitori } },
-    select: { cliente_id: true, fornitore_id: true, codice_cliente_fornitore: true },
+    where: { mandante_id: { in: fornitori } },
+    select: { cliente_id: true, mandante_id: true, codice_cliente_fornitore: true },
   });
   // D-112: coppia con subagente nello storico → proposta di import (subagente + sconto).
-  // R1-11: solo i codici della pagina; R1-06: `fornitore_id` nello storico importato è NULL, si confronta il nome.
+  // R1-11: solo i codici della pagina; R1-06: `mandante_id` nello storico importato è NULL, si confronta il nome.
   // C1 (0b-02 correzioni 1): un documento senza codice si ritrova con la chiave `fornitore|`, quindi
   // contano anche le righe dello storico senza codice. Una query sola per pagina (D-106).
   const codici = [...new Set(conFornitore.map((r) => r.codice_cliente).filter((c): c is string => !!c))];
@@ -487,9 +487,9 @@ async function esitiImportazione(
     || (!!r.fornitore_piva && storicoPiva.has(chiavePiva(r.fornitore_piva, r.codice_cliente)));
   const daCercare = new Map<string, bigint[]>(); // q Integra → documenti con quella chiave
   for (const r of conFornitore) {
-    const f = r.fornitore_id!;
+    const f = r.mandante_id!;
     const perCodice = r.codice_cliente
-      ? interscambi.some((a) => a.fornitore_id === f && (a.codice_cliente_fornitore ?? '').toLowerCase() === r.codice_cliente!.toLowerCase())
+      ? interscambi.some((a) => a.mandante_id === f && (a.codice_cliente_fornitore ?? '').toLowerCase() === r.codice_cliente!.toLowerCase())
       : false;
     if (perCodice || riconosciClienteDai(clienti, r.piva_cliente, r.cliente)) continue; // cliente riconosciuto
     if (inStorico(r)) { cliente.add(r.id); continue; }
@@ -510,20 +510,20 @@ async function esitiImportazione(
  *  non ha ancora salvato, lo salva (una transazione, evento «riconosciuto all'apertura»): così l'elenco
  *  vede lo stesso fornitore del dettaglio. Il cliente non si salva: l'intestazione e Correggi leggono
  *  lo stesso `proposta.abbinamento`/`cliente_riconosciuto` del server, senza riscrivere il campo a mano.
- *  Mai sovrascrivere una scelta (un `fornitore_id` già presente resta). */
+ *  Mai sovrascrivere una scelta (un `mandante_id` già presente resta). */
 export async function salvaFornitoreRiconosciuto(db: PrismaService, did: bigint, ctx: Contesto) {
   await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${did} FOR UPDATE`;
     const d = await tx.documenti_in_arrivo.findUnique({ where: { id: did } });
-    if (!d || d.fornitore_id != null) return;
+    if (!d || d.mandante_id != null) return;
     const letto = await lettoDaCampi(tx, did);
     if (!letto.fornitore) return;
-    const f = await risolviFornitore(tx, letto.fornitore);
+    const f = await risolviMandante(tx, letto.fornitore, letto.piva_fornitore);
     if (!f) return;
-    await tx.documenti_in_arrivo.update({ where: { id: did }, data: { fornitore_id: f.fornitore_id } });
+    await tx.documenti_in_arrivo.update({ where: { id: did }, data: { mandante_id: f.mandante_id } });
     await logEvent(tx, {
       tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
-      dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { fornitore_id: null }, dopo: { fornitore_id: String(f.fornitore_id) }, riconosciuto: 'apertura' },
+      dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { mandante_id: null }, dopo: { mandante_id: String(f.mandante_id) }, riconosciuto: 'apertura' },
     }, ctx);
   });
 }
@@ -533,18 +533,18 @@ export async function salvaFornitoreRiconosciuto(db: PrismaService, did: bigint,
  *  `filtro` è lo stato delle pratiche suggerite (D-178 §19): aperte di default. */
 async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null = null, filtro: FiltroPratiche = 'aperte') {
   const d = await db.documenti_in_arrivo.findUnique({
-    where: { id }, include: { fornitore: { include: { soggetto: true } }, campi: { orderBy: { id: 'asc' } } },
+    where: { id }, include: { mandante: { include: { cliente: { include: { soggetto: true } } } }, campi: { orderBy: { id: 'asc' } } },
   });
   if (!d) throw new NotFoundException('Documento non trovato');
   let letto = await lettoDaCampi(db, id);
   // D-164: il fornitore si ri-risolve a ogni apertura (vocabolario + somiglianza): i documenti letti
   // prima del riconoscimento furbo, o con un nome storpiato, si riconoscono senza rileggere il file.
   let fornitoreRisoltoNome: string | null = null;
-  if (letto.fornitore_id == null && letto.fornitore) {
-    const f = await risolviFornitore(db, letto.fornitore);
+  if (letto.mandante_id == null && letto.fornitore) {
+    const f = await risolviMandante(db, letto.fornitore, letto.piva_fornitore);
     if (f) {
-      letto = { ...letto, fornitore_id: f.fornitore_id };
-      fornitoreRisoltoNome = (await db.fornitori.findUnique({ where: { id: f.fornitore_id }, select: { soggetto: { select: { ragione_sociale: true } } } }))?.soggetto?.ragione_sociale ?? null;
+      letto = { ...letto, mandante_id: f.mandante_id };
+      fornitoreRisoltoNome = (await db.mandanti.findUnique({ where: { id: f.mandante_id }, include: { cliente: { include: { soggetto: { select: { ragione_sociale: true } } } } } }))?.cliente.soggetto?.ragione_sociale ?? null;
     }
   }
   // il nome letto del fornitore è un campo grezzo (§6.5): serve solo a cercare su Integra (D-111)
@@ -567,8 +567,8 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     ...p,
     abbinamento: p.abbinamento ? { ...p.abbinamento, cliente_id: String(p.abbinamento.cliente_id) } : null,
     cliente_riconosciuto: p.cliente_riconosciuto ? { ...p.cliente_riconosciuto, cliente_id: String(p.cliente_riconosciuto.cliente_id) } : null,
-    agenzia_mancante: p.agenzia_mancante ? { ...p.agenzia_mancante, cliente_id: String(p.agenzia_mancante.cliente_id), fornitore_id: String(p.agenzia_mancante.fornitore_id) } : null,
-    pratica_ordine: p.pratica_ordine ? { ...p.pratica_ordine, pratica: { ...p.pratica_ordine.pratica, cliente_id: String(p.pratica_ordine.pratica.cliente_id), fornitore_id: String(p.pratica_ordine.pratica.fornitore_id) } } : null,
+    agenzia_mancante: p.agenzia_mancante ? { ...p.agenzia_mancante, cliente_id: String(p.agenzia_mancante.cliente_id), mandante_id: String(p.agenzia_mancante.mandante_id) } : null,
+    pratica_ordine: p.pratica_ordine ? { ...p.pratica_ordine, pratica: { ...p.pratica_ordine.pratica, cliente_id: String(p.pratica_ordine.pratica.cliente_id), mandante_id: String(p.pratica_ordine.pratica.mandante_id) } } : null,
   };
   // D-169/E: i controlli si ricalcolano qui (come la proposta), non dai valori salvati: così le
   // correzioni successive (codice cliente, numero d'ordine) valgono anche sui documenti già letti.
@@ -576,17 +576,17 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
   // solo il bollettino ha un omonimo da cercare (D-71): «esiste» dice se è già registrato
   const bollettino = letto.tipo === 'bollettino'
     ? {
-      esiste: letto.fornitore_id != null && letto.mese != null && letto.anno != null
+      esiste: letto.mandante_id != null && letto.mese != null && letto.anno != null
         && !!(await db.bollettini_testata.findFirst({
-          where: { fornitore_id: letto.fornitore_id, mese: letto.mese, anno: letto.anno }, select: { id: true },
+          where: { mandante_id: letto.mandante_id, mese: letto.mese, anno: letto.anno }, select: { id: true },
         })),
     }
     : null;
   // D-113/R1-12: un fornitore riconosciuto senza scaglioni validi alla data del documento → la card lo dice
   // (la pagina fornitore guarda quelli validi oggi; qui vale la data del documento, che apre la pratica)
-  const scaglioni_mancanti = letto.fornitore_id != null
+  const scaglioni_mancanti = letto.mandante_id != null
     ? !(await db.provvigioni_scaglioni.findFirst({
-      where: { fornitore_id: letto.fornitore_id, valido_dal: { lte: new Date(letto.data ?? giornoRoma(new Date())) } }, select: { id: true },
+      where: { mandante_id: letto.mandante_id, valido_dal: { lte: new Date(letto.data ?? giornoRoma(new Date())) } }, select: { id: true },
     }))
     : false;
   // D-165: P.IVA letta valida e soggetto riconosciuto senza P.IVA → suggerimento «Salva la P.IVA»
@@ -606,7 +606,7 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     tipo: d.tipo, livello: d.livello, ricevuto_il: d.ricevuto_il.toISOString(),
     letto_il: d.letto_il?.toISOString() ?? null, errore: d.errore, scaglioni_mancanti,
     lettura_grezza: d.lettura_grezza != null,
-    fornitore: letto.fornitore_id != null ? { id: String(letto.fornitore_id), nome: d.fornitore?.soggetto?.ragione_sociale ?? fornitoreRisoltoNome ?? null } : null,
+    fornitore: letto.mandante_id != null ? { id: String(letto.mandante_id), nome: d.mandante?.cliente?.soggetto?.ragione_sociale ?? fornitoreRisoltoNome ?? null } : null,
     campi: d.campi.map((c) => ({
       campo: c.campo, valore_letto: c.valore_letto, valore_finale: c.valore_finale,
       affidabilita: c.affidabilita == null ? null : Number(c.affidabilita),
@@ -615,7 +615,7 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     testata: {
       tipo: letto.tipo, numero: letto.numero, data: letto.data,
       numero_ordine_fornitore: letto.numero_ordine_fornitore,
-      fornitore_id: letto.fornitore_id != null ? String(letto.fornitore_id) : null,
+      mandante_id: letto.mandante_id != null ? String(letto.mandante_id) : null,
       codice_cliente: letto.codice_cliente, cliente: letto.cliente, cliente_id: letto.cliente_id,
       piva_cliente: letto.piva_cliente,
       piva_fornitore: letto.piva_fornitore,
@@ -680,9 +680,11 @@ const pivaValidaDoc = (s: string | null): boolean => {
 
 /** D-164: impara il nome letto → ruolo scelto, dopo una scelta a mano (Correggi, Apri la pratica, scegli).
  *  Il nome è quello del campo letto (finale se corretto, altrimenti letto). */
-async function imparaAlias(tx: Tx, did: bigint, tipo: 'fornitore' | 'cliente', ruoloId: bigint | null, creato_da: bigint | null | undefined) {
+async function imparaAlias(tx: Tx, did: bigint, tipo: 'mandante' | 'cliente', ruoloId: bigint | null, creato_da: bigint | null | undefined) {
   if (ruoloId == null) return;
-  const c = await tx.documenti_campi.findFirst({ where: { documento_id: did, campo: tipo } });
+  // D-243 §19: il campo letto del mandante è ancora `fornitore` (nome del soggetto del documento)
+  const campo = tipo === 'mandante' ? 'fornitore' : tipo;
+  const c = await tx.documenti_campi.findFirst({ where: { documento_id: did, campo } });
   const nome = c?.valore_finale ?? c?.valore_letto ?? null;
   if (nome) await ricordaAlias(tx, tipo, nome, ruoloId, creato_da);
 }
@@ -690,10 +692,10 @@ async function imparaAlias(tx: Tx, did: bigint, tipo: 'fornitore' | 'cliente', r
 /** D-165: fornitore o cliente riconosciuti senza P.IVA nel CRM, e il documento ha una P.IVA valida
  *  → suggerimento «Salva la P.IVA». Mai sovrascrivere una P.IVA già presente. */
 async function suggerimentoPiva(db: DbLetto, letto: Letto, abbinamentoCliente: bigint | null, riconosciutoCliente: bigint | null) {
-  const out: { ruolo: 'cliente' | 'fornitore'; soggetto_id: string; ragione_sociale: string; piva: string }[] = [];
-  if (letto.fornitore_id != null && pivaValidaDoc(letto.piva_fornitore ?? null)) {
-    const f = await db.fornitori.findUnique({ where: { id: letto.fornitore_id }, include: { soggetto: true } });
-    if (f?.soggetto && !f.soggetto.piva_numero) out.push({ ruolo: 'fornitore', soggetto_id: String(f.id), ragione_sociale: f.soggetto.ragione_sociale, piva: pivaCanonica(letto.piva_fornitore ?? null) });
+  const out: { ruolo: 'cliente' | 'mandante'; soggetto_id: string; ragione_sociale: string; piva: string }[] = [];
+  if (letto.mandante_id != null && pivaValidaDoc(letto.piva_fornitore ?? null)) {
+    const f = await db.mandanti.findUnique({ where: { id: letto.mandante_id }, include: { cliente: { include: { soggetto: true } } } });
+    if (f?.cliente?.soggetto && !f.cliente.soggetto.piva_numero) out.push({ ruolo: 'mandante', soggetto_id: String(f.id), ragione_sociale: f.cliente.soggetto.ragione_sociale, piva: pivaCanonica(letto.piva_fornitore ?? null) });
   }
   const clienteId = abbinamentoCliente ?? riconosciutoCliente;
   if (clienteId != null && pivaValidaDoc(letto.piva_cliente)) {
@@ -824,7 +826,7 @@ export class DocumentiController {
     const simile = '%' + testo.replace(/[\\%_]/g, '\\$&') + '%'; // % e _ sono lettere, non jolly
     const tipo = q.tipo ?? '';
     const livello = q.livello ?? '';
-    const fornitoreId = q.fornitore_id != null ? BigInt(q.fornitore_id) : null;
+    const fornitoreId = q.mandante_id != null ? BigInt(q.mandante_id) : null;
     const clienteId = q.cliente_id != null ? String(q.cliente_id) : null;
     // una sola sottoquery dei campi per pagina (niente N+1): finale se c'è, altrimenti letto
     const campi = Prisma.sql`campi AS (
@@ -845,21 +847,22 @@ export class DocumentiController {
         OR COALESCE(s.ragione_sociale, '') ILIKE ${simile} OR COALESCE(c.cliente, '') ILIKE ${simile})
       AND (${tipo} = '' OR d.tipo = ${tipo})
       AND (${livello} = '' OR d.livello = ${livello})
-      ${fornitoreId != null ? Prisma.sql`AND d.fornitore_id = ${fornitoreId}` : Prisma.empty}
+      ${fornitoreId != null ? Prisma.sql`AND d.mandante_id = ${fornitoreId}` : Prisma.empty}
       ${clienteId != null ? Prisma.sql`AND c.cliente_id = ${clienteId}` : Prisma.empty}`;
     const righe = await this.db.$queryRaw<{
-      id: bigint; file_nome: string; file_percorso: string; tipo: string | null; fornitore_id: bigint | null;
+      id: bigint; file_nome: string; file_percorso: string; tipo: string | null; mandante_id: bigint | null;
       fornitore: string | null; fornitore_piva: string | null; numero: string | null; numero_ordine_fornitore: string | null; data: string | null; codice_cliente: string | null;
       cliente: string | null; cliente_id: string | null; piva_cliente: string | null; fornitore_letto: string | null; importo: string | null; livello: string | null; stato: string; ricevuto_il: Date;
       letto_il: Date | null; controlli: Prisma.JsonValue | null;
     }[]>`
       WITH ${campi}
-      SELECT d.id, d.file_nome, d.file_percorso, d.tipo, d.fornitore_id, s.ragione_sociale AS fornitore, s.piva_numero AS fornitore_piva,
+      SELECT d.id, d.file_nome, d.file_percorso, d.tipo, d.mandante_id, s.ragione_sociale AS fornitore, s.piva_numero AS fornitore_piva,
              c.numero, c.numero_ordine_fornitore, c.data, c.codice_cliente, c.cliente, c.cliente_id, c.piva_cliente, c.fornitore_letto, c.importo, d.livello, d.stato, d.ricevuto_il, d.letto_il, d.controlli
       FROM documenti_in_arrivo d
       LEFT JOIN campi c ON c.documento_id = d.id
-      LEFT JOIN fornitori f ON f.id = d.fornitore_id
-      LEFT JOIN soggetti s ON s.id = f.soggetto_id
+      LEFT JOIN mandanti m ON m.id = d.mandante_id
+      LEFT JOIN clienti mc ON mc.id = m.cliente_id
+      LEFT JOIN soggetti s ON s.id = mc.soggetto_id
       WHERE d.stato IN (${Prisma.join(stati.map((s) => Prisma.sql`${s}`))}) AND ${altro}
       -- D-169 §19: i documenti da lavorare (in coda, in lettura, da controllare, errore) sono una coda
       -- di lavoro, dal più vecchio caricato al più recente; l'elenco non mostra documenti chiusi (abbinati
@@ -871,14 +874,15 @@ export class DocumentiController {
       SELECT d.stato, count(*) AS n
       FROM documenti_in_arrivo d
       LEFT JOIN campi c ON c.documento_id = d.id
-      LEFT JOIN fornitori f ON f.id = d.fornitore_id
-      LEFT JOIN soggetti s ON s.id = f.soggetto_id
+      LEFT JOIN mandanti m ON m.id = d.mandante_id
+      LEFT JOIN clienti mc ON mc.id = m.cliente_id
+      LEFT JOIN soggetti s ON s.id = mc.soggetto_id
       WHERE ${altro}
       GROUP BY d.stato`;
     const conteggi: Record<(typeof STATI_ELENCO)[number], number> = { da_controllare: 0, in_coda: 0, in_lettura: 0, errore: 0 };
     for (const c of conti) if (c.stato in conteggi) conteggi[c.stato as keyof typeof conteggi] = Number(c.n);
     // R1-11: i clienti (col soggetto) si leggono una volta per pagina, non due (D-106, D-111)
-    const clienti = righe.some((r) => r.fornitore_id != null)
+    const clienti = righe.some((r) => r.mandante_id != null)
       ? await this.db.clienti.findMany({ include: { soggetto: true } })
       : [];
     // D-106: manca_agenzia con la stessa risoluzione della proposta, una query per pagina (V12)
@@ -896,7 +900,7 @@ export class DocumentiController {
     return {
       documenti: righe.map((r) => ({
         id: String(r.id), file_nome: r.file_nome, file_tipo: fileTipo(r.file_percorso), tipo: r.tipo,
-        numero: r.numero, numero_ordine_fornitore: r.numero_ordine_fornitore, data: r.data, fornitore_id: r.fornitore_id != null ? String(r.fornitore_id) : null,
+        numero: r.numero, numero_ordine_fornitore: r.numero_ordine_fornitore, data: r.data, mandante_id: r.mandante_id != null ? String(r.mandante_id) : null,
         fornitore: r.fornitore, codice_cliente: r.codice_cliente, cliente: r.cliente,
         cliente_id: r.cliente_id,
         importo: r.importo == null ? null : Number(r.importo), livello: r.livello, stato: r.stato,
@@ -935,7 +939,7 @@ export class DocumentiController {
         JOIN bollettini_righe br ON br.documento_id = d.id
           OR (br.documento_id IS NULL AND br.fattura_numero = d.numero
             AND ((d.tipo = 'fattura' AND br.tipo_riga = 'provvigione') OR (d.tipo <> 'fattura' AND br.tipo_riga <> 'provvigione')))
-        JOIN bollettini_testata bt ON bt.id = br.testata_id AND bt.fornitore_id = t.fornitore_id
+        JOIN bollettini_testata bt ON bt.id = br.testata_id AND bt.mandante_id = t.mandante_id
         ORDER BY d.id, bt.anno DESC, bt.mese DESC
       )
       SELECT d.id, d.numero, to_char(d.data, 'YYYY-MM-DD') AS data, d.tipo,
@@ -946,7 +950,7 @@ export class DocumentiController {
       JOIN clienti c ON c.id = t.cliente_id
       LEFT JOIN soggetti s ON s.id = c.soggetto_id
       LEFT JOIN bollettino_riga rb ON rb.documento_id = d.id
-      WHERE t.fornitore_id = ${BigInt(q.fornitore_id)} AND d.tipo IN ('fattura', 'nota_credito')
+      WHERE t.mandante_id = ${BigInt(q.mandante_id)} AND d.tipo IN ('fattura', 'nota_credito')
         AND (${testo} = '' OR d.numero ILIKE ${simile} OR coalesce(s.ragione_sociale, '') ILIKE ${simile})
       ORDER BY CASE WHEN ${mese} <> '' AND to_char(d.data, 'YYYY-MM') = ${mese} THEN 0 ELSE 1 END,
                d.data DESC, d.numero
@@ -1035,7 +1039,7 @@ export class DocumentiController {
     if (b.fonte === 'integra') {
       const c = await this.integra.ponte();
       if (!c) throw new BadGatewayException('Sincronizzazione non configurata');
-      await importa(this.db, c.pool, c.schema, b.ruolo, n, ctx, b.ruolo === 'fornitore' ? did : null);
+      await importa(this.db, c.pool, c.schema, 'cliente', n, ctx, did);
       return dettaglioDocumento(this.db, did, c);
     }
     // fonte CRM: si collega il soggetto già in anagrafica, nella stessa transazione (V13)
@@ -1044,14 +1048,14 @@ export class DocumentiController {
       const d = await tx.documenti_in_arrivo.findUnique({ where: { id: did } });
       if (!d) throw new NotFoundException('Documento non trovato');
       if (d.stato !== 'da_controllare' && d.stato !== 'errore') throw new ConflictException('Il documento non è più da controllare');
-      if (b.ruolo === 'fornitore') {
-        const f = await tx.fornitori.findUnique({ where: { id: BigInt(n) }, select: { soggetto: { select: { ragione_sociale: true } } } });
-        if (!f) throw new BadRequestException('Fornitore non valido');
-        await tx.documenti_in_arrivo.update({ where: { id: did }, data: { fornitore_id: BigInt(n) } });
-        await imparaAlias(tx, did, 'fornitore', BigInt(n), ctx.utente_id); // D-164
+      if (b.ruolo === 'mandante') {
+        const m = await tx.mandanti.findUnique({ where: { id: BigInt(n) }, include: { cliente: { include: { soggetto: { select: { ragione_sociale: true } } } } } });
+        if (!m) throw new BadRequestException('Mandante non valido');
+        await tx.documenti_in_arrivo.update({ where: { id: did }, data: { mandante_id: BigInt(n) } });
+        await imparaAlias(tx, did, 'mandante', BigInt(n), ctx.utente_id); // D-164
         await logEvent(tx, {
           tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
-          dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { fornitore_id: null }, dopo: { fornitore_id: String(n), fornitore: f.soggetto?.ragione_sociale ?? null } },
+          dettaglio: { etichetta: d.file_nome, documento_id: String(did), pratica_id: null, prima: { mandante_id: null }, dopo: { mandante_id: String(n), mandante: m.cliente.soggetto?.ragione_sociale ?? null } },
         }, ctx);
       } else {
         const cli = await tx.clienti.findUnique({ where: { id: BigInt(n) }, include: { soggetto: true } });
@@ -1092,12 +1096,13 @@ export class DocumentiController {
         await tx.soggetti.update({ where: { id: c.soggetto.id }, data: { piva_paese: d.piva_paese, piva_numero: d.piva_numero } });
         await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'cliente', entita_id: c.id, esito: 'successo', dettaglio: { etichetta: c.soggetto.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
       } else {
-        const f = await tx.fornitori.findUnique({ where: { id: BigInt(s.soggetto_id) }, include: { soggetto: true } });
-        if (!f?.soggetto) throw new NotFoundException('Fornitore non trovato');
-        if (f.soggetto.piva_numero) throw new ConflictException('Il fornitore ha già una P.IVA');
-        const d = pivaDivisa(s.piva, f.soggetto.paese);
-        await tx.soggetti.update({ where: { id: f.soggetto.id }, data: { piva_paese: d.piva_paese, piva_numero: d.piva_numero } });
-        await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'fornitore', entita_id: f.id, esito: 'successo', dettaglio: { etichetta: f.soggetto.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
+        const m = await tx.mandanti.findUnique({ where: { id: BigInt(s.soggetto_id) }, include: { cliente: { include: { soggetto: true } } } });
+        const soggetto = m?.cliente.soggetto;
+        if (!soggetto) throw new NotFoundException('Mandante non trovato');
+        if (soggetto.piva_numero) throw new ConflictException('Il mandante ha già una P.IVA');
+        const d = pivaDivisa(s.piva, soggetto.paese);
+        await tx.soggetti.update({ where: { id: soggetto.id }, data: { piva_paese: d.piva_paese, piva_numero: d.piva_numero } });
+        await logEvent(tx, { tipo: 'crud', azione: 'update', entita: 'mandante', entita_id: m!.id, esito: 'successo', dettaglio: { etichetta: soggetto.ragione_sociale, prima: { piva: null }, dopo: { piva: s.piva }, documento_id: String(did) } }, ctx);
       }
       return dettaglioDocumento(tx, did);
     });
@@ -1136,17 +1141,17 @@ export class DocumentiController {
       }
 
       // fornitore (D-224 §19: niente versione); null svuota il campo
-      let fornitore_id: bigint | null = d.fornitore_id;
-      if ('fornitore_id' in testata) {
-        const f = testoO(testata.fornitore_id);
+      let mandante_id: bigint | null = d.mandante_id;
+      if ('mandante_id' in testata) {
+        const f = testoO(testata.mandante_id);
         if (f == null) {
-          fornitore_id = null;
+          mandante_id = null;
         } else {
           const n = Number(f);
           if (!Number.isInteger(n) || n < 1) throw new BadRequestException('Fornitore non valido');
-          const fornitore = await tx.fornitori.findUnique({ where: { id: BigInt(f) }, select: { id: true } });
-          if (!fornitore) throw new BadRequestException('Fornitore non valido');
-          fornitore_id = BigInt(f);
+          const fornitore = await tx.mandanti.findUnique({ where: { id: BigInt(f) }, select: { id: true } });
+          if (!fornitore) throw new BadRequestException('Mandante non valido');
+          mandante_id = BigInt(f);
         }
       }
 
@@ -1247,7 +1252,7 @@ export class DocumentiController {
       const daErrore = d.stato === 'errore';
       await tx.documenti_in_arrivo.update({
         where: { id: did },
-        data: { stato: 'da_controllare', tipo, fornitore_id, errore: null, ...(daErrore ? { tentativi: 0 } : {}) },
+        data: { stato: 'da_controllare', tipo, mandante_id, errore: null, ...(daErrore ? { tentativi: 0 } : {}) },
       });
       const val = await valutaLettura(tx, did);
       await tx.documenti_in_arrivo.update({
@@ -1256,15 +1261,15 @@ export class DocumentiController {
       });
       if (daErrore) await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(did));
       // D-164: il fornitore o il cliente scelti a mano qui si imparano per i documenti successivi
-      await imparaAlias(tx, did, 'fornitore', fornitore_id, ctx.utente_id);
+      await imparaAlias(tx, did, 'mandante', mandante_id, ctx.utente_id);
       const cid = 'cliente_id' in testata ? Number(testoO(testata.cliente_id) ?? '') : NaN;
       if (Number.isInteger(cid) && cid > 0) await imparaAlias(tx, did, 'cliente', BigInt(cid), ctx.utente_id);
       // D-227/D-229: la scelta del cliente si ricorda salvando il codice del fornitore letto (se c'è),
       // così i documenti successivi dello stesso fornitore/codice si riconoscono da soli.
-      if (Number.isInteger(cid) && cid > 0 && fornitore_id != null) {
+      if (Number.isInteger(cid) && cid > 0 && mandante_id != null) {
         const campoCodice = giaPerCampo.get('codice_cliente');
         const codiceLetto = testoO('codice_cliente' in testata ? testata.codice_cliente : (campoCodice?.valore_finale ?? campoCodice?.valore_letto));
-        if (codiceLetto) await scriviCodiceCliente(tx, fornitore_id, BigInt(cid), codiceLetto, ctx);
+        if (codiceLetto) await scriviCodiceCliente(tx, mandante_id, BigInt(cid), codiceLetto, ctx);
       }
       await logEvent(tx, {
         tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
@@ -1394,7 +1399,7 @@ class AbbinaDocumento extends NuovoDocumento {
   @IsOptional() declare tipo: TipoDocumento;
   @Facoltativo() @IsInt() @Min(1) pratica_id?: number;
   @Facoltativo() @IsInt() @Min(1) cliente_id?: number;
-  @Facoltativo() @IsInt() @Min(1) fornitore_id?: number;
+  @Facoltativo() @IsInt() @Min(1) mandante_id?: number;
 }
 class SpostaDocumento {
   @IsInt() @Min(1) pratica_id!: number;
@@ -1414,10 +1419,10 @@ const nomeDi = (tipo: string) => NOME[tipo as keyof typeof NOME];
 /** Blocchi in ordine fisso (D-54, come D-51): prima il fornitore, poi le pratiche per id, poi i documenti in arrivo.
  *  Il fornitore fa passare una alla volta le scritture sui suoi documenti: il numero unico si controlla senza corse. */
 async function bloccaFornitore(tx: Tx, pratica_id: number) {
-  const p = await tx.ordini_fornitore_testata.findUnique({ where: { id: BigInt(pratica_id) }, select: { fornitore_id: true } });
+  const p = await tx.ordini_fornitore_testata.findUnique({ where: { id: BigInt(pratica_id) }, select: { mandante_id: true } });
   if (!p) throw new NotFoundException('Pratica non trovata');
-  await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${p.fornitore_id} FOR UPDATE`;
-  return p.fornitore_id;
+  await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${p.mandante_id} FOR UPDATE`;
+  return p.mandante_id;
 }
 async function bloccaPratiche(tx: Tx, ids: bigint[]) {
   await tx.$queryRaw`SELECT id FROM ordini_fornitore_testata WHERE id IN (${Prisma.join([...new Set(ids)])}) ORDER BY id FOR UPDATE`;
@@ -1425,10 +1430,10 @@ async function bloccaPratiche(tx: Tx, ids: bigint[]) {
 
 /** Numero unico per fornitore; la stessa fattura su più pratiche (multi-ordine) ha la stessa data (§4.2.7.1).
  *  `escludi` = il documento e le sue copie sulle altre pratiche. */
-async function controllaNumero(tx: Tx, fornitore_id: bigint, testata_id: bigint, tipo: string, numero: string, data: string, escludi: bigint[] = []) {
+async function controllaNumero(tx: Tx, mandante_id: bigint, testata_id: bigint, tipo: string, numero: string, data: string, escludi: bigint[] = []) {
   if (!fiscale(tipo) && tipo !== 'ordine') return; // D-60: conferme, proforma, pagamenti e altri non hanno un numero unico
   const stessi = await tx.ordini_fornitore_documenti.findMany({
-    where: { tipo, numero, testata: { fornitore_id }, id: { notIn: escludi } }, select: { testata_id: true, data: true },
+    where: { tipo, numero, testata: { mandante_id }, id: { notIn: escludi } }, select: { testata_id: true, data: true },
   });
   if (tipo === 'ordine' && stessi.length) throw new ConflictException(`Il fornitore ha già un ordine ${numero}`); // un ordine sta in una pratica sola
   if (stessi.some((x) => x.testata_id === testata_id)) throw new ConflictException(`${nomeDi(tipo)} ${numero} è già registrata in questa pratica`);
@@ -1711,9 +1716,9 @@ export class DocumentiPraticaController {
     const r = await this.db.$transaction(async (tx) => {
       const fid = await bloccaFornitore(tx, id);
       const pid = BigInt(id), nid = BigInt(b.pratica_id);
-      const nuova = await tx.ordini_fornitore_testata.findUnique({ where: { id: nid }, select: { fornitore_id: true, numero_ordine: true, annullata_il: true } });
+      const nuova = await tx.ordini_fornitore_testata.findUnique({ where: { id: nid }, select: { mandante_id: true, numero_ordine: true, annullata_il: true } });
       if (!nuova) throw new NotFoundException('Pratica di destinazione non trovata');
-      if (nuova.fornitore_id !== fid) throw new BadRequestException('La pratica di destinazione è di un altro fornitore');
+      if (nuova.mandante_id !== fid) throw new BadRequestException('La pratica di destinazione è di un altro fornitore');
       if (nuova.annullata_il) throw new ConflictException(`La pratica ${nuova.numero_ordine} è annullata: non ci si spostano documenti`); // D-207
       await bloccaPratiche(tx, [pid, nid]);
       const d = await documentoDi(tx, pid, did); // liquidato: 409
@@ -1753,7 +1758,7 @@ export class DocumentiPraticaController {
       const x = await tx.ordini_fornitore_documenti.findUnique({ where: { id: BigInt(did) }, select: { tipo: true, numero: true } });
       // con il fornitore bloccato le copie non cambiano: si trovano prima, poi si bloccano le pratiche in ordine di id
       const copie = x && fiscale(x.tipo) // D-60: la stessa fattura su più pratiche; i documenti tracciati non hanno copie
-        ? await tx.ordini_fornitore_documenti.findMany({ where: { tipo: x.tipo, numero: x.numero, testata: { fornitore_id: fid }, id: { not: BigInt(did) } }, select: { id: true, testata_id: true } })
+        ? await tx.ordini_fornitore_documenti.findMany({ where: { tipo: x.tipo, numero: x.numero, testata: { mandante_id: fid }, id: { not: BigInt(did) } }, select: { id: true, testata_id: true } })
         : [];
       await bloccaPratiche(tx, [pid, ...copie.map((c) => c.testata_id)]);
       const d = await documentoDi(tx, pid, did);
@@ -1825,10 +1830,10 @@ export class DocumentiPraticaController {
  *  fornitore alla **data dell'ordine** (subagente e percentuali seguono l'ordine, D-35/D-60). L'agenzia alla
  *  data del documento si chiede solo quando il documento apre una pratica nuova (`nuovaPratica`). */
 async function richiediAgenzia(tx: Tx, pid: bigint) {
-  const t = await tx.ordini_fornitore_testata.findUnique({ where: { id: pid }, select: { cliente_id: true, fornitore_id: true, data_ordine: true } });
+  const t = await tx.ordini_fornitore_testata.findUnique({ where: { id: pid }, select: { cliente_id: true, mandante_id: true, data_ordine: true } });
   if (!t) throw new NotFoundException('Pratica non trovata');
   const ag = await tx.interscambio.findFirst({
-    where: { cliente_id: t.cliente_id, fornitore_id: t.fornitore_id, valido_dal: { lte: t.data_ordine }, OR: [{ valido_al: null }, { valido_al: { gt: t.data_ordine } }] },
+    where: { cliente_id: t.cliente_id, mandante_id: t.mandante_id, valido_dal: { lte: t.data_ordine }, OR: [{ valido_al: null }, { valido_al: { gt: t.data_ordine } }] },
     select: { id: true },
   });
   if (!ag) throw new ConflictException("Il cliente non ha un'agenzia con questo fornitore alla data dell'ordine: aggiungila in Clienti o dal documento");
@@ -1848,7 +1853,7 @@ async function registra(tx: Tx, fid: bigint, pid: bigint, b: NuovoDocumento, ctx
   // D-123/U11: la stessa fattura o nota di credito su un'altra pratica solo con la conferma multi-ordine (precisa D-54)
   if (fiscale(b.tipo) && !b.multi_ordine) {
     const altra = await tx.ordini_fornitore_documenti.findFirst({
-      where: { tipo: b.tipo, numero, testata: { fornitore_id: fid }, testata_id: { not: pid } },
+      where: { tipo: b.tipo, numero, testata: { mandante_id: fid }, testata_id: { not: pid } },
       select: { testata: { select: { numero_ordine: true } } },
     });
     if (altra) throw new ConflictException(`${nomeDi(b.tipo)} ${numero} è già registrata in ${altra.testata.numero_ordine}: se è una ${nomeDi(b.tipo).toLowerCase()} su più ordini conferma`);
@@ -1919,7 +1924,7 @@ async function registra(tx: Tx, fid: bigint, pid: bigint, b: NuovoDocumento, ctx
  *  risponde 409 con il codice `agenzia_da_confermare` e i dati dell'agenzia (per il riquadro «Usa questa /
  *  Configura»), così il documento la conferma o la configura prima di usarla. */
 function agenziaDaConfermare(ag: {
-  id: bigint; subagente_id: bigint | null; fornitore_id: bigint; codice_cliente_fornitore: string | null; sconto: Prisma.Decimal;
+  id: bigint; subagente_id: bigint | null; mandante_id: bigint; codice_cliente_fornitore: string | null; sconto: Prisma.Decimal;
   pct_subagente: Prisma.Decimal | null; regola_mensile: string | null; valido_dal: Date; valido_al: Date | null;
   subagente: { soggetto: { ragione_sociale: string; cognome: string | null; nome: string | null } } | null;
 }) {
@@ -1931,7 +1936,7 @@ function agenziaDaConfermare(ag: {
       subagente_id: ag.subagente_id === null ? null : String(ag.subagente_id),
       subagente: ag.subagente ? nomeAgente(ag.subagente.soggetto) : null, // D-225: nome dal soggetto
       subagente_codice: null,
-      fornitore_id: String(ag.fornitore_id),
+      mandante_id: String(ag.mandante_id),
       fornitore: null,
       codice_cliente_fornitore: ag.codice_cliente_fornitore,
       sconto: Number(ag.sconto),
@@ -1947,12 +1952,12 @@ function agenziaDaConfermare(ag: {
 /** D-162: il fornitore non ha uno scaglione per lo sconto dell'agenzia alla data dell'ordine: senza, la provvigione
  *  sarebbe zero. 409 con il codice `scaglione_mancante` e i dati per la finestra delle percentuali dentro
  *  «Apri la pratica» (stessa idea dell'agenzia da confermare, D-159). */
-function scaglioneMancante(f: { fornitore_id: bigint; fornitore: string; sconto: number; data: string; ha_percentuali: boolean }) {
+function scaglioneMancante(f: { mandante_id: bigint; fornitore: string; sconto: number; data: string; ha_percentuali: boolean }) {
   throw new ConflictException({
     code: 'scaglione_mancante',
     message: `${f.fornitore} non ha ancora le percentuali delle provvigioni valide al ${dataIt(f.data)} (sconto ${f.sconto} %): senza, la provvigione sarebbe zero.`,
     scaglione: {
-      fornitore_id: String(f.fornitore_id),
+      mandante_id: String(f.mandante_id),
       fornitore: f.fornitore,
       sconto: f.sconto,
       data: f.data,
@@ -1965,25 +1970,25 @@ function scaglioneMancante(f: { fornitore_id: bigint; fornitore: string; sconto:
  *  Il blocco consultivo fa passare una alla volta le pratiche nuove: niente numeri doppi. Cliente e fornitore con la
  *  versione corrente (D-46). Evento crud.create. */
 async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
-  if (!b.cliente_id || !b.fornitore_id) throw new BadRequestException('Per aprire una pratica servono cliente e fornitore');
+  if (!b.cliente_id || !b.mandante_id) throw new BadRequestException('Per aprire una pratica servono cliente e fornitore');
   if (!b.numero || !b.data) throw new BadRequestException('Ordine: numero e data sono obbligatori');
-  const fid = BigInt(b.fornitore_id), cid = BigInt(b.cliente_id);
-  await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${fid} FOR UPDATE`;
+  const fid = BigInt(b.mandante_id), cid = BigInt(b.cliente_id);
+  await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${fid} FOR UPDATE`;
   const [f, c] = await Promise.all([
-    tx.fornitori.findUnique({ where: { id: fid }, select: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, indirizzo: true } } } }),
+    tx.mandanti.findUnique({ where: { id: fid }, include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, indirizzo: true } } } } } }),
     tx.clienti.findUnique({ where: { id: cid }, select: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, indirizzo: true } } } }),
   ]);
-  if (!f) throw new BadRequestException('Fornitore non trovato');
+  if (!f) throw new BadRequestException('Mandante non trovato');
   if (!c) throw new BadRequestException('Cliente non trovato');
-  // D-236 §19: fornitore non abilitato alla linea → non si apre la pratica (V12: ricontrollato qui, mai dal browser)
-  if (!(await fornitoreAbilitato(tx, fid))) {
-    throw new ConflictException(`Fornitore non abilitato alla ${nomeLinea('rappresentanza')}: abilitalo in Fornitori prima di creare la pratica`);
+  // D-243 §19: mandante non abilitato (non in `mandanti` o disattivato) → non si apre la pratica (V12: ricontrollato qui, mai dal browser)
+  if (!(await mandanteAbilitato(tx, fid))) {
+    throw new ConflictException(`Cliente non abilitato come mandante: aggiungilo in Mandanti prima di creare la pratica`);
   }
   // l'agenzia cliente × fornitore alla data dell'ordine dà il subagente e l'agente (D-60): senza, la pratica non si apre
   const ag = await tx.interscambio.findFirst({
-    where: { cliente_id: cid, fornitore_id: fid, valido_dal: { lte: new Date(b.data) }, OR: [{ valido_al: null }, { valido_al: { gt: new Date(b.data) } }] },
+    where: { cliente_id: cid, mandante_id: fid, valido_dal: { lte: new Date(b.data) }, OR: [{ valido_al: null }, { valido_al: { gt: new Date(b.data) } }] },
     select: {
-      id: true, subagente_id: true, fornitore_id: true, codice_cliente_fornitore: true, sconto: true,
+      id: true, subagente_id: true, mandante_id: true, codice_cliente_fornitore: true, sconto: true,
       pct_subagente: true, regola_mensile: true, valido_dal: true, valido_al: true, da_confermare: true,
       subagente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } },
     },
@@ -1992,13 +1997,13 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
   if (ag.da_confermare) agenziaDaConfermare(ag); // D-159: dal vecchio CRM, da confermare prima dell'uso
   // D-87: serve anche lo scaglione del fornitore per lo sconto dell'agenzia, altrimenti la provvigione sarebbe 0% in silenzio
   const sc = await tx.provvigioni_scaglioni.findFirst({
-    where: { fornitore_id: fid, sconto_min: { lte: ag.sconto }, valido_dal: { lte: new Date(b.data) } },
+    where: { mandante_id: fid, sconto_min: { lte: ag.sconto }, valido_dal: { lte: new Date(b.data) } },
     select: { id: true },
   });
   if (!sc) {
     // D-162: 409 con i dati per configurare le percentuali lì, invece di rimandare in Fornitori
-    const haPercentuali = !!(await tx.provvigioni_scaglioni.findFirst({ where: { fornitore_id: fid }, select: { id: true } }));
-    scaglioneMancante({ fornitore_id: fid, fornitore: f.soggetto?.ragione_sociale ?? 'Il fornitore', sconto: Number(ag.sconto), data: b.data, ha_percentuali: haPercentuali });
+    const haPercentuali = !!(await tx.provvigioni_scaglioni.findFirst({ where: { mandante_id: fid }, select: { id: true } }));
+    scaglioneMancante({ mandante_id: fid, fornitore: f.cliente.soggetto?.ragione_sociale ?? 'Il mandante', sconto: Number(ag.sconto), data: b.data, ha_percentuali: haPercentuali });
   }
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ordini_fornitore_testata.numero_ordine'))`;
   const anno = b.data.slice(0, 4);
@@ -2008,16 +2013,16 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
   // D-169: la pratica è marchiata col numero d'ordine del fornitore (b.numero, per l'ordine); la coppia
   // fornitore + numero è unica, mai il numero da solo (due fornitori possono avere la stessa numerazione)
   if (b.numero) {
-    const gia = await tx.ordini_fornitore_testata.findFirst({ where: { fornitore_id: fid, numero_ordine_fornitore: b.numero }, select: { id: true } });
+    const gia = await tx.ordini_fornitore_testata.findFirst({ where: { mandante_id: fid, numero_ordine_fornitore: b.numero }, select: { id: true } });
     if (gia) throw new ConflictException(`Il fornitore ha già una pratica per l'ordine ${b.numero}`);
   }
   const t = await tx.ordini_fornitore_testata.create({ data: {
-    fornitore_id: fid, cliente_id: cid,
-    // D-224 §19: fotografia leggera del cliente e del fornitore alla creazione della pratica
-    fornitore_ragione_sociale: f.soggetto?.ragione_sociale ?? '',
-    fornitore_piva_paese: f.soggetto?.piva_paese ?? null,
-    fornitore_piva_numero: f.soggetto?.piva_numero ?? null,
-    fornitore_indirizzo: f.soggetto?.indirizzo ?? null,
+    mandante_id: fid, cliente_id: cid,
+    // D-224 §19: fotografia leggera del cliente e del mandante alla creazione della pratica
+    mandante_ragione_sociale: f.cliente.soggetto?.ragione_sociale ?? '',
+    mandante_piva_paese: f.cliente.soggetto?.piva_paese ?? null,
+    mandante_piva_numero: f.cliente.soggetto?.piva_numero ?? null,
+    mandante_indirizzo: f.cliente.soggetto?.indirizzo ?? null,
     cliente_ragione_sociale: c.soggetto?.ragione_sociale ?? '',
     cliente_piva_paese: c.soggetto?.piva_paese ?? null,
     cliente_piva_numero: c.soggetto?.piva_numero ?? null,
@@ -2026,7 +2031,7 @@ async function nuovaPratica(tx: Tx, b: AbbinaDocumento, ctx: Contesto) {
   } });
   await logEvent(tx, {
     tipo: 'crud', azione: 'create', entita: 'pratica', entita_id: t.id, esito: 'successo',
-    dettaglio: { etichetta: numero_ordine, cliente_id: String(cid), fornitore_id: String(fid), ordine: b.numero, data: b.data },
+    dettaglio: { etichetta: numero_ordine, cliente_id: String(cid), mandante_id: String(fid), ordine: b.numero, data: b.data },
   }, ctx);
   return { fid, pid: t.id };
 }
@@ -2058,15 +2063,15 @@ export class DocumentiAbbinaController {
         // V13: il documento si blocca prima di leggerlo, così fornitore e cliente non cambiano durante la lettura
         await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${BigInt(id)} FOR UPDATE`;
         const letto = await lettoDaCampi(tx, BigInt(id));
-        const t = await tx.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: pid }, select: { fornitore_id: true, cliente_id: true } });
-        if (letto.fornitore_id != null && letto.fornitore_id !== t.fornitore_id) throw new BadRequestException('Il documento è di un altro fornitore');
+        const t = await tx.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: pid }, select: { mandante_id: true, cliente_id: true } });
+        if (letto.mandante_id != null && letto.mandante_id !== t.mandante_id) throw new BadRequestException('Il documento è di un altro fornitore');
         if (letto.cliente_id != null && BigInt(letto.cliente_id) !== t.cliente_id) throw new BadRequestException('Il documento è di un altro cliente');
         if (!letto.tipo || !(TIPI_DOCUMENTO as readonly string[]).includes(letto.tipo)) throw new BadRequestException('Il documento non è stato letto: aprilo in Documenti per scegliere tipo e dati a mano');
         corpo = { ...b, tipo: letto.tipo as TipoDocumento, numero: letto.numero ?? '', data: letto.data ?? undefined, importo: letto.importo ?? undefined };
       }
       const d = await registra(tx, fid, pid, { ...corpo, arrivo_id: id }, ctx);
       // D-164: fornitore e cliente scelti a mano si imparano per i documenti successivi
-      await imparaAlias(tx, BigInt(id), 'fornitore', fid, ctx.utente_id);
+      await imparaAlias(tx, BigInt(id), 'mandante', fid, ctx.utente_id);
       if (b.cliente_id) await imparaAlias(tx, BigInt(id), 'cliente', BigInt(b.cliente_id), ctx.utente_id);
       await logEvent(tx, {
         tipo: 'documento', azione: 'match', entita: 'documento', entita_id: d.id, esito: 'successo',
@@ -2098,7 +2103,7 @@ export class DocumentiAbbinaController {
       const letto = await lettoDaCampi(tx, did);
       const tipo = letto.tipo;
       if (tipo !== 'ordine' && tipo !== 'conferma' && tipo !== 'proforma') throw new BadRequestException('La sostituzione vale solo per ordine, conferma e proforma');
-      if (letto.fornitore_id == null || !letto.numero) throw new BadRequestException('Servono fornitore e numero letti per sostituire il documento');
+      if (letto.mandante_id == null || !letto.numero) throw new BadRequestException('Servono fornitore e numero letti per sostituire il documento');
       // D-204/D-34: i candidati aperti (pratica non chiusa) col numero e il fornitore, dal più vicino per
       // data. Più di uno = numero riusato e nessuno chiuso: ambiguo, si abbina a mano.
       const candidati = await candidatiDoppio(tx, letto, tipo);
@@ -2109,8 +2114,8 @@ export class DocumentiAbbinaController {
         select: { id: true, testata_id: true, data: true, importo: true, arrivo_id: true, numero: true },
       });
       const pid = esistente.testata_id;
-      const fid = letto.fornitore_id;
-      await tx.$queryRaw`SELECT id FROM fornitori WHERE id = ${fid} FOR UPDATE`;
+      const fid = letto.mandante_id;
+      await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${fid} FOR UPDATE`;
       await bloccaPratiche(tx, [pid]);
       // D-183: pratica con un documento congelato o in una liquidazione chiusa: non si sostituisce più
       const chiusa = await tx.ordini_fornitore_documenti.findFirst({
@@ -2163,7 +2168,7 @@ async function bloccaDocumento(tx: Tx, id: number) {
   if (!t) throw new NotFoundException('Documento non trovato');
   await bloccaFornitore(tx, Number(t.testata_id));
   await tx.$queryRaw`SELECT id FROM ordini_fornitore_documenti WHERE id = ${BigInt(id)} FOR UPDATE`;
-  const d = await tx.ordini_fornitore_documenti.findUnique({ where: { id: BigInt(id) }, include: { correzione: true, testata: { select: { cliente_id: true, fornitore_id: true, data_ordine: true } } } });
+  const d = await tx.ordini_fornitore_documenti.findUnique({ where: { id: BigInt(id) }, include: { correzione: true, testata: { select: { cliente_id: true, mandante_id: true, data_ordine: true } } } });
   if (!d) throw new NotFoundException('Documento non trovato');
   if (!fiscale(d.tipo)) throw new BadRequestException(`${nomeDi(d.tipo)} ${d.numero} non dà provvigioni al subagente`);
   // già pagato al subagente: il trimestre è chiuso, si corregge con una nota di credito (D-11)
@@ -2174,9 +2179,9 @@ async function bloccaDocumento(tx: Tx, id: number) {
 }
 
 /** Nome del subagente che segue il cliente alla data del documento, per l'etichetta dell'evento (D-35). */
-async function nomeSubagente(tx: Tx, testata: { cliente_id: bigint; fornitore_id: bigint }, data: Date) {
+async function nomeSubagente(tx: Tx, testata: { cliente_id: bigint; mandante_id: bigint }, data: Date) {
   const a = await tx.interscambio.findFirst({
-    where: { cliente_id: testata.cliente_id, fornitore_id: testata.fornitore_id, valido_dal: { lte: data }, OR: [{ valido_al: null }, { valido_al: { gt: data } }] },
+    where: { cliente_id: testata.cliente_id, mandante_id: testata.mandante_id, valido_dal: { lte: data }, OR: [{ valido_al: null }, { valido_al: { gt: data } }] },
     select: { subagente: { select: { soggetto: { select: { ragione_sociale: true, cognome: true, nome: true } } } } },
   });
   return a?.subagente ? nomeAgente(a.subagente.soggetto) : ''; // D-225: nome dal soggetto
@@ -2208,7 +2213,7 @@ export class DocumentiFiscaliController {
       // senza subagente la provvigione è tutta di Decobrands: non c'è quota del subagente da correggere
       // (D-146: l'agenzia vale alla data dell'ordine della pratica, come nel motore)
       const ag = await tx.interscambio.findFirst({
-        where: { cliente_id: d.testata.cliente_id, fornitore_id: d.testata.fornitore_id, valido_dal: { lte: d.testata.data_ordine }, OR: [{ valido_al: null }, { valido_al: { gt: d.testata.data_ordine } }] },
+        where: { cliente_id: d.testata.cliente_id, mandante_id: d.testata.mandante_id, valido_dal: { lte: d.testata.data_ordine }, OR: [{ valido_al: null }, { valido_al: { gt: d.testata.data_ordine } }] },
         select: { subagente_id: true },
       });
       if (ag && ag.subagente_id == null) throw new BadRequestException('Senza subagente la provvigione è tutta di Decobrands: non c\'è una quota da correggere');

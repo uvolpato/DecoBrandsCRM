@@ -67,19 +67,19 @@ afterAll(async () => {
 describe('raggruppamento sul fornitore e deroga sulla pratica (D-199)', () => {
   it('fornitore: il valore non valido è rifiutato, il responsabile lo cambia e scrive l\'evento', async () => {
     const ammi = await apri('ammi-ragg');
-    const f = await db.fornitori.findFirstOrThrow();
-    await ammi.put(`/fornitori/${f.id}`, { raggruppamento: 'strano' }).expect(400);
-    const r = await ammi.put(`/fornitori/${f.id}`, { raggruppamento: 'riga' }).expect(200);
+    const f = await db.mandanti.findFirstOrThrow();
+    await ammi.put(`/mandanti/${f.id}`, { raggruppamento: 'strano' }).expect(400);
+    const r = await ammi.put(`/mandanti/${f.id}`, { raggruppamento: 'riga' }).expect(200);
     expect(r.body.raggruppamento).toBe('riga');
-    expect((await db.fornitori.findUniqueOrThrow({ where: { id: f.id } })).raggruppamento).toBe('riga');
-    const ev = await db.registro.findFirst({ where: { codice: 'crud.update', entita: 'fornitore', entita_id: f.id }, orderBy: { id: 'desc' } });
+    expect((await db.mandanti.findUniqueOrThrow({ where: { id: f.id } })).raggruppamento).toBe('riga');
+    const ev = await db.registro.findFirst({ where: { codice: 'crud.update', entita: 'mandante', entita_id: f.id }, orderBy: { id: 'desc' } });
     expect(ev!.dettaglio).toMatchObject({ prima: { raggruppamento: 'documento' }, dopo: { raggruppamento: 'riga' } });
-    await ammi.put(`/fornitori/${f.id}`, { raggruppamento: 'documento' }).expect(200); // ripristina
+    await ammi.put(`/mandanti/${f.id}`, { raggruppamento: 'documento' }).expect(200); // ripristina
   });
 
   it('fornitore: chi non ha dati.condizioni non lo cambia (403)', async () => {
-    const f = await db.fornitori.findFirstOrThrow();
-    await lett.put(`/fornitori/${f.id}`, { raggruppamento: 'riga' }).expect(403);
+    const f = await db.mandanti.findFirstOrThrow();
+    await lett.put(`/mandanti/${f.id}`, { raggruppamento: 'riga' }).expect(403);
   });
 
   it('deroga: motivo obbligatorio (400), poi la scrive con l\'evento e la pagina la espone', async () => {
@@ -123,15 +123,15 @@ describe('raggruppamento sul fornitore e deroga sulla pratica (D-199)', () => {
   it('rilievo 3: una deroga che crea un\'anomalia di gruppo aggiorna subito l\'elenco anomalie', async () => {
     // fornitore senza lo scaglione 100 (soglie fino a 10); tolgo la soglia 0: prima soglia 5,
     // un gruppo al 2 % va sotto la prima soglia (D-202)
-    const senzaTutto = await db.fornitori.findMany({ where: { scaglioni: { every: { sconto_min: { lte: 20 } } } }, select: { id: true } });
+    const senzaTutto = await db.mandanti.findMany({ where: { scaglioni: { every: { sconto_min: { lte: 20 } } } }, select: { id: true } });
     const doc = await db.ordini_fornitore_documenti.findFirstOrThrow({
-      where: { tipo: 'fattura', testata: { fornitore_id: { in: senzaTutto.map((f) => f.id) } } },
+      where: { tipo: 'fattura', testata: { mandante_id: { in: senzaTutto.map((f) => f.id) } } },
       orderBy: { id: 'asc' },
     });
     const testata = doc.testata_id;
-    const { fornitore_id } = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: testata }, select: { fornitore_id: true } });
-    const zero = await db.provvigioni_scaglioni.findFirstOrThrow({ where: { fornitore_id, sconto_min: 0 } });
-    await db.provvigioni_scaglioni.deleteMany({ where: { fornitore_id, sconto_min: 0 } });
+    const { mandante_id } = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: testata }, select: { mandante_id: true } });
+    const zero = await db.provvigioni_scaglioni.findFirstOrThrow({ where: { mandante_id, sconto_min: 0 } });
+    await db.provvigioni_scaglioni.deleteMany({ where: { mandante_id, sconto_min: 0 } });
     // righe deterministiche: 2 % (merce 98) + 20 % (merce 800) → sconto medio 18,4 % (dentro), gruppo al 2 % (sotto)
     await db.ordini_fornitore_righe.deleteMany({ where: { documento_id: doc.id } });
     await db.ordini_fornitore_righe.createMany({
@@ -150,20 +150,20 @@ describe('raggruppamento sul fornitore e deroga sulla pratica (D-199)', () => {
     await op.put(`/pratiche/${testata}/raggruppamento`, { raggruppamento: null, motivo: 'ripristina' }).expect(200);
     expect(await db.registro.findFirst({ where: { genere: 'anomalia', servizio: 'provvigioni', codice: 'provvigione.gruppo_scaglione', chiave: String(testata), stato: 'aperta' } })).toBeNull();
     // ripristino la soglia 0
-    await db.provvigioni_scaglioni.create({ data: { fornitore_id, sconto_min: zero.sconto_min, pct_agente: zero.pct_agente, pct_subagente: zero.pct_subagente, valido_dal: zero.valido_dal } });
+    await db.provvigioni_scaglioni.create({ data: { mandante_id, sconto_min: zero.sconto_min, pct_agente: zero.pct_agente, pct_subagente: zero.pct_subagente, valido_dal: zero.valido_dal } });
   });
 
   it('rilievo 3: un\'anomalia di sconto medio (servizio provvigioni) si apre nel registro senza errori', async () => {
     // fornitore senza lo scaglione 100; tolgo la soglia 0: una sola riga al 2 % → sconto medio sotto la prima soglia (5)
-    const senzaTutto = await db.fornitori.findMany({ where: { scaglioni: { every: { sconto_min: { lte: 20 } } } }, select: { id: true } });
+    const senzaTutto = await db.mandanti.findMany({ where: { scaglioni: { every: { sconto_min: { lte: 20 } } } }, select: { id: true } });
     const doc = await db.ordini_fornitore_documenti.findFirstOrThrow({
-      where: { tipo: 'fattura', testata: { fornitore_id: { in: senzaTutto.map((f) => f.id) } } },
+      where: { tipo: 'fattura', testata: { mandante_id: { in: senzaTutto.map((f) => f.id) } } },
       orderBy: { id: 'asc' },
     });
     const testata = doc.testata_id;
-    const { fornitore_id } = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: testata }, select: { fornitore_id: true } });
-    const zero = await db.provvigioni_scaglioni.findFirstOrThrow({ where: { fornitore_id, sconto_min: 0 } });
-    await db.provvigioni_scaglioni.deleteMany({ where: { fornitore_id, sconto_min: 0 } });
+    const { mandante_id } = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: testata }, select: { mandante_id: true } });
+    const zero = await db.provvigioni_scaglioni.findFirstOrThrow({ where: { mandante_id, sconto_min: 0 } });
+    await db.provvigioni_scaglioni.deleteMany({ where: { mandante_id, sconto_min: 0 } });
     await db.ordini_fornitore_righe.deleteMany({ where: { documento_id: doc.id } });
     await db.ordini_fornitore_righe.create({
       data: { testata_id: testata, documento_id: doc.id, fase: 'fattura', numero_riga: 1, codice: 'A', descrizione: 'A', quantita: 1, prezzo_unitario: 100, importo: 98, spesa: false },
@@ -174,13 +174,13 @@ describe('raggruppamento sul fornitore e deroga sulla pratica (D-199)', () => {
     expect(await db.registro.findFirst({ where: { genere: 'anomalia', servizio: 'provvigioni', codice: 'provvigione.sconto_medio', chiave: String(testata), stato: 'aperta' } })).toBeTruthy();
     await op.put(`/pratiche/${testata}/raggruppamento`, { raggruppamento: null, motivo: 'ripristina' }).expect(200);
     // ripristino la soglia 0
-    await db.provvigioni_scaglioni.create({ data: { fornitore_id, sconto_min: zero.sconto_min, pct_agente: zero.pct_agente, pct_subagente: zero.pct_subagente, valido_dal: zero.valido_dal } });
+    await db.provvigioni_scaglioni.create({ data: { mandante_id, sconto_min: zero.sconto_min, pct_agente: zero.pct_agente, pct_subagente: zero.pct_subagente, valido_dal: zero.valido_dal } });
   });
 
   it('cambio del raggruppamento sul fornitore: l\'aperto si ricalcola, il congelato resta (D-183)', async () => {
-    const gries = (await db.provvigioni_eccezioni.findFirstOrThrow()).fornitore_id;
+    const gries = (await db.provvigioni_eccezioni.findFirstOrThrow()).mandante_id;
     const aperti = await db.ordini_fornitore_documenti.findMany({
-      where: { testata: { fornitore_id: gries }, tipo: 'fattura', congelato_il: null },
+      where: { testata: { mandante_id: gries }, tipo: 'fattura', congelato_il: null },
       orderBy: { id: 'asc' },
     });
     expect(aperti.length).toBeGreaterThanOrEqual(2);
@@ -188,11 +188,11 @@ describe('raggruppamento sul fornitore e deroga sulla pratica (D-199)', () => {
     await db.ordini_fornitore_documenti.update({ where: { id: aperti[1].id }, data: { congelato_il: new Date() } });
     const congelatoPrima = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperti[1].id } })).calcolo;
     const ammi = await apri('ammi-ragg');
-    await ammi.put(`/fornitori/${gries}`, { raggruppamento: 'riga' }).expect(200);
+    await ammi.put(`/mandanti/${gries}`, { raggruppamento: 'riga' }).expect(200);
     const apertoDopo = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperti[0].id } })).calcolo as { raggruppamento?: string };
     const congelatoDopo = (await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: aperti[1].id } })).calcolo;
     expect(apertoDopo.raggruppamento).toBe('riga'); // l'aperto riflette il nuovo raggruppamento
     expect(congelatoDopo).toEqual(congelatoPrima); // il congelato resta come alla chiusura
-    await ammi.put(`/fornitori/${gries}`, { raggruppamento: 'documento' }).expect(200); // ripristina
+    await ammi.put(`/mandanti/${gries}`, { raggruppamento: 'documento' }).expect(200); // ripristina
   });
 });

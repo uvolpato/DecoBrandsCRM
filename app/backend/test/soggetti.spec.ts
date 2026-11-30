@@ -138,7 +138,7 @@ describe('api soggetti', () => {
     const r = await (await entra('oper')).get('/soggetti').expect(200);
     // D-235 §19: le 8 sedi pure del seed restano fuori da Tutti, si contano nel segmento Sedi
     expect(r.body.totale).toBe(28);
-    expect(r.body.conteggi).toEqual({ tutti: 28, cliente: 13, fornitore: 12, subagente: 4, sedi: 8, nonattivi: 0 });
+    expect(r.body.conteggi).toEqual({ tutti: 28, cliente: 24, fornitore: 0, subagente: 4, sedi: 8, nonattivi: 0 });
   });
 
   it('ricerca per P.IVA: MCL con due ruoli e due codici (D-101)', async () => {
@@ -146,8 +146,8 @@ describe('api soggetti', () => {
     expect(r.body.totale).toBe(1);
     expect(r.body.righe[0].nome).toBe('MCL SRL');
     const ruoli = r.body.righe[0].ruoli as { tipo: string; codice: string }[];
-    expect(ruoli.map((x) => x.tipo).sort()).toEqual(['cliente', 'fornitore']);
-    expect(ruoli.map((x) => x.codice).sort()).toEqual(['C02477', 'F90012']);
+    expect(ruoli.map((x) => x.tipo).sort()).toEqual(['cliente']);
+    expect(ruoli.map((x) => x.codice).sort()).toEqual(['C02477']);
   });
 
   it('paginazione e ordinamento in SQL', async () => {
@@ -286,9 +286,9 @@ describe('api soggetti', () => {
 
   it('non regressione: lo strato 0 si legge come prima e i ruoli hanno soggetto_id e codice', async () => {
     // una pratica, un bollettino e un documento restano leggibili dopo i collegamenti
-    const pratica = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { numero_ordine: 'OF/2026/045' }, include: { cliente: { include: { soggetto: true } }, fornitore: { include: { soggetto: true } } } });
+    const pratica = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { numero_ordine: 'OF/2026/045' }, include: { cliente: { include: { soggetto: true } }, mandante: { include: { cliente: { include: { soggetto: true } } } } } });
     expect(pratica.cliente.soggetto.ragione_sociale).toBeTruthy();
-    expect(pratica.fornitore.soggetto.ragione_sociale).toMatch(/^Gries/);
+    expect(pratica.mandante.cliente.soggetto.ragione_sociale).toMatch(/^Gries/);
     expect(await db.ordini_fornitore_testata.count()).toBe(54);
     expect(await db.bollettini_testata.count()).toBe(7);
     expect(await db.documenti_in_arrivo.count()).toBe(17);
@@ -296,7 +296,7 @@ describe('api soggetti', () => {
     const a = await entra('oper');
     const clienti = await a.get('/clienti').expect(200);
     expect(clienti.body.every((c: { soggetto_id: string; soggetto_codice: string }) => c.soggetto_id && /^C\d{6}$/.test(c.soggetto_codice))).toBe(true);
-    const fornitori = await a.get('/fornitori').expect(200);
+    const fornitori = await a.get('/mandanti').expect(200);
     expect(fornitori.body.every((f: { soggetto_codice: string }) => /^C\d{6}$/.test(f.soggetto_codice))).toBe(true);
     const subagenti = await a.get('/subagenti').expect(200);
     expect(subagenti.body.every((s: { soggetto_codice: string }) => /^C\d{6}$/.test(s.soggetto_codice))).toBe(true);

@@ -18,7 +18,7 @@ async function arrivo(opts: { stato?: string; file_nome?: string; tipo?: string 
       origine: 'email', file_nome: opts.file_nome ?? `d${++n}.pdf`, stato: opts.stato ?? 'da_controllare',
       ricevuto_il: new Date('2026-09-04T10:00:00Z'), letto_il: new Date('2026-09-04T10:01:00Z'),
       file_hash: createHash('sha256').update(String(++n)).digest('hex'), file_percorso: `in_arrivo/d${n}.pdf`,
-      tipo: opts.tipo ?? null, fornitore_id: null,
+      tipo: opts.tipo ?? null, mandante_id: null,
     },
   });
   if (opts.campi?.length) await db.documenti_campi.createMany({ data: opts.campi.map(([campo, valore]) => ({ documento_id: d.id, campo, valore_letto: valore })) });

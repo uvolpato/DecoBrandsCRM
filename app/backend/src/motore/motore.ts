@@ -59,7 +59,7 @@ export const REGOLA_CALCOLO = 'spese-base-v1';
 export const speseDoc = (d: Documento) => r2(somma((d.righe ?? []).filter((r) => r.spesa).map((r) => r.importo)));
 /** Spese escluse dalla base, secondo l'accordo col fornitore (D-183): zero se le spese entrano nella base. */
 export const speseEscluse = (S: Dati, p: Pratica, d: Documento) =>
-  S.fornitori.get(p.fornitore_id)?.spese_base_provvigione ? ZERO : speseDoc(d);
+  S.fornitori.get(p.mandante_id)?.spese_base_provvigione ? ZERO : speseDoc(d);
 /** Base della provvigione di un documento: il valore salvato (calcolo.base), se manca il netto. */
 export const baseDoc = (d: Documento): Dec => (d.calcolo?.base != null ? new Dec(d.calcolo.base) : d.importo);
 /** 18/11/2026: la provvigione di una fattura si calcola sull'importo del pagamento del cliente quando c'è
@@ -99,9 +99,9 @@ export const pagato = (p: Pratica) => p.pagamenti.length > 0;
 /** Lo stato si ricava dai documenti arrivati, non si scrive a mano (§5.1). */
 export function statoPratica(S: Dati, p: Pratica) {
   if (p.annullata) return { chiave: 'annullata' as const, scadenza: null, giorni: null }; // D-207: davanti a ogni stato
-  const fase = fasePratica(p, S.fornitori.get(p.fornitore_id)?.primo_documento_conferma ?? false);
+  const fase = fasePratica(p, S.fornitori.get(p.mandante_id)?.primo_documento_conferma ?? false);
   if (fase !== 'attesa') return { chiave: fase };
-  const gg = S.fornitori.get(p.fornitore_id)!.giorni_conferma;
+  const gg = S.fornitori.get(p.mandante_id)!.giorni_conferma;
   if (!gg) return { chiave: 'attesa' as const, scadenza: null, giorni: null }; // 0 = il fornitore non manda conferme: nessuna scadenza (D-60)
   const scadenza = piuGiorni(p.data, gg);
   const g = giorni(S.oggi, scadenza);
@@ -190,10 +190,10 @@ export function scontoMedio(p: Pratica): Dec | null {
 
 /* ---------- Percentuali (§5.1, §5.2, §5.11) ---------- */
 /** Soglie del fornitore in vigore alla data: per ogni soglia la versione più recente con valido_dal ≤ data (D-25). */
-function soglieInVigore(S: Pick<Dati, 'scaglioni'>, fornitore_id: string, data: string) {
+function soglieInVigore(S: Pick<Dati, 'scaglioni'>, mandante_id: string, data: string) {
   const perSoglia = new Map<string, Dati['scaglioni'][number]>();
   for (const s of S.scaglioni) {
-    if (s.fornitore_id !== fornitore_id || s.valido_dal > data) continue;
+    if (s.mandante_id !== mandante_id || s.valido_dal > data) continue;
     const k = s.sconto.toString(), x = perSoglia.get(k);
     if (!x || x.valido_dal < s.valido_dal) perSoglia.set(k, s);
   }
@@ -205,9 +205,9 @@ function soglieInVigore(S: Pick<Dati, 'scaglioni'>, fornitore_id: string, data: 
  *  ha `scaglioni_esatti` (D-200 §19) vale solo la soglia con |sconto − soglia| ≤ 0,05 punti (tolleranza
  *  per gli arrotondamenti). Senza soglia → null: la provvigione resta «da decidere», mai su uno scaglione inventato. */
 const TOLLERANZA_SCAGLIONE_ESATTO = new Dec('0.05'); // D-200 §19
-export function scaglione(S: Pick<Dati, 'scaglioni'> & { fornitori?: Dati['fornitori'] }, fornitore_id: string, sconto: Dec, data: string) {
-  const soglie = soglieInVigore(S, fornitore_id, data).sort((a, b) => a.sconto.comparedTo(b.sconto));
-  if (S.fornitori?.get(fornitore_id)?.scaglioni_esatti) {
+export function scaglione(S: Pick<Dati, 'scaglioni'> & { fornitori?: Dati['fornitori'] }, mandante_id: string, sconto: Dec, data: string) {
+  const soglie = soglieInVigore(S, mandante_id, data).sort((a, b) => a.sconto.comparedTo(b.sconto));
+  if (S.fornitori?.get(mandante_id)?.scaglioni_esatti) {
     return soglie.find((s) => s.sconto.minus(sconto).abs().lte(TOLLERANZA_SCAGLIONE_ESATTO)) ?? null;
   }
   // D-202 §19: la soglia vale da quello sconto in su, fino alla successiva (limite inferiore)
@@ -216,8 +216,8 @@ export function scaglione(S: Pick<Dati, 'scaglioni'> & { fornitori?: Dati['forni
 }
 
 /** La prima (più bassa) soglia del fornitore in vigore alla data, o null se non ce n'è (D-202). */
-export function primaSoglia(S: Pick<Dati, 'scaglioni'>, fornitore_id: string, data: string) {
-  return soglieInVigore(S, fornitore_id, data).sort((a, b) => a.sconto.comparedTo(b.sconto))[0] ?? null;
+export function primaSoglia(S: Pick<Dati, 'scaglioni'>, mandante_id: string, data: string) {
+  return soglieInVigore(S, mandante_id, data).sort((a, b) => a.sconto.comparedTo(b.sconto))[0] ?? null;
 }
 
 /** Sconto medio senza scaglione: anomalia (D-182 §19, D-200 §19, D-202 §19). null se non c'è o lo sconto
@@ -227,30 +227,30 @@ export function anomaliaScontoMedio(S: Pick<Dati, 'scaglioni'> & { fornitori?: D
   const sm = scontoMedio(p);
   if (sm == null) return null;
   const data = p.documenti[p.documenti.length - 1]?.data ?? p.data;
-  const prima = primaSoglia(S, p.fornitore_id, data);
+  const prima = primaSoglia(S, p.mandante_id, data);
   if (!prima) return null; // nessuno scaglione: non è un'anomalia di sconto medio (D-113)
-  if (scaglione(S, p.fornitore_id, sm, data)) return null; // a fascia o esatto: c'è uno scaglione
+  if (scaglione(S, p.mandante_id, sm, data)) return null; // a fascia o esatto: c'è uno scaglione
   const comanda = p.documenti.length ? p.documenti[p.documenti.length - 1].numero
     : p.proforma.length ? p.proforma[0].numero : p.conferme.length ? p.conferme[0].numero : p.ordini[0]?.numero ?? p.numero;
   return { pratica_id: p.id, numero: p.numero, documento: comanda, sconto_medio: sm, prima_soglia: prima.sconto };
 }
 
 /** Chi segue il cliente su quel fornitore alla data del documento (D-35). */
-export const abbinamento = (S: Dati, cliente_id: string, fornitore_id: string, data: string) =>
-  S.interscambio.find((a) => a.cliente_id === cliente_id && a.fornitore_id === fornitore_id && a.valido_dal <= data && (!a.valido_al || data < a.valido_al)) ?? null;
+export const abbinamento = (S: Dati, cliente_id: string, mandante_id: string, data: string) =>
+  S.interscambio.find((a) => a.cliente_id === cliente_id && a.mandante_id === mandante_id && a.valido_dal <= data && (!a.valido_al || data < a.valido_al)) ?? null;
 
 /** Percentuali di una pratica: agenzia (subagente e sconto) alla data dell'ordine, scaglione ed
  *  eccezione alla data del documento. Al subagente la sua percentuale (eccezione personale, §5.2). */
 export function percentuali(S: Dati, p: Pratica, data = p.data) {
   // D-146 §19: agenzia alla data dell'ordine (D-137), scaglioni alla data del documento
-  const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+  const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   if (!ab) return null;
   // D-182 §19: lo scaglione si sceglie dallo sconto medio sui documenti; senza righe utili riserva sullo sconto dell'agenzia
   const sm = scontoMedio(p);
-  const sc = scaglione(S, p.fornitore_id, sm ?? ab.sconto, data);
+  const sc = scaglione(S, p.mandante_id, sm ?? ab.sconto, data);
   if (!sc) return null;
   // eccezione del subagente sulla soglia dello scaglione, valida alla data del documento (D-51 §19)
-  const ecc = S.eccezioni.find((e) => e.fornitore_id === p.fornitore_id && e.subagente_id === ab.subagente_id && e.sconto.equals(sc.sconto)
+  const ecc = S.eccezioni.find((e) => e.mandante_id === p.mandante_id && e.subagente_id === ab.subagente_id && e.sconto.equals(sc.sconto)
     && e.valido_dal <= data && (!e.valido_al || data < e.valido_al)); // valido_al escluso, come interscambio
   // senza subagente la provvigione è tutta di Decobrands: al subagente zero, niente eccezioni
   const senzaSub = ab.subagente_id == null;
@@ -271,14 +271,14 @@ export function documentoPerId(S: Dati, id: string) {
  *  ancora abbinata). Il numero da solo non identifica: un fornitore può riusarlo in un altro anno (D-34);
  *  con `data` (la data della riga) vince il documento dello stesso giorno, senza data il più recente con
  *  data entro `entro` (la fine del mese del bollettino). */
-export function trovaDocumento(S: Dati, numero: string, fornitore_id?: string, data?: string | null, entro?: string) {
-  const candidati = (indici(S).perNumero.get(numero) ?? []).filter((c) => !fornitore_id || c.pratica.fornitore_id === fornitore_id);
+export function trovaDocumento(S: Dati, numero: string, mandante_id?: string, data?: string | null, entro?: string) {
+  const candidati = (indici(S).perNumero.get(numero) ?? []).filter((c) => !mandante_id || c.pratica.mandante_id === mandante_id);
   return scegliDocumento(candidati, data, entro);
 }
 
 /** "Una fattura al mese" (D-27): la prima o la più alta del mese per cliente × fornitore. */
 export function fatturaDelMese(S: Dati, ab: Abbinamento, mese: string) {
-  const ff = [...(indici(S).fattureDi.get(`${ab.cliente_id}|${ab.fornitore_id}|${mese}`) ?? [])];
+  const ff = [...(indici(S).fattureDi.get(`${ab.cliente_id}|${ab.mandante_id}|${mese}`) ?? [])];
   // D-27 §19: se una fattura del mese è già liquidata, il mese è "consumato" (A2-02): resta la scelta,
   // la più vecchia per liquidazione, anche se una tardiva vincerebbe prima/piu_alta.
   const liquidate = ff.filter((d) => d.liquidazione_id);
@@ -321,7 +321,7 @@ function regolaPiatta(S: Dati, p: Pratica, d: Documento, ab: Abbinamento, imp: D
  *  documento → una fattura al mese → % dell'agenzia → eccezione personale → % dello scaglione. */
 export function quotaSub(S: Dati, p: Pratica, d: Documento, base?: Dec) {
   // senza subagente la provvigione è tutta di Decobrands: quota 0, prima di tutto (anche del congelato)
-  const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+  const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   if (ab && ab.subagente_id == null) return { pct: ZERO, provvigione: ZERO, regola: 'senza_subagente', vale: null, eccezione: false };
   // D-207 §19: una pratica annullata non dà provvigioni ai documenti aperti (i congelati restano, D-183)
   if (p.annullata && !d.congelato_il) return { pct: ZERO, provvigione: ZERO, regola: 'annullata', vale: null, eccezione: false };
@@ -353,7 +353,7 @@ export function quotaSub(S: Dati, p: Pratica, d: Documento, base?: Dec) {
  *  D-197 §19: per una nota su fattura congelata prese e pagate sono la differenza della coppia. */
 export function provvigioneDoc(S: Dati, p: Pratica, d: Documento) {
   // senza agenzia non c'è subagente: nessuna provvigione, come quando mancano le percentuali
-  const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+  const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   if (!ab) return null;
   // D-199 §19: i valori effettivi (per gruppi in modalità riga, fissati se congelato, D-197 in documento);
   // agente null = «da decidere», come quando mancano le percentuali.
@@ -402,7 +402,7 @@ export function differenzaNotaCongelata(S: Dati, p: Pratica, d: Documento) {
  *  fornitore. `documento` = sconto medio (oggi invariato); `riga` = per sconto di riga e somma. */
 export function raggruppamentoDi(S: Dati, p: Pratica): { raggruppamento: 'documento' | 'riga'; da: 'pratica' | 'fornitore' } {
   if (p.raggruppamento === 'riga' || p.raggruppamento === 'documento') return { raggruppamento: p.raggruppamento, da: 'pratica' };
-  return { raggruppamento: S.fornitori.get(p.fornitore_id)?.raggruppamento === 'riga' ? 'riga' : 'documento', da: 'fornitore' };
+  return { raggruppamento: S.fornitori.get(p.mandante_id)?.raggruppamento === 'riga' ? 'riga' : 'documento', da: 'fornitore' };
 }
 
 /** Sconto di una riga: 1 − importo/(quantità × prezzo), in % a 2 decimali (stessa funzione dello sconto
@@ -411,7 +411,7 @@ const scontoRiga = (r: Riga): Dec | null => (r.spesa ? ZERO : utilePerSconto(r) 
 
 /** Eccezione personale del subagente sulla soglia di un gruppo (D-51), come in `percentuali`. */
 const eccezioneSu = (S: Dati, p: Pratica, subagente_id: string | null, sconto: Dec, data: string) =>
-  S.eccezioni.find((e) => e.fornitore_id === p.fornitore_id && e.subagente_id === subagente_id && e.sconto.equals(sconto)
+  S.eccezioni.find((e) => e.mandante_id === p.mandante_id && e.subagente_id === subagente_id && e.sconto.equals(sconto)
     && e.valido_dal <= data && (!e.valido_al || data < e.valido_al));
 
 /** Anomalia in modalità riga (D-199 §19, D-202 §19): un gruppo di righe con sconto sotto la prima soglia
@@ -423,8 +423,8 @@ export function anomaliaGruppo(S: Pick<Dati, 'scaglioni'> & { fornitori?: Dati['
       if (r.spesa) continue; // le spese hanno sconto 0, sempre nella prima soglia
       const s = scontoRiga(r);
       if (s == null) continue; // riga merce senza prezzo: il documento torna allo sconto medio
-      if (!scaglione(S, p.fornitore_id, s, d.data)) {
-        return { pratica_id: p.id, numero: p.numero, documento: d.numero, sconto_gruppo: s, prima_soglia: primaSoglia(S, p.fornitore_id, d.data)?.sconto ?? null };
+      if (!scaglione(S, p.mandante_id, s, d.data)) {
+        return { pratica_id: p.id, numero: p.numero, documento: d.numero, sconto_gruppo: s, prima_soglia: primaSoglia(S, p.mandante_id, d.data)?.sconto ?? null };
       }
     }
   }
@@ -443,7 +443,7 @@ export function anomaliaProvvigione(S: Dati, p: Pratica) {
 export function descrizioneAnomalia(S: Dati, p: Pratica): string | null {
   const a = anomaliaProvvigione(S, p);
   if (!a) return null;
-  const esatti = S.fornitori.get(p.fornitore_id)?.scaglioni_esatti ?? false;
+  const esatti = S.fornitori.get(p.mandante_id)?.scaglioni_esatti ?? false;
   if ('sconto_gruppo' in a) {
     return esatti ? 'un gruppo senza scaglione esatto' : 'un gruppo sotto la prima soglia';
   }
@@ -460,9 +460,9 @@ function provvigioneRiga(S: Dati, p: Pratica, d: Documento): {
 } | null {
   // D-199: qui si parte dall'abbinamento, non da percentuali (che tornerebbe null con lo sconto medio
   // sotto la prima soglia anche se i singoli gruppi hanno il loro scaglione).
-  const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+  const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   if (!ab) return null;
-  const escludeSpese = !S.fornitori.get(p.fornitore_id)?.spese_base_provvigione;
+  const escludeSpese = !S.fornitori.get(p.mandante_id)?.spese_base_provvigione;
   const perSconto = new Map<string, Dec>();
   const segno = d.tipo === 'nota_credito' ? -1 : 1; // D-199: le righe della nota sono positive, il segno è sul documento
   for (const r of d.righe ?? []) {
@@ -478,7 +478,7 @@ function provvigioneRiga(S: Dati, p: Pratica, d: Documento): {
   let usaEccezione = false;
   const gruppi: GruppoRiga[] = [...perSconto.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([sconto, b]) => {
     const s = new Dec(sconto);
-    const sc = scaglione(S, p.fornitore_id, s, d.data);
+    const sc = scaglione(S, p.mandante_id, s, d.data);
     if (!sc) return { sconto, base: b.toFixed(2), scaglione: null, pct_agente: null, pct_sub: null, provvigione_agente: null, provvigione_sub: null };
     const ecc = piatta ? null : eccezioneSu(S, p, ab.subagente_id, sc.sconto, d.data);
     if (ecc) usaEccezione = true;
@@ -503,7 +503,7 @@ function provvigioneRiga(S: Dati, p: Pratica, d: Documento): {
  *  i congelati non si toccano. D-199: in modalità riga si calcola per gruppi di sconto (lineare). */
 export function calcoloDocumento(S: Dati, p: Pratica, d: Documento): CalcoloDocumento {
   const { raggruppamento, da } = raggruppamentoDi(S, p);
-  const esatti = S.fornitori.get(p.fornitore_id)?.scaglioni_esatti ?? false; // D-200 §19
+  const esatti = S.fornitori.get(p.mandante_id)?.scaglioni_esatti ?? false; // D-200 §19
   const perc = percentuali(S, p, d.data);
   const spese = speseEscluse(S, p, d);
   // D-197 §19: le spese della nota riducono quelle della fattura, quindi la base della nota è netto + spese
@@ -593,24 +593,24 @@ export function provvigioneDocumento(S: Dati, p: Pratica, d: Documento) {
 }
 
 /* ---------- Bollettini (§6.2, riconciliazione "a cerniera") ---------- */
-export const fiscaliDelMese = (S: Dati, fornitore_id: string, mese: string) =>
-  S.pratiche.filter((p) => p.fornitore_id === fornitore_id).flatMap((pratica) => pratica.documenti.filter((d) => d.data.slice(0, 7) === mese).map((doc) => ({ pratica, doc })));
-export const bollettinoDi = (S: Dati, fornitore_id: string, a: number, m: number) =>
-  indici(S).bollettiniDi.get(fornitore_id)?.find((b) => b.anno === a && b.mese === m) ?? null;
+export const fiscaliDelMese = (S: Dati, mandante_id: string, mese: string) =>
+  S.pratiche.filter((p) => p.mandante_id === mandante_id).flatMap((pratica) => pratica.documenti.filter((d) => d.data.slice(0, 7) === mese).map((doc) => ({ pratica, doc })));
+export const bollettinoDi = (S: Dati, mandante_id: string, a: number, m: number) =>
+  indici(S).bollettiniDi.get(mandante_id)?.find((b) => b.anno === a && b.mese === m) ?? null;
 /** La riga del bollettino è su quel documento? Il documento della riga è quello di `documentoDiRiga`
  *  (per id se abbinata, altrimenti per numero disambiguato per data e mese, D-34 §19, A2-05). */
 const suDocumento = (S: Dati, b: Bollettino, r: RigaBollettino, d: Documento) => documentoDiRiga(S, b, r)?.doc.id === d.id;
 /** Documento di una riga di bollettino: per id se abbinata, altrimenti per numero. */
-const documentoDiRiga = (S: Dati, b: Bollettino, r: RigaBollettino) => (r.documento_id ? documentoPerId(S, r.documento_id) : trovaDocumento(S, r.numero, b.fornitore_id, r.data, fineMese(b.anno, b.mese)));
+const documentoDiRiga = (S: Dati, b: Bollettino, r: RigaBollettino) => (r.documento_id ? documentoPerId(S, r.documento_id) : trovaDocumento(S, r.numero, b.mandante_id, r.data, fineMese(b.anno, b.mese)));
 /** Il documento è riconosciuto in un bollettino verificato? (maturato, §5.14) */
-export const riconosciutoIn = (S: Dati, d: Documento, fornitore_id: string) => {
+export const riconosciutoIn = (S: Dati, d: Documento, mandante_id: string) => {
   const xs = indici(S).righeSuDocumento.get(d.id);
-  return xs ? (xs.find(({ b }) => b.fornitore_id === fornitore_id && b.stato === 'verificato')?.b ?? null) : null;
+  return xs ? (xs.find(({ b }) => b.mandante_id === mandante_id && b.stato === 'verificato')?.b ?? null) : null;
 };
 /** Righe dei bollettini su un documento, dal mese più vecchio. */
-export const righeBollettinoDi = (S: Dati, d: Documento, fornitore_id: string) =>
+export const righeBollettinoDi = (S: Dati, d: Documento, mandante_id: string) =>
   (indici(S).righeSuDocumento.get(d.id) ?? [])
-    .filter(({ b }) => b.fornitore_id === fornitore_id)
+    .filter(({ b }) => b.mandante_id === mandante_id)
     .sort((x, y) => x.b.anno * 100 + x.b.mese - (y.b.anno * 100 + y.b.mese));
 
 type Lato = { imponibile: Dec | null; pct: Dec | null; pct_nominale?: Dec | null; importo: Dec }; // D-201 §19: pct_nominale = percentuale del fornitore prima della quota
@@ -654,13 +654,13 @@ type RigaRiconcilia = {
  *  dello stesso documento formano un gruppo (D-201): la differenza, la categoria e la decisione valgono
  *  per il gruppo, che a schermo si mostra come una riga con il dettaglio delle righe sotto. */
 export function riconcilia(S: Dati, b: Bollettino) {
-  const f = S.fornitori.get(b.fornitore_id)!, maturato = f.maturazione === 'maturato', meseB = aaaamm(b.anno, b.mese);
-  const nostri = fiscaliDelMese(S, b.fornitore_id, meseB);
+  const f = S.fornitori.get(b.mandante_id)!, maturato = f.maturazione === 'maturato', meseB = aaaamm(b.anno, b.mese);
+  const nostri = fiscaliDelMese(S, b.mandante_id, meseB);
   // provvigioni raggruppate per documento; sconosciute, storni e riaccrediti restano righe a sé (D-201)
   const perDoc = new Map<string, { n: { pratica: Pratica; doc: Documento }; righe: RigaBollettino[] }>();
   const singole: RigaBollettino[] = [];
   for (const r of b.righe) {
-    const n = r.documento_id ? documentoPerId(S, r.documento_id) : (nostri.find((x) => x.doc.numero === r.numero) ?? trovaDocumento(S, r.numero, b.fornitore_id, r.data, fineMese(b.anno, b.mese)));
+    const n = r.documento_id ? documentoPerId(S, r.documento_id) : (nostri.find((x) => x.doc.numero === r.numero) ?? trovaDocumento(S, r.numero, b.mandante_id, r.data, fineMese(b.anno, b.mese)));
     if (!n || r.tipo) { singole.push(r); continue; }
     const g = perDoc.get(n.doc.id);
     if (g) g.righe.push(r); else perDoc.set(n.doc.id, { n, righe: [r] });
@@ -701,7 +701,7 @@ export function riconcilia(S: Dati, b: Bollettino) {
     return riga;
   });
   for (const r of singole) {
-    const n = r.documento_id ? documentoPerId(S, r.documento_id) : (nostri.find((x) => x.doc.numero === r.numero) ?? trovaDocumento(S, r.numero, b.fornitore_id, r.data, fineMese(b.anno, b.mese)));
+    const n = r.documento_id ? documentoPerId(S, r.documento_id) : (nostri.find((x) => x.doc.numero === r.numero) ?? trovaDocumento(S, r.numero, b.mandante_id, r.data, fineMese(b.anno, b.mese)));
     const riga = {
       id: r.id as string | null, documento_id: n?.doc.id ?? null,
       numero: r.numero, data: r.data, pratica_id: n?.pratica.id ?? null, cliente_id: n?.pratica.cliente_id ?? null, tipo: n?.doc.tipo ?? null,
@@ -739,7 +739,7 @@ export function riconcilia(S: Dati, b: Bollettino) {
     };
     // maturato (§5.14): una fattura assente non è "mancante": il cliente non ha ancora pagato
     if (maturato && x.doc.tipo === 'fattura') {
-      const pag = S.bollettini.find((o) => o !== b && o.fornitore_id === b.fornitore_id && o.righe.some((r) => suDocumento(S, o, r, x.doc)));
+      const pag = S.bollettini.find((o) => o !== b && o.mandante_id === b.mandante_id && o.righe.some((r) => suDocumento(S, o, r, x.doc)));
       riga.incasso = true; riga.categoria = pag ? 'pagata_dopo' : 'attesa_incasso'; riga.pagata_in = pag?.id ?? null;
       riga.giorni = giorni(x.doc.data, S.oggi);
     }
@@ -757,10 +757,10 @@ export function riconcilia(S: Dati, b: Bollettino) {
 /** Stato d'incasso di una fattura: da_incassare · pagata · insoluta (fatturato) · da_verificare (maturato). */
 export function statoIncasso(S: Dati, p: Pratica, d: Documento) {
   if (d.tipo !== 'fattura') return null;
-  const f = S.fornitori.get(p.fornitore_id)!, gg = giorni(d.data, S.oggi), limite = f.giorni_incasso || 60;
+  const f = S.fornitori.get(p.mandante_id)!, gg = giorni(d.data, S.oggi), limite = f.giorni_incasso || 60;
   // contano solo i bollettini chiusi, come in liquidazione: §5.14 "nella verifica la fattura passa a insoluta";
   // maturato pagato = riconosciuto in un bollettino verificato (riconosciutoIn). Il prototipo guarda tutti i bollettini.
-  const rb = righeBollettinoDi(S, d, p.fornitore_id);
+  const rb = righeBollettinoDi(S, d, p.mandante_id);
   const ultimo = rb.filter((x) => x.r.tipo && x.b.stato !== 'da_verificare').pop();
   let st: { stato: string; dal: string | null; bollettino_id: string | null; manuale: boolean; nota: string | null };
   if (f.maturazione === 'maturato') {
@@ -785,7 +785,7 @@ export function pagamentiDaSollecitare(S: Dati) {
       out.push({
         pratica_id: p.id, pratica: p.numero, documento_id: d.id, numero: d.numero, data: d.data,
         cliente_id: p.cliente_id, cliente: S.clienti.get(p.cliente_id)?.nome ?? '',
-        fornitore_id: p.fornitore_id, fornitore: S.fornitori.get(p.fornitore_id)?.nome ?? '',
+        mandante_id: p.mandante_id, fornitore: S.fornitori.get(p.mandante_id)?.nome ?? '',
         importo: d.importo, stato: st,
       });
     }
@@ -812,7 +812,7 @@ export function righeLiquidazione(S: Dati, a: number, t: number) {
   const riga = (p: Pratica, d: Documento, segno: 1 | -1) => {
     // D-199 §19: il subagente viene dall'abbinamento, non da `percentuali` (che con lo sconto medio
     // senza scaglione tornerebbe null anche se i gruppi hanno la loro soglia).
-    const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+    const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
     if (!ab) return null;
     // senza subagente: nessuna riga in liquidazione ai subagenti, la provvigione è tutta di Decobrands
     if (ab.subagente_id == null) return null;
@@ -825,7 +825,7 @@ export function righeLiquidazione(S: Dati, a: number, t: number) {
     const prov = diff ? diff.subagente : q.provvigione;
     return {
       pratica_id: p.id, documento_id: d.id, numero: d.numero, tipo: d.tipo, data: d.data, origine: null as string | null,
-      fornitore_id: p.fornitore_id, subagente_id: ab.subagente_id, cliente_id: p.cliente_id, codice_cliente: ab.codice,
+      mandante_id: p.mandante_id, subagente_id: ab.subagente_id, cliente_id: p.cliente_id, codice_cliente: ab.codice,
       importo: segno < 0 ? baseDoc(d).neg() : baseDoc(d), pct: q.pct, provvigione: segno < 0 ? prov.neg() : prov,
       regola: q.regola, eccezione: q.eccezione,
       liquidabile: true, incasso: false, motivo: null as string | null, voce: null as string | null, bollettino_id: null as string | null, riga_bollettino_id: null as string | null,
@@ -842,11 +842,11 @@ export function righeLiquidazione(S: Dati, a: number, t: number) {
     if (p.annullata) continue; // D-207: la pratica annullata non liquida ai subagenti
     const r = riga(p, d, 1);
     if (!r) continue; // provvigione da decidere (gruppo sotto la prima soglia)
-    if (S.fornitori.get(p.fornitore_id)!.maturazione === 'maturato') {
+    if (S.fornitori.get(p.mandante_id)!.maturazione === 'maturato') {
       // maturato→maturato (§5.14): entra nel trimestre del bollettino che la riconosce (il mese in cui il cliente paga)
       // D-118 §19: sul maturato la nota di credito segue la sua fattura (entra col suo riconoscimento)
       const rif = d.tipo === 'nota_credito' && d.fattura_id ? documentoPerId(S, d.fattura_id)?.doc ?? d : d;
-      const b = riconosciutoIn(S, rif, p.fornitore_id);
+      const b = riconosciutoIn(S, rif, p.mandante_id);
       if (b) {
         const meseRif = aaaamm(b.anno, b.mese) + '-01';
         // D-118 + D-150 (D-11): la NC non torna in un trimestre chiuso (D-33). Se la fattura è stata
@@ -858,8 +858,8 @@ export function righeLiquidazione(S: Dati, a: number, t: number) {
       else {
         if (!nelTrimestre(d.data)) continue;
         r.liquidabile = false;
-        const bm = bollettinoDi(S, p.fornitore_id, Number(d.data.slice(0, 4)), Number(d.data.slice(5, 7)));
-        const ric = righeBollettinoDi(S, rif, p.fornitore_id)[0];
+        const bm = bollettinoDi(S, p.mandante_id, Number(d.data.slice(0, 4)), Number(d.data.slice(5, 7)));
+        const ric = righeBollettinoDi(S, rif, p.mandante_id)[0];
         // il motivo «in attesa di incasso» vale solo per le fatture (D-118 §19)
         if (bm && bm.stato === 'verificato' && !ric && d.tipo === 'fattura') { r.incasso = true; r.motivo = 'attesa_incasso'; r.bollettino_id = bm.id; }
         else { r.motivo = ric || bm ? 'bollettino_da_verificare' : 'non_riconosciuta'; r.bollettino_id = (ric?.b ?? bm)?.id ?? null; }
@@ -933,9 +933,9 @@ export function analisiTrimestre(S: Dati, a: number, t: number) {
     // storni e riaccrediti la quota sulla voce, con la stessa percentuale effettiva.
     const v = r.documento_id ? provvigioneDocumento(S, p, documentoPerId(S, r.documento_id)!.doc) : null;
     const prese = !r.voce && v ? (v.agente ?? ZERO) : quota(r.importo, v?.pct_agente ?? percentuali(S, p, r.origine ?? r.data)?.dal_fornitore ?? ZERO);
-    if (!fornitori.has(r.fornitore_id)) fornitori.set(r.fornitore_id, nuovo(r.fornitore_id, S.fornitori.get(r.fornitore_id)!.nome));
+    if (!fornitori.has(r.mandante_id)) fornitori.set(r.mandante_id, nuovo(r.mandante_id, S.fornitori.get(r.mandante_id)!.nome));
     if (!subagenti.has(r.subagente_id)) subagenti.set(r.subagente_id, nuovo(r.subagente_id, S.subagenti.get(r.subagente_id)?.nome));
-    const gruppi = [fornitori.get(r.fornitore_id)!, subagenti.get(r.subagente_id)!];
+    const gruppi = [fornitori.get(r.mandante_id)!, subagenti.get(r.subagente_id)!];
     for (const x of [tot, ...gruppi]) { x.fatturato = x.fatturato.plus(r.importo); x.prese = x.prese.plus(prese); x.pagate = x.pagate.plus(r.provvigione); }
     for (const x of gruppi) { x.clienti.add(r.cliente_id); if (!r.voce) x.documenti++; }
   }
@@ -958,7 +958,7 @@ export function fattiAnalisi(S: Dati) {
     if (!pr) continue;
     out.push({
       documento_id: d.id, numero: d.numero, data: d.data, mese: d.data.slice(0, 7), tipo: d.tipo, pratica_id: p.id,
-      fornitore_id: p.fornitore_id, cliente_id: p.cliente_id, subagente_id: pr.perc.subagente_id,
+      mandante_id: p.mandante_id, cliente_id: p.cliente_id, subagente_id: pr.perc.subagente_id,
       importo: pr.importo, prese: pr.prese, pagate: pr.pagate, margine: pr.margine,
     });
   }

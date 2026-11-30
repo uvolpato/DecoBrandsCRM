@@ -13,11 +13,11 @@ let direzId: bigint;
 
 async function scenario() {
   n++;
-  const f = await db.fornitori.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: `Fornitore ${n}` } }, tipo_provvigione: 'fatturato', abilitato_rappresentanza: true } });
+  const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: `Fornitore ${n}` } } } }, tipo_provvigione: 'fatturato', attivo: true } });
   const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: `Cliente ${n}` } } } });
-  await db.provvigioni_scaglioni.create({ data: { fornitore_id: f.id, sconto_min: 0, pct_agente: 10, pct_subagente: 5, valido_dal: new Date('2025-01-01') } });
-  await db.interscambio.create({ data: { subagente_id: direzId, cliente_id: c.id, fornitore_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
-  const t = await db.ordini_fornitore_testata.create({ data: { fornitore_id: f.id, cliente_id: c.id, fornitore_ragione_sociale: `Fornitore ${n}`, cliente_ragione_sociale: `Cliente ${n}`, numero_ordine: `OF/2026/9${n}0`, data_ordine: new Date('2026-09-01') } });
+  await db.provvigioni_scaglioni.create({ data: { mandante_id: f.id, sconto_min: 0, pct_agente: 10, pct_subagente: 5, valido_dal: new Date('2025-01-01') } });
+  await db.interscambio.create({ data: { subagente_id: direzId, cliente_id: c.id, mandante_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
+  const t = await db.ordini_fornitore_testata.create({ data: { mandante_id: f.id, cliente_id: c.id, mandante_ragione_sociale: `Fornitore ${n}`, cliente_ragione_sociale: `Cliente ${n}`, numero_ordine: `OF/2026/9${n}0`, data_ordine: new Date('2026-09-01') } });
   await db.ordini_fornitore_documenti.create({ data: { testata_id: t.id, tipo: 'fattura', numero: `F030-${n}`, data: new Date('2026-09-10'), importo: 1000 } });
   return { f, c };
 }
@@ -27,8 +27,8 @@ beforeAll(async () => {
   await svuota(db);
   await seed(db);
   // 030 DIREZIONALE e un subagente vero, creati una volta sola (il codice è univoco)
-  const direz = await db.agenti.create({ data: { codice: CODICE_DIREZIONE, soggetto: { create: { natura: 'azienda', ragione_sociale: 'DIREZIONALE' } } } });
-  await db.agenti.create({ data: { codice: '021', soggetto: { create: { natura: 'persona', cognome: 'Rossi', nome: 'Mario' } } } });
+  const direz = await db.agenti.create({ data: { codice: CODICE_DIREZIONE, soggetto: { create: {   natura: 'azienda', ragione_sociale: 'DIREZIONALE'   } } } });
+  await db.agenti.create({ data: { codice: '021', soggetto: { create: {   natura: 'persona', cognome: 'Rossi', nome: 'Mario'   } } } });
   direzId = direz.id;
 });
 

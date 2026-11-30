@@ -75,7 +75,8 @@ function riferimento(entita: string | null, entitaId: bigint | null, messaggio: 
     : entita === 'bollettino' ? '/bollettini/' + id
       : entita === 'documento' ? '/documenti/' + id
         : entita === 'fornitore' ? '/fornitori/' + id
-          : entita === 'cliente' ? '/clienti/' + id
+          : entita === 'mandante' ? '/mandanti/' + id
+            : entita === 'cliente' ? '/clienti/' + id
             : entita === 'subagente' ? '/subagenti/' + id
               : entita === 'utente' ? '/utenti/' + id
                 : entita === 'liquidazione' ? liquidazione : null;

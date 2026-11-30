@@ -19,14 +19,14 @@ const documento = (tipo: string, numero: string, data: string, importo: number, 
   ({ id: numero, tipo, numero, data, importo: dec(importo), fattura_id, liquidazione_id: null, incasso: null, solleciti: 0, sollecitata_il: null, correzione: null, calcolo: null, congelato_il: null, righe });
 
 const pratica = (fattura: any[], documenti: any[] = []): any => ({
-  id: 'p1', numero: 'OF/2026/999', fornitore_id: 'f1', cliente_id: 'c1', data: '2026-01-01',
+  id: 'p1', numero: 'OF/2026/999', mandante_id: 'f1', cliente_id: 'c1', data: '2026-01-01',
   raggruppamento: null, ordini: [], conferme: [], proforma: [], pagamenti: [],
   righe: { ordine: [], conferma: [], fattura },
   documenti,
 });
 
 const sc = (sconto: number, pct_agente: number, pct_sub: number) =>
-  ({ id: `s-${sconto}`, fornitore_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
+  ({ id: `s-${sconto}`, mandante_id: 'f1', sconto: dec(sconto), pct_agente: dec(pct_agente), pct_sub: dec(pct_sub), valido_dal: '2025-01-01' });
 
 /** Dati minimi: fornitore f1 (spese escluse) con scaglioni 0, 5 e 10. */
 const S = (scaglioni: any[] = [sc(0, 20, 12), sc(5, 15, 8), sc(10, 7, 3)]): any => ({
@@ -35,7 +35,7 @@ const S = (scaglioni: any[] = [sc(0, 20, 12), sc(5, 15, 8), sc(10, 7, 3)]): any 
   clienti: new Map([['c1', { id: 'c1', nome: 'C', piva: null }]]),
   subagenti: new Map([['s1', { id: 's1', nome: 'S', attivo: true }]]),
   eccezioni: [],
-  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', fornitore_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
+  interscambio: [{ id: 'i1', subagente_id: 's1', cliente_id: 'c1', mandante_id: 'f1', codice: 'C', sconto: dec(0), pct_subagente: null, regola_mensile: null, valido_dal: '2025-01-01', valido_al: null }],
   bollettini: [], liquidazioni_chiuse: [],
 });
 

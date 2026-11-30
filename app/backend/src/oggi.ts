@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { permessiDi, Richiede } from './accesso';
 import { erroriOggi } from './registro-api';
 import { liquidazione } from './liquidazioni';
-import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, colonnaAbilitato, giornoRoma } from './motore/dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { abbinamento, analisiTrimestre, giorni, importoPratica, pagamentiDaSollecitare, piuGiorni, riconcilia, statoPratica, trimestre } from './motore/motore';
 import { letturaConfig } from './impostazioni';
 import { PrismaService } from './prisma.service';
@@ -23,7 +23,7 @@ const dataLunga = (iso: string) =>
 
 /** Una conferma in ritardo, con quello che serve al gruppo di Oggi e al testo del sollecito. */
 export interface Scaduta {
-  id: string; numero: string; cliente_id: string; cliente: string; fornitore_id: string; fornitore: string;
+  id: string; numero: string; cliente_id: string; cliente: string; mandante_id: string; fornitore: string;
   data: string; scadenza: string; giorni: number; importo: Prisma.Decimal; codice: string;
 }
 
@@ -33,10 +33,10 @@ export function confermeInRitardo(S: Dati): Scaduta[] {
   for (const p of S.pratiche) {
     const s = statoPratica(S, p);
     if (s.chiave !== 'scaduta' || !s.scadenza || s.giorni == null) continue;
-    const ab = abbinamento(S, p.cliente_id, p.fornitore_id, p.data);
+    const ab = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
     out.push({
       id: p.id, numero: p.numero, cliente_id: p.cliente_id, cliente: S.clienti.get(p.cliente_id)?.nome ?? '',
-      fornitore_id: p.fornitore_id, fornitore: S.fornitori.get(p.fornitore_id)?.nome ?? '', data: p.data,
+      mandante_id: p.mandante_id, fornitore: S.fornitori.get(p.mandante_id)?.nome ?? '', data: p.data,
       scadenza: s.scadenza, giorni: -s.giorni, importo: importoPratica(p), codice: ab?.codice ?? '—',
     });
   }
@@ -44,7 +44,7 @@ export function confermeInRitardo(S: Dati): Scaduta[] {
 }
 
 type MeseBollettino = {
-  fornitore_id: bigint; fornitore: string; anno: number; mese: number; bollettino_id: bigint | null; stato: string | null;
+  mandante_id: bigint; fornitore: string; anno: number; mese: number; bollettino_id: bigint | null; stato: string | null;
   righe: number; documenti: number; entro: string; fine: string;
 };
 
@@ -59,21 +59,22 @@ async function mesiBollettini(db: PrismaService, oggi: string, linea: Linea): Pr
       FROM generate_series(date_trunc('month', ${oggi}::date) - interval '12 months',
                            date_trunc('month', ${oggi}::date), interval '1 month') g
     )
-    SELECT f.id AS fornitore_id, coalesce(s.ragione_sociale, '') AS fornitore, p.anno, p.mese,
+    SELECT m.id AS mandante_id, coalesce(s.ragione_sociale, '') AS fornitore, p.anno, p.mese,
            b.id AS bollettino_id, b.stato,
            coalesce((SELECT count(*) FROM bollettini_righe r WHERE r.testata_id = b.id), 0)::int AS righe,
            (SELECT count(*) FROM ordini_fornitore_documenti d
               JOIN ordini_fornitore_testata t ON t.id = d.testata_id
-             WHERE t.fornitore_id = f.id AND t.linea = ${linea} AND d.tipo IN ('fattura', 'nota_credito')
+             WHERE t.mandante_id = m.id AND t.linea = ${linea} AND d.tipo IN ('fattura', 'nota_credito')
                AND d.data BETWEEN p.inizio AND p.fine)::int AS documenti,
            to_char(p.inizio + interval '1 month'
-                   + (least(28, greatest(1, f.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro,
+                   + (least(28, greatest(1, m.giorno_bollettino)) - 1) * interval '1 day', 'YYYY-MM-DD') AS entro,
            to_char(p.fine, 'YYYY-MM-DD') AS fine
-    FROM fornitori f
-    JOIN soggetti s ON s.id = f.soggetto_id
+    FROM mandanti m
+    JOIN clienti c ON c.id = m.cliente_id
+    JOIN soggetti s ON s.id = c.soggetto_id
     CROSS JOIN periodi p
-    LEFT JOIN bollettini_testata b ON b.fornitore_id = f.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
-    WHERE f.attivo AND f.${Prisma.raw(colonnaAbilitato(linea))}
+    LEFT JOIN bollettini_testata b ON b.mandante_id = m.id AND b.linea = ${linea} AND b.anno = p.anno AND b.mese = p.mese
+    WHERE m.attivo
     ORDER BY s.ragione_sociale, p.anno, p.mese`;
 }
 
@@ -116,13 +117,13 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false,
     orderBy: { ricevuto_il: 'asc' },
     select: {
       id: true, tipo: true, livello: true, stato: true, file_nome: true, letto_il: true, ricevuto_il: true,
-      fornitore: { select: { soggetto: { select: { ragione_sociale: true } } } },
+      mandante: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true } } } } } },
       campi: { where: { campo: { in: ['numero', 'mese', 'data', 'codice_cliente', 'cliente', 'importo_totale', 'fornitore'] } }, select: { campo: true, valore_finale: true, valore_letto: true } },
     },
   });
   const documenti = daDecidere.length;
 
-  const fornitoriConferme = new Set(conferme.map((c) => c.fornitore_id)).size;
+  const fornitoriConferme = new Set(conferme.map((c) => c.mandante_id)).size;
   const clientiPagamenti = new Set(pagamenti.map((p) => p.cliente_id)).size;
   const piuVecchia = (xs: { giorni: number }[]) => Math.max(0, ...xs.map((x) => x.giorni));
   const a = Number(oggi.slice(0, 4)), t = trimestre(oggi);
@@ -143,7 +144,7 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false,
     if (s.chiave === 'attesa' && s.scadenza && s.scadenza <= fino) {
       scadenze.push({
         data: s.scadenza, testo: `Conferma attesa di ${p.numero}`,
-        dettaglio: `${S.fornitori.get(p.fornitore_id)?.nome ?? ''} · ${S.clienti.get(p.cliente_id)?.nome ?? ''}`,
+        dettaglio: `${S.fornitori.get(p.mandante_id)?.nome ?? ''} · ${S.clienti.get(p.cliente_id)?.nome ?? ''}`,
         href: '/pratiche/' + p.id, giorni: giorni(oggi, s.scadenza),
       });
     }
@@ -218,7 +219,7 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false,
   const vociDocumenti = daDecidere.map((d) => {
     const numero = valore(d, 'numero');
     // il nome letto dal documento (campo `fornitore`) vale finché il fornitore non è abbinato a un'anagrafica
-    const fornitore = d.fornitore?.soggetto?.ragione_sociale ?? valore(d, 'fornitore') ?? 'fornitore non riconosciuto';
+    const fornitore = d.mandante?.cliente?.soggetto?.ragione_sociale ?? valore(d, 'fornitore') ?? 'mandante non riconosciuto';
     const tipoDoc = TIPO_DOC[d.tipo ?? 'altro'] ?? 'documento';
     // bollettino e ordine hanno un'azione propria; gli altri si abbinano. Finché non è letto si dice
     // il file; dopo la lettura tipo e numero, altrimenti tipo e file.
