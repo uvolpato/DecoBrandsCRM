@@ -414,6 +414,56 @@ sempre**.
 Nelle schermate: **scheda *Storico*** su ogni anagrafica; in **Stato del sistema** ultimo giro,
 esito, conteggi, «Allinea ora» ed elenco dei giri (`servizi_esecuzioni`).
 
+### 4.9 I mandanti della Rappresentanza sono clienti di Integra (D-243)
+
+**Il fatto.** Le aziende per cui Decobrands fa da agente (i **mandanti**: Gasper, Ing's, Gries, Arte,
+Packara, …) — quelle che mandano i bollettini e sono intestatarie degli ordini che gestiamo — in
+Integra sono censite **fra i clienti** (azienda 001), perché Decobrands emette a loro la **fattura di
+vendita delle provvigioni**. `resoconto-int1-verifiche-integra.md` §A.2: **Gries, Arte, Packara sono
+solo clienti**; **Gasper e Ing's hanno anche una scheda fornitore** (master diverso, stessa P.IVA)
+usata per gli acquisti; **Nordgarten è assente** dall'anagrafica.
+
+**La decisione (D-243, Ugo 30/11/2026).** Il flag «abilitato alla Rappresentanza» (oggi
+`fornitori.abilitato_rappresentanza`, D-236) e le **impostazioni del mandante** (giorno bollettino,
+tipo provvigione, giorni d'incasso, spese, scaglioni, eccezioni, …) passano **sul ruolo `clienti`**;
+pratiche, documenti in arrivo, bollettini, scaglioni, eccezioni, agenzie e codici della Rappresentanza
+si legano al **cliente di Integra** (il mandante a cui si fatturano le provvigioni). La
+**Distribuzione resta sui fornitori** (`abilitato_distribuzione`).
+
+**Alternativa scartata.** Tenere il ruolo `fornitori` come «scheda del mandante» (impostazioni e FK
+invariate) e legare il flag al cliente: lascia i fatti sull'anagrafica sbagliata, con una doppia
+scheda per lo stesso soggetto (Gasper fornitore + Gasper cliente) e il riconoscimento che deve
+saltare fra due tabelle. Scartata perché **scollegata dal soggetto che si fattura**.
+
+**Come si fa (migrazione additiva, nessuna perdita di dati).** Non si tocca `fornitori` né le sue FK
+esistenti: si **aggiungono** le colonne e i legami verso `clienti`, si copiano i dati abbinando per
+P.IVA/soggetto, i dati vecchi restano leggibili; l'eventuale pulizia delle colonne/FK vecchie è un
+secondo tempo, dopo che il nuovo è collaudato.
+
+1. **Schema (additivo).** Su `clienti`: `abilitato_rappresentanza` (default false) e le colonne del
+   mandante oggi su `fornitori` (`giorno_bollettino`, `tipo_provvigione`, `giorni_incasso`,
+   `spese_base_provvigione`, `raggruppamento`, `scaglioni_esatti`, `primo_documento_conferma`).
+   Nuove FK **facoltative** `mandante_id → clienti` su `ordini_fornitore_testata`,
+   `documenti_in_arrivo`, `bollettini_testata`, `provvigioni_scaglioni`, `provvigioni_eccezioni`,
+   `interscambio`, `codici_fornitore` (per la Rappresentanza; `fornitore_id` resta per la
+   Distribuzione). Niente `NOT NULL` subito: si riempiono nel passo di copia.
+2. **Copia dei dati.** Per ogni fornitore abilitato alla Rappresentanza si trova il **cliente** di
+   Integra con la stessa P.IVA (`soggetti.piva_numero`), si crea/aggancia il ruolo cliente se manca e
+   si copiano flag e impostazioni; poi si riempiono le nuove FK `mandante_id` sui fatti esistenti.
+   Il caso **Gasper/Ing's** (master fornitore ≠ master cliente, stessa P.IVA, D-227/D-229) si risolve
+   **per P.IVA**: la P.IVA punta al cliente giusto anche quando i master sono due.
+3. **Sincronizzazione (D-230).** `clienti` arrivano già da `integra_v_clienti`: la sincronizzazione
+   non cambia; il flag `abilitato_rappresentanza` resta **dato nostro** (non viene da Integra, come
+   oggi D-236) e si imposta a mano. I mandanti che sono **solo clienti** (Gries, Arte, Packara) non
+   hanno più bisogno di una scheda fornitore.
+4. **Riconoscimento dei documenti.** `proposta.ts`/`documenti.ts` cercano il mandante **fra i clienti
+   abilitati** (per P.IVA e ragione sociale, con lo stesso `alias_letti` e la somiglianza pg_trgm
+   oggi usati per il fornitore), non più fra i fornitori.
+5. **Motore e pagine.** `fornitoreAbilitato` e `colonnaAbilitato` (`motore/dati.ts`) per la
+   Rappresentanza leggono il flag sul cliente; Bollettini, Oggi, Liquidazioni, Analisi e la ricerca
+   usano i clienti abilitati. La pagina **Fornitori** per la Rappresentanza diventa **Mandanti**
+   (nomi e testi da confermare con Ugo).
+
 ---
 
 ## 5. Piano di svuotamento e reimportazione (da eseguire dopo)
