@@ -66,7 +66,7 @@ try:
         ok(pg.locator('.avviso-variazioni:has-text("lettura dei documenti non è configurata")').count() == 1,
            'avviso fisso: la lettura dei documenti non è configurata')
         pg.locator('.pannello:has(h2:has-text("Da controllare")) button[aria-label="Informazioni sui documenti da controllare"]').click()
-        ok('ogni 15 secondi' in testo(pg, '.velo .modale'), 'finestra «i»: si legge un documento ogni 15 secondi')
+        ok('fino a tre alla volta' in testo(pg, '.velo .modale'), 'finestra «i»: il lettore prende fino a tre documenti alla volta')
         pg.click('.velo .modale button:has-text("Chiudi")'); pg.locator('.velo').wait_for(state='detached')
         pg.wait_for_selector(voce)
         pg.click(voce)  # due documenti di prova: si sceglie quello normale
@@ -528,6 +528,28 @@ try:
         pg5.locator('.modale-piede button:has-text("Togli dalla coda")').click(); pg5.wait_for_timeout(500)
         ok(scarti['n'] == 1, 'Togli dalla coda: chiama lo scarto esistente (una volta)')
         pg5.close()
+
+        # D-245 §19: lo stato «In lettura» mostra una rotella che gira nel badge, prima del testo.
+        lista_lettura = {
+            'documenti': [
+                {'id': '999969', 'file_nome': 'prova-lettura.pdf', 'file_tipo': 'pdf', 'tipo': None, 'numero': None,
+                 'data': None, 'mandante_id': None, 'fornitore': None, 'codice_cliente': None, 'cliente': None,
+                 'importo': None, 'livello': None, 'stato': 'in_lettura', 'ricevuto_il': '2026-09-15T09:00:00.000Z',
+                 'letto_il': None, 'controlli_n': 0, 'manca_agenzia': False, 'manca_rappresentanza': False,
+                 'mandante_da_integra': False, 'cliente_da_integra': False},
+            ],
+            'conteggi': {'da_controllare': 0, 'in_coda': 0, 'in_lettura': 1, 'errore': 0},
+            'totale': 1, 'pagina': 1, 'per_pagina': 200, 'lettura_configurata': False,
+        }
+        pgL = entra(S + '-ammi')
+        pgL.route(re.compile(r'^.*/api/documenti\?stato=aperte.*'), lambda r: risposta(r, json.dumps(lista_lettura)))
+        pgL.goto(BASE + '/documenti')
+        pgL.wait_for_selector('.selezionabile a')
+        badge = pgL.locator('.selezionabile a .stato:has-text("In lettura")')
+        ok(badge.count() == 1, 'in lettura: il badge «In lettura» compare in elenco')
+        ok(badge.locator('.rotella').count() == 1, 'in lettura: il badge ha la rotella che gira (D-245)')
+        pgL.screenshot(path=str(USCITA / 'app-documenti-in-lettura-1440.png'))
+        pgL.close()
 
         # D-164 §19: la coda si aggiorna da sola (SSE, area «documenti») senza toccare il documento
         # aperto a destra. L'elenco si rifà, il dettaglio (stessa chiave) non si rimonta. L'ordine

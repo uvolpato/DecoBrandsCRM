@@ -115,13 +115,13 @@ describe('leggiDallaCoda: errore di servizio (A4-01)', () => {
   it('un 402 rimette in coda senza consumare il tentativo e apre lettura.non_raggiungibile', async () => {
     const d = await inCodaConFile();
     const rotto = async () => { throw new LetturaFallita('LlamaCloud non ha accettato il file (402): crediti finiti', 402); };
-    expect(await leggiDallaCoda(db, config, rotto)).toBe(true);
+    expect(await leggiDallaCoda(db, config, rotto)).toBe('servizio');
     const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
     expect(riga).toMatchObject({ stato: 'in_coda', tentativi: 0 });
     expect(riga.errore).toContain('402');
     expect(await db.registro.count({ where: { codice: 'lettura.non_raggiungibile', stato: 'aperta' } })).toBe(1);
     // il tentativo non si è consumato: un secondo giro riparte da 1, non da 2
-    expect(await leggiDallaCoda(db, config, rotto)).toBe(true);
+    expect(await leggiDallaCoda(db, config, rotto)).toBe('servizio');
     expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).tentativi).toBe(0);
   });
 });

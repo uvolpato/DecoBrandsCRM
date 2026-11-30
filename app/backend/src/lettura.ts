@@ -22,6 +22,10 @@ const OGNI_MS = 15_000;
 type Config = NonNullable<Awaited<ReturnType<typeof letturaConfig>>>;
 type Lettore = (config: Config, nome: string, dati: Buffer, schema: object, prompt?: string) => Promise<Lettura>;
 
+/** Esito di una lettura dalla coda: `fatto` = documento lavorato, `vuota` = coda vuota o connettore
+ *  spento, `servizio` = errore del servizio (ferma il giro, D-245 §19). */
+export type EsitoLettura = 'fatto' | 'vuota' | 'servizio';
+
 /** Tipi ammessi in `documenti_in_arrivo.tipo` (§4.2.12): i sette dei documenti più il bollettino. */
 const TIPI = new Set<string>([...TIPI_DOCUMENTO, 'bollettino']);
 
@@ -185,13 +189,13 @@ async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, 
 }
 
 /** Un documento dalla coda: legge il file, chiama il lettore e salva. Non lancia: un errore passa
- *  da `letturaFallita` e il documento torna in coda o va in errore. `true` se ha lavorato. */
-export async function leggiDallaCoda(db: PrismaService, config: Config | null, lettore: Lettore = leggiDocumento): Promise<boolean> {
+ *  da `letturaFallita` e il documento torna in coda o va in errore. Ritorna l'esito del giro. */
+export async function leggiDallaCoda(db: PrismaService, config: Config | null, lettore: Lettore = leggiDocumento): Promise<EsitoLettura> {
   // il connettore locale non è ancora acceso: prelevare i file brucerebbe i 3 tentativi (§6.5)
   // shortcut: quando il locale è implementato (F6-A5) si toglie questo controllo
-  if (!config || config.connettore !== 'llamacloud_eu') return false;
+  if (!config || config.connettore !== 'llamacloud_eu') return 'vuota';
   const d = await prelevaDocumento(db);
-  if (!d) return false;
+  if (!d) return 'vuota';
   const esecuzione = await db.servizi_esecuzioni.create({ data: { servizio: 'lettura', tipo: 'lavoro', avviato_da: null } });
   const inizio = Date.now();
   const misure = { documento_id: String(d.id), secondi: 0 };
@@ -206,6 +210,7 @@ export async function leggiDallaCoda(db: PrismaService, config: Config | null, l
       where: { id: esecuzione.id },
       data: { fine: new Date(), esito: 'ok', testo: 'Documento letto', misure: misure as unknown as Prisma.InputJsonValue },
     });
+    return 'fatto';
   } catch (e) {
     const errore = pulisci(e);
     misure.secondi = Math.round((Date.now() - inizio) / 100) / 10;
@@ -223,11 +228,37 @@ export async function leggiDallaCoda(db: PrismaService, config: Config | null, l
       where: { id: esecuzione.id },
       data: { fine: new Date(), esito: 'errore', testo: 'Lettura non riuscita', misure: misure as unknown as Prisma.InputJsonValue },
     });
+    // D-245 §19: un errore del servizio ferma il giro, così non si brucia la coda in parallelo
+    return e instanceof LetturaFallita && e.servizio ? 'servizio' : 'fatto';
   }
-  return true;
 }
 
-/** Un documento ogni 15 s (§6.5 punto 2): niente timer nelle prove (§7.14). */
+/** Quante letture in parallelo (D-245 §19): `LETTURE_SIMULTANEE` in `.env`, predefinito 3, fra 1 e 10. */
+export function lettureSimultanee(): number {
+  const n = Number(process.env.LETTURE_SIMULTANEE ?? 3);
+  return Number.isFinite(n) ? Math.min(10, Math.max(1, Math.trunc(n))) : 3;
+}
+
+/** Un giro del lettore (D-245 §19): fino a `n` letture insieme; ogni posto riprende subito il documento
+ *  dopo, finché la coda non si svuota. Un errore del servizio ferma subito tutti i posti. */
+export async function giroLettura(db: PrismaService, config: Config | null, n: number, lettore: Lettore = leggiDocumento): Promise<boolean> {
+  if (!config || config.connettore !== 'llamacloud_eu') return false;
+  let ferma = false;
+  let lavorato = false;
+  const posto = async () => {
+    while (!ferma) {
+      const esito = await leggiDallaCoda(db, config, lettore);
+      if (esito === 'servizio') { ferma = true; return; }
+      if (esito === 'vuota') return;
+      lavorato = true;
+    }
+  };
+  await Promise.all(Array.from({ length: n }, posto));
+  return lavorato;
+}
+
+/** Fino a N letture insieme (§6.5 punto 2, D-245): il timer di 15 s resta solo per accorgersi dei
+ *  documenti nuovi; niente timer nelle prove (§7.14). */
 @Injectable()
 export class LetturaService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
@@ -250,7 +281,7 @@ export class LetturaService implements OnModuleInit, OnModuleDestroy {
     if (this.inCorso) return false;
     this.inCorso = true;
     try {
-      return await leggiDallaCoda(this.db, await letturaConfig(this.db));
+      return await giroLettura(this.db, await letturaConfig(this.db), lettureSimultanee());
     } catch (e) {
       log.warn(`giro di lettura non riuscito: ${pulisci(e)}`);
       return false;

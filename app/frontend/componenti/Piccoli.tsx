@@ -6,7 +6,10 @@ import { Modale } from './Modale';
 // valore), CRM.Avviso (messaggio temporaneo in basso a destra), date come quando() del prototipo.
 
 export type Variante = 'ok' | 'attesa' | 'errore' | 'info' | 'neutro' | 'primario';
-export const Stato = ({ v, children }: { v: Variante; children: ReactNode }) => <span className={'stato s-' + v}>{children}</span>;
+/** Etichetta di stato. `gira` (D-245 §19): una rotellina al posto del pallino, per lo stato «in lettura». */
+export const Stato = ({ v, gira, children }: { v: Variante; gira?: boolean; children: ReactNode }) => (
+  <span className={'stato s-' + v + (gira ? ' gira' : '')}>{gira && <i className="rotella" aria-hidden="true" />}{children}</span>
+);
 
 /** inColonne: le coppie si affiancano (etichetta sopra, valore sotto) e vanno a capo da sole. */
 export function Dettagli({ voci, inColonne }: { voci: { etichetta: string; valore: ReactNode }[]; inColonne?: boolean }) {

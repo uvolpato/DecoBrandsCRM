@@ -8,8 +8,8 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../src/app.module';
 import { configura } from '../src/main';
-import { leggiDallaCoda, prezzoDiListino, PROMPT_DOCUMENTO, SCHEMA_DOCUMENTO } from '../src/lettura';
-import { leggiDocumento, type CampoLetto, type Lettura } from '../src/lettore';
+import { giroLettura, leggiDallaCoda, lettureSimultanee, prezzoDiListino, PROMPT_DOCUMENTO, SCHEMA_DOCUMENTO } from '../src/lettura';
+import { leggiDocumento, LetturaFallita, type CampoLetto, type Lettura } from '../src/lettore';
 import { PrismaService } from '../src/prisma.service';
 import { svuota } from './svuota';
 
@@ -78,26 +78,26 @@ beforeEach(async () => {
 
 describe('F6-A2 lettura dalla coda', () => {
   it('coda vuota: false e nessuna esecuzione', async () => {
-    expect(await leggiDallaCoda(db, config, lettore)).toBe(false);
+    expect(await leggiDallaCoda(db, config, lettore)).toBe('vuota');
     expect(await db.servizi_esecuzioni.count()).toBe(0);
   });
 
   it('senza configurazione non preleva: il documento resta in coda', async () => {
     const d = await inCoda();
-    expect(await leggiDallaCoda(db, null, lettore)).toBe(false);
+    expect(await leggiDallaCoda(db, null, lettore)).toBe('vuota');
     expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).stato).toBe('in_coda');
   });
 
   it('connettore locale non ancora acceso: non preleva, il documento resta in coda', async () => {
     const d = await inCoda();
     const locale = { connettore: 'glm_ocr_locale' as const, indirizzo: 'http://gpu:8080/v1', modello: 'zai-org/GLM-OCR', attesa_s: 300, soglia_ok: 0.9, soglia_bassa: 0.7 };
-    expect(await leggiDallaCoda(db, locale, lettore)).toBe(false);
+    expect(await leggiDallaCoda(db, locale, lettore)).toBe('vuota');
     expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } })).stato).toBe('in_coda');
   });
 
   it('legge, salva i campi e la riga del servizio', async () => {
     const d = await inCoda();
-    expect(await leggiDallaCoda(db, config, lettore)).toBe(true);
+    expect(await leggiDallaCoda(db, config, lettore)).toBe('fatto');
     const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
     expect(riga).toMatchObject({ stato: 'da_controllare', tipo: 'fattura', modello: 'finto:1', errore: null, tentativi: 0 });
     expect(riga.letto_il).not.toBeNull();
@@ -178,7 +178,7 @@ describe('F6-A2 lettura dalla coda', () => {
   it('file mancante su disco: letturaFallita, nessun campo', async () => {
     const d = await inCoda();
     await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { file_percorso: 'in_arrivo/manca.pdf' } });
-    expect(await leggiDallaCoda(db, config, lettore)).toBe(true);
+    expect(await leggiDallaCoda(db, config, lettore)).toBe('fatto');
     const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
     expect(riga.stato).toBe('in_coda');
     expect(riga.errore).toContain('manca.pdf');
@@ -256,6 +256,49 @@ describe('F6-A2 lettura dalla coda', () => {
       .toMatchObject({ stato: 'in_coda', tentativi: 0 });
     expect(await db.registro.count({ where: { codice: 'lettura.non_raggiungibile', stato: 'aperta' } })).toBe(1);
     expect(await db.registro.count({ where: { codice: 'lettura.fallita' } })).toBe(0);
+  });
+});
+
+describe('D-245 letture simultanee', () => {
+  it('fino a N letture insieme: 5 documenti, N=3 → al massimo 3 in_lettura, tutti letti una volta', async () => {
+    for (let i = 0; i < 5; i++) await inCoda();
+    let massimo = 0;
+    let letti = 0;
+    const lento = async () => {
+      massimo = Math.max(massimo, await db.documenti_in_arrivo.count({ where: { stato: 'in_lettura' } }));
+      await new Promise((r) => setTimeout(r, 60));
+      letti++;
+      return lettura;
+    };
+    expect(await giroLettura(db, config, 3, lento)).toBe(true);
+    expect(massimo).toBeLessThanOrEqual(3);
+    expect(letti).toBe(5);
+    expect(await db.documenti_in_arrivo.count({ where: { stato: 'da_controllare' } })).toBe(5);
+    expect(await db.documenti_in_arrivo.count({ where: { stato: 'in_coda' } })).toBe(0);
+  });
+
+  it('un errore del servizio ferma il giro: non brucia la coda in parallelo', async () => {
+    for (let i = 0; i < 5; i++) await inCoda();
+    let tentativi = 0;
+    const rotto = async () => { tentativi++; throw new LetturaFallita('LlamaCloud non ha accettato il file (402): crediti finiti', 402); };
+    await giroLettura(db, config, 3, rotto);
+    expect(tentativi).toBeLessThanOrEqual(3); // non 5: il giro si è fermato subito
+    expect(await db.documenti_in_arrivo.count({ where: { stato: 'in_coda' } })).toBe(5);
+    expect(await db.documenti_in_arrivo.count({ where: { stato: 'in_lettura' } })).toBe(0);
+  });
+});
+
+describe('lettureSimultanee', () => {
+  it('predefinito 3, minimo 1, massimo 10', () => {
+    const prima = process.env.LETTURE_SIMULTANEE;
+    delete process.env.LETTURE_SIMULTANEE;
+    expect(lettureSimultanee()).toBe(3);
+    process.env.LETTURE_SIMULTANEE = '1'; expect(lettureSimultanee()).toBe(1);
+    process.env.LETTURE_SIMULTANEE = '0'; expect(lettureSimultanee()).toBe(1);
+    process.env.LETTURE_SIMULTANEE = '10'; expect(lettureSimultanee()).toBe(10);
+    process.env.LETTURE_SIMULTANEE = '99'; expect(lettureSimultanee()).toBe(10);
+    process.env.LETTURE_SIMULTANEE = 'boh'; expect(lettureSimultanee()).toBe(3);
+    if (prima === undefined) delete process.env.LETTURE_SIMULTANEE; else process.env.LETTURE_SIMULTANEE = prima;
   });
 });
 

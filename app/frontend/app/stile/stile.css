@@ -149,6 +149,12 @@ div.riempi:not(.colonne) { display: flex; flex-direction: column; }
 .s-info { background: var(--info-tenue); color: var(--info-testo); }
 .s-primario { background: var(--primario-chiaro); color: var(--primario-testo); }
 .s-neutro { background: var(--neutro-tenue); color: var(--testo-tenue); }
+/* D-245 §19: la rotella dello stato «in lettura» al posto del pallino; niente rotazione se chi
+   legge preferisce il movimento ridotto. */
+.stato.gira::before { display: none; }
+.rotella { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: rotella .8s linear infinite; }
+@keyframes rotella { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rotella { animation: none; } }
 
 /* ---------- DataTable ---------- */
 .dt { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; background: var(--superficie); border: 1px solid var(--bordo); border-radius: var(--r-medio); overflow: hidden; }

@@ -121,7 +121,7 @@ export function VistaDocumenti() {
           {dati.totale} {dati.totale === 1 ? 'documento' : 'documenti'}
           {scartati != null && <> · <Link href="/scartati">{scartati} scartati</Link></>}
         </> : ' '} info={<Informazioni titolo="Informazioni sui documenti da controllare">
-          Si legge un documento ogni 15 secondi.
+          Il lettore prende i documenti in coda, fino a tre alla volta.
         </Informazioni>} riempi>
           {dati && !dati.lettura_configurata && (
             <div className="avviso-variazioni" role="status">
@@ -171,7 +171,7 @@ export function VistaDocumenti() {
                   titolo: inCoda || d.stato === 'errore' ? d.file_nome : (d.tipo ? TIPO[d.tipo] ?? d.tipo : 'Documento') + (d.numero ? ' ' + d.numero : d.tipo === 'pagamento' && d.data ? ' del ' + data(d.data) + (d.importo != null ? ' · ' + euro(d.importo) : '') : '') + (d.numero_ordine_fornitore && d.tipo !== 'ordine' ? ' · ordine ' + d.numero_ordine_fornitore : ''),
                   valore: inCoda ? '' : d.importo == null ? '' : euro(d.importo),
                   sotto: inCoda ? 'arrivato il ' + quando(d.ricevuto_il) : (d.fornitore ?? 'mandante non riconosciuto') + ' · caricato il ' + quando(d.ricevuto_il),
-                  stato: inCoda ? <Stato v="info">{d.stato === 'in_coda' ? 'In coda' : 'In lettura'}</Stato>
+                  stato: inCoda ? <Stato v="info" gira={d.stato === 'in_lettura'}>{d.stato === 'in_coda' ? 'In coda' : 'In lettura'}</Stato>
                     : d.stato === 'errore' || l || d.confronto_n > 0 || d.manca_agenzia || d.manca_rappresentanza || d.mandante_da_integra || d.cliente_da_integra ? <>
                       {/* D-208 §19: un documento non letto dopo 3 tentativi si apre e si sistema a mano o si scarta */}
                       {d.stato === 'errore' ? <Stato v="errore">Non leggibile</Stato> : null}
