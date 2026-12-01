@@ -41,6 +41,8 @@ const { cifra } = req('./dist/src/password');
     await c.query('UPDATE bollettini_righe SET deciso_da = NULL WHERE deciso_da = ANY($1)', [ids]);
     await c.query('UPDATE bollettini_attese SET deciso_da = NULL WHERE deciso_da = ANY($1)', [ids]);
     await c.query('DELETE FROM sessioni WHERE utente_id = ANY($1)', [ids]);
+    // le note sulla pratica puntano all'autore (RESTRICT): si tolgono prima dell'utente (D-247)
+    await c.query('DELETE FROM note_pratica WHERE utente_id = ANY($1)', [ids]);
     const u = await c.query('DELETE FROM utenti WHERE id = ANY($1)', [ids]);
     await c.query('COMMIT');
     console.log('tolti', u.rowCount, 'utenti,', ev.rowCount, 'eventi');
