@@ -48,7 +48,7 @@ export const GUIDA: Argomento[] = [
   { id: 'comandi', titolo: 'Comandi comuni', gruppo: 'Inizia qui', vai: '/',
     sintesi: 'Gli stessi comandi valgono in tutte le pagine: impari una volta, li ritrovi ovunque.',
     pulsanti: [
-      ['‹ Torna a …', 'In alto a destra, accanto a Guida: torna alla schermata precedente con filtri, ordinamento, pagina e scorrimento come li avevi lasciati. Anche Alt + ← o il tasto Indietro del browser.'],
+      ['‹ Torna a …', 'In alto a destra, accanto a Guida: torna alla pagina di prima, quella vera, con filtri, ordinamento, pagina e scorrimento come li avevi lasciati. Compare solo se c’è una pagina precedente dentro l’app: su un indirizzo aperto da un collegamento o dopo una ricarica non c’è. Anche Alt + ← o il tasto Indietro del browser.'],
       ['Numeri del menu', 'Accanto a Oggi, Documenti, Pratiche e Bollettini dicono quante cose ci sono da fare; giallo = urgente. Sono contati dal server.'],
       ['Carica documenti', 'Nella barra, da qualsiasi pagina: scegli o trascina PDF ed Excel; finiscono in Documenti.'],
       ['Guida', 'In alto a destra di ogni pagina: apre l’argomento di quella pagina.'],

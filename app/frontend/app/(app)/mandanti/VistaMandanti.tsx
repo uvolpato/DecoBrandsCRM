@@ -10,7 +10,7 @@ import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
 import { Copiabile } from '@/componenti/Copiabile';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
-import { Pagina, Pannello, Pulsante, type Azione } from '@/componenti/Pagina';
+import { Pagina, Pannello, Pulsante, indirizzoCorretto, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni } from '@/componenti/Piccoli';
 import { SagomaCorpo, SagomaElenco, SagomaTabella, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
@@ -103,7 +103,7 @@ export function VistaMandanti({ idSel }: { idSel?: string }) {
   useEffect(() => {
     if (!mandanti || mandanti.length === 0) return;
     const id = idSel ?? mandanti[0].id;
-    if (!idSel) router.replace('/mandanti/' + id);
+    if (!idSel) { indirizzoCorretto('/mandanti/' + id); router.replace('/mandanti/' + id); }
     void caricaDettaglio(id);
   }, [mandanti, idSel, router, caricaDettaglio]);
 

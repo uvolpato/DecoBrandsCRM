@@ -29,8 +29,17 @@ const ARTICOLO: Record<string, string> = {
   'Stato del sistema': 'allo Stato del sistema', Registro: 'al Registro', Impostazioni: 'alle Impostazioni',
   Componenti: 'ai Componenti', Guida: 'alla Guida',
 };
-// l'ultimo percorso aperto: il link "Torna a …" riporta lì con la memoria della schermata (§7.12)
-let ultima: { percorso: string; titolo: string } | null = null;
+// La pila delle pagine aperte in questa scheda: «Torna a …» è l'indietro vero (D-249, §7.12).
+// Andando avanti si aggiunge; tornando indietro o avanti (pulsante, Alt+←, tasti del browser) ci si
+// sposta nella pila; cambiare solo la query non è una pagina nuova; ricaricando si riparte da zero.
+let pila: { percorso: string; titolo: string }[] = [];
+let inPila = -1;
+let daCronologia: string | null = null; // percorso su cui si è arrivati coi tasti del browser (popstate)
+let corretto: string | null = null; // indirizzo che si corregge da solo: non è una pagina nuova
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { daCronologia = window.location.pathname; });
+/** Da chiamare prima di un `router.replace` che corregge l'indirizzo della stessa pagina
+ *  (/liquidazioni → trimestre, /clienti → prima riga): la pila non ci mette una pagina in più. */
+export const indirizzoCorretto = (percorso: string) => { corretto = percorso; };
 export interface Azione {
   etichetta: string;
   icona?: string;
@@ -69,11 +78,31 @@ export function Pagina({ titolo, sottotitolo, briciole, badge, azioni = [], test
   const router = useRouter();
   const corpo = useScorrimento<HTMLElement>('corpo'); // posizione di scorrimento ritrovata tornando (§7.12)
   useEffect(() => { document.title = titolo + ' · Decobrands'; }, [titolo, percorso]);
-  // "Torna a …" (§7.12): la schermata lasciata, con filtri e posizione; niente su un accesso diretto
+  // "Torna a …" (§7.12): la pagina precedente vera, con filtri e posizione; niente senza pagina prima
   const [torna, setTorna] = useState<{ percorso: string; titolo: string } | null>(null);
   useEffect(() => {
-    if (ultima && ultima.percorso !== percorso) setTorna(ultima);
-    ultima = { percorso, titolo: voceDi(percorso)?.t ?? 'la pagina precedente' };
+    const voce = { percorso, titolo: voceDi(percorso)?.t ?? 'la pagina precedente' };
+    const correzione = corretto === percorso;
+    const pop = daCronologia === percorso;
+    if (pop) daCronologia = null;
+    if (correzione) corretto = null;
+    if (pila[inPila]?.percorso !== percorso) {
+      if (correzione) {
+        // l'indirizzo si è corretto da solo: se è la pagina di prima che diventa più precisa (/clienti →
+        // /clienti/5) cambia in pila, altrimenti la pagina è nuova (/liquidazioni → trimestre)
+        const stessa = !!pila[inPila]?.percorso && percorso.startsWith(pila[inPila].percorso + '/');
+        pila = [...pila.slice(0, stessa ? inPila : inPila + 1), voce];
+        inPila = pila.length - 1;
+      } else if (pop && (pila[inPila - 1]?.percorso === percorso || pila[inPila + 1]?.percorso === percorso)) {
+        // i tasti del browser: si torna a una pagina già in pila, indietro o avanti
+        inPila = pila[inPila - 1]?.percorso === percorso ? inPila - 1 : inPila + 1;
+      } else {
+        // pagina nuova: si riparte da qui (le pagine avanti non esistono più); fuori dalla pila si riparte vuoti
+        pila = [...pila.slice(0, pop ? 0 : inPila + 1), voce];
+        inPila = pila.length - 1;
+      }
+    }
+    setTorna(inPila > 0 ? pila[inPila - 1] : null);
   }, [percorso]);
   const indietro = torna ? [{
     etichetta: 'Torna ' + (ARTICOLO[torna.titolo] ?? 'a ' + torna.titolo),

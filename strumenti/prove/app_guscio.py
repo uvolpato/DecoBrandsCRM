@@ -3,14 +3,18 @@
 # Servono backend (8002) e frontend (8001) accesi e tre utenti di prova con la password PW,
 # nomi utente <s>-ammi, <s>-oper, <s>-lett (vedi app_guscio.sql). Uso:
 #   python strumenti/prove/app_guscio.py <suffisso> <cartella schermate>
-import sys, pathlib
+import sys, pathlib, subprocess
 from playwright.sync_api import sync_playwright
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
 BASE = sys.argv[3] if len(sys.argv) > 3 else 'http://localhost:8001'
 PW = 'password-di-prova'
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 esiti, errori = [], []
 def ok(c, t): esiti.append(('OK ' if c else 'KO ') + t)
+def prova_documento(comando):
+    subprocess.run(['node', '../../strumenti/prove/documenti_prova.js', comando, S],
+                   cwd=ROOT / 'app' / 'backend', check=True)
 voci = lambda pg: [x.strip() for x in pg.locator('.barra .voce span').all_text_contents() if x.strip() and not x.strip().isdigit()]  # le voci dell'area aperta (senza i contatori)
 def apri_utente(pg):
     pg.click('.io-btn'); pg.wait_for_selector('.menu-utente')
@@ -71,6 +75,61 @@ with sync_playwright() as p:
     pg.goto(BASE + '/pratiche'); pg.wait_for_function("location.pathname === '/accesso'")
     ok(True, 'Esci dalla barra: sessione chiusa')
     pg.close()
+
+    # D-249: «Torna a …» è l'indietro vero — la pagina precedente, o niente se non c'è
+    prova_documento('crea')
+    TORNA = '.testa-azioni button:has-text("Torna")'
+    def testo_torna(p, secondi=10000):
+        """Il testo del pulsante «Torna a …»: lo aspetta, None se non c'è."""
+        try:
+            p.wait_for_selector(TORNA, timeout=secondi)
+        except Exception:
+            return None
+        return p.locator(TORNA).first.inner_text()
+    def niente_torna(p):
+        """True se il pulsante «Torna a …» non c'è (e non compare subito dopo)."""
+        try:
+            p.wait_for_selector(TORNA, state='detached', timeout=5000)
+        except Exception:
+            return False
+        p.wait_for_timeout(300)
+        return p.locator(TORNA).count() == 0
+    def filtro_da_controllare(p, scegli=False):
+        """Il filtro «Stato» dei Documenti: tendina quando i filtri sono stretti, altrimenti segmenti."""
+        if p.locator('.filtri select.segmenti-select').count():
+            if scegli: p.select_option('.filtri select.segmenti-select', 'da_controllare')
+            return p.input_value('.filtri select.segmenti-select') == 'da_controllare'
+        if scegli: p.click('.filtri .segmenti [role=tab]:has-text("Da controllare")')
+        return p.locator('.filtri .segmenti [role=tab][aria-selected=true]:has-text("Da controllare")').count() == 1
+    pg = entra(f'{S}-ammi', '/documenti')
+    pg.wait_for_selector('.selezionabile a')
+    ok(niente_torna(pg), 'accesso diretto a /documenti: niente «Torna a …»')
+    filtro_da_controllare(pg, scegli=True)
+    voce_doc = '.selezionabile a:has-text("PROVA-%s")' % S.upper()
+    pg.wait_for_selector(voce_doc); pg.click(voce_doc)
+    pg.wait_for_function("location.pathname.startsWith('/documenti/')")
+    ok('Torna ai Documenti' in (testo_torna(pg) or ''), 'documento aperto: «Torna ai Documenti»')
+    pg.click(TORNA); pg.wait_for_function("location.pathname === '/documenti'")
+    pg.wait_for_selector(voce_doc)
+    ok(niente_torna(pg), 'tornato all’elenco: niente «Torna a …» (prima non c’era nulla)')
+    ok(filtro_da_controllare(pg), 'tornato all’elenco: il filtro di prima è ancora scelto')
+    pg.goto(BASE + '/')
+    pg.wait_for_selector('.kpi')
+    ok(niente_torna(pg), 'ricaricando la pagina la pila riparte: niente «Torna a …»')
+    pg.click('.barra a[href="/pratiche"]'); pg.wait_for_function("location.pathname === '/pratiche'")
+    pg.wait_for_selector('.dt tbody tr.cliccabile')
+    ok('Torna a Oggi' in (testo_torna(pg) or ''), 'Pratiche aperta da Oggi: «Torna a Oggi»')
+    pg.locator('.dt tbody tr.cliccabile').first.click()
+    pg.wait_for_selector('.testa h1 .testa-badge', timeout=20000)
+    ok('Torna alle Pratiche' in (testo_torna(pg) or ''), 'pratica aperta: «Torna alle Pratiche»')
+    pg.click(TORNA); pg.wait_for_selector('.dt tbody tr.cliccabile')
+    ok('Torna a Oggi' in (testo_torna(pg) or ''), 'tornato alle Pratiche: «Torna a Oggi» (la pagina prima della pratica)')
+    pg.go_back(); pg.wait_for_selector('.kpi')
+    ok(niente_torna(pg), 'tasto Indietro del browser su Oggi: il pulsante sparisce')
+    pg.go_forward(); pg.wait_for_selector('.dt tbody tr.cliccabile')
+    ok('Torna a Oggi' in (testo_torna(pg) or ''), 'tasto Avanti del browser: il pulsante torna a «Torna a Oggi»')
+    pg.close()
+    prova_documento('togli')  # le prove dopo questa non devono trovarlo nei Documenti
 
     pg = entra(f'{S}-oper')
     ok('Documenti scartati' in voci(pg) and aree(pg) == ['Provvigioni', 'Dati', 'Gestione'], 'operatore: Scartati in Provvigioni, tre aree')

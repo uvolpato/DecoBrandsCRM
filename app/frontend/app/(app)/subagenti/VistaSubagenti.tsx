@@ -10,7 +10,7 @@ import { FormModal } from '@/componenti/FormModal';
 import { Modale } from '@/componenti/Modale';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
 import { SelettoreLinea, useLinea } from '@/componenti/Linea';
-import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
+import { Nota, Pagina, Pannello, indirizzoCorretto, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, Stato } from '@/componenti/Piccoli';
 import { Sagoma, SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
@@ -89,7 +89,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
   useEffect(() => {
     if (!subagenti || subagenti.length === 0) return;
     const id = idSel ?? subagenti[0].id;
-    if (!idSel) router.replace('/subagenti/' + id);
+    if (!idSel) { indirizzoCorretto('/subagenti/' + id); router.replace('/subagenti/' + id); }
   }, [subagenti, idSel, router]);
 
   const cercati = useMemo(() => {

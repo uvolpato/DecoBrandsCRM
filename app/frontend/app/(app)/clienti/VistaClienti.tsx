@@ -12,7 +12,7 @@ import { Icona } from '@/componenti/Icona';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
 import { FormModal } from '@/componenti/FormModal';
 import { SelettoreLinea, useLinea } from '@/componenti/Linea';
-import { Nota, Pagina, Pannello, type Azione } from '@/componenti/Pagina';
+import { Nota, Pagina, Pannello, indirizzoCorretto, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, Informazioni, quando, Stato } from '@/componenti/Piccoli';
 import { SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
@@ -140,7 +140,7 @@ export function VistaClienti({ idSel }: { idSel?: string }) {
   useEffect(() => {
     if (!clienti || clienti.length === 0) return;
     const id = idSel ?? clienti[0].id;
-    if (!idSel) router.replace('/clienti/' + id);
+    if (!idSel) { indirizzoCorretto('/clienti/' + id); router.replace('/clienti/' + id); }
     void caricaDettaglio(id);
   }, [clienti, idSel, router, caricaDettaglio]);
 
