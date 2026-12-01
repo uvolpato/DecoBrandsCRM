@@ -27,9 +27,9 @@ echo.
 echo == 1. Viste di Integra (ti chiede la password di postgres)
 psql -h !PGHOST_! -p !PGPORT_! -U postgres -d !PGDB_! -v ON_ERROR_STOP=1 -f "%~dp0viste-integra.sql" || (echo Viste non riuscite: niente e' cambiato. & goto errore)
 
-rem Le viste integra_v_* stanno nel database del CRM: se la .env non ha PONTE_URL (e le Impostazioni non
+rem Le viste integra_v_* stanno nel database del CRM: se la .env non ha PONTE_URL o la ha vuota (e le Impostazioni non
 rem hanno la sezione Integra) l'import le legge dallo stesso DATABASE_URL. dotenv non sovrascrive.
-findstr /b /c:"PONTE_URL=" "%ENVFILE%" >nul 2>&1 || for /f "tokens=1 delims=?" %%q in ("!DBURL!") do set "PONTE_URL=%%q"
+findstr /b /r /c:"PONTE_URL=.." "%ENVFILE%" >nul 2>&1 || for /f "tokens=1 delims=?" %%q in ("!DBURL!") do set "PONTE_URL=%%q"
 cd /d "%BACK%" || goto errore
 if not exist "node_modules" (
   echo Primo giro: installo le dipendenze del backend
