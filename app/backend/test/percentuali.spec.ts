@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
@@ -422,5 +423,32 @@ describe('eccezioni personali (D-51)', () => {
     expect(await db.provvigioni_eccezioni.findUnique({ where: { id: BigInt(id) } })).toBeNull();
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.delete', entita: 'eccezione', entita_id: BigInt(id) } });
     expect(ev.dettaglio).toMatchObject({ eccezione_id: id, pct_personale: 4.25, valido_al: '2027-01-01' });
+  });
+});
+
+describe('spostare la prima versione indietro (D-246 §19)', () => {
+  let f: string;
+  const SC = [
+    { sconto_min: 0, pct_agente: 20, pct_subagente: 11 },
+    { sconto_min: 10, pct_agente: 6, pct_subagente: 2 },
+  ];
+  const p = () => `/mandanti/${f}/percentuali`;
+
+  beforeAll(async () => {
+    f = String((await db.mandanti.create({ data: { attivo: true, cliente: { create: { soggetto: { create: { natura: 'azienda' } } } } } })).id);
+    await resp.post(p(), { valido_dal: '2026-09-01', scaglioni: SC }).expect(201);
+  });
+
+  it('motore: prima della prima versione nessuno scaglione', async () => {
+    const S = await caricaDati(db, '2026-06-01');
+    expect(m.scaglione(S, f, new Prisma.Decimal(0), '2026-06-01')).toBeNull();
+  });
+
+  it('una versione nuova prima della prima sposta indietro l\'inizio e il motore la vede', async () => {
+    // 2026-07-01 è dopo l'ultima chiusura del seed (liquidazioni fino al 2° trimestre 2026)
+    const r = await resp.post(p(), { valido_dal: '2026-07-01', scaglioni: SC }).expect(201);
+    expect(date(r)).toEqual(['2026-09-01', '2026-07-01']);
+    const S = await caricaDati(db, '2026-07-15');
+    expect(m.scaglione(S, f, new Prisma.Decimal(0), '2026-07-15')).not.toBeNull();
   });
 });

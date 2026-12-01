@@ -286,6 +286,24 @@ describe('D-245 letture simultanee', () => {
     expect(await db.documenti_in_arrivo.count({ where: { stato: 'in_coda' } })).toBe(5);
     expect(await db.documenti_in_arrivo.count({ where: { stato: 'in_lettura' } })).toBe(0);
   });
+
+  it('documenti arrivati durante il giro: presi nello stesso giro dai posti vivi (D-246 §19)', async () => {
+    await inCoda(); // il primo documento
+    let aggiunti = false;
+    const lento = async () => {
+      if (!aggiunti) {
+        aggiunti = true;
+        // arrivano altri due documenti mentre il primo è in lettura
+        await new Promise((r) => setTimeout(r, 150));
+        await inCoda(); await inCoda();
+      }
+      await new Promise((r) => setTimeout(r, 40));
+      return lettura;
+    };
+    expect(await giroLettura(db, config, 3, lento)).toBe(true);
+    expect(await db.documenti_in_arrivo.count({ where: { stato: 'da_controllare' } })).toBe(3);
+    expect(await db.documenti_in_arrivo.count({ where: { stato: 'in_coda' } })).toBe(0);
+  });
 });
 
 describe('lettureSimultanee', () => {

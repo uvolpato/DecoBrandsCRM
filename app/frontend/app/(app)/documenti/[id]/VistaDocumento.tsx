@@ -1121,7 +1121,6 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
         idFornitore={configuraPct.d.mandante_id}
         ragioneSociale={configuraPct.d.fornitore}
         validoDal={configuraPct.d.data}
-        validoDalFisso
         sconto={configuraPct.d.sconto}
         scontoFisso
         onSalvata={() => {

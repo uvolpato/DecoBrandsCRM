@@ -51,14 +51,13 @@ export interface FormPercentualiProps {
   linea?: string; // D-226 §19: le percentuali sono per linea; senza, vale Rappresentanza
   scaglione?: ScaglioneVersione | null; // presente = modifica questo scaglione
   validoDal?: string; // proposta per «Valide dal» (default oggi)
-  validoDalFisso?: boolean; // modifica o da Apri la pratica: la data non si cambia
   sconto?: number | null; // precompilato (modifica o da Apri la pratica)
   scontoFisso?: boolean;
   onSalvata: (p: Percentuali) => void;
   onChiudi: () => void;
 }
 
-export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione = null, validoDal, validoDalFisso = false, sconto = null, scontoFisso = false, onSalvata, onChiudi }: FormPercentualiProps) {
+export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione = null, validoDal, sconto = null, scontoFisso = false, onSalvata, onChiudi }: FormPercentualiProps) {
   const id = useId();
   const [percentuali, setPercentuali] = useState<Percentuali | null>(null);
   const [dal, setDal] = useState(scaglione ? scaglione.valido_dal : validoDal ?? oggi());
@@ -98,7 +97,11 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
     // Modifica o versione nuova: lo sconto sostituisce quello uguale (o si aggiunge). Nuovo scaglione
     // su una versione esistente: si accoda sempre, e se lo sconto c'è già il server rifiuta «Uno sconto è ripetuto».
     const versione = percentuali.versioni.find((v) => v.valido_dal === dal);
-    const inVigore = versione ?? percentuali.versioni.find((v) => v.valido_dal <= dal);
+    // D-246 §19: se si sposta la data prima della prima versione non c'è niente «in vigore» a quella
+    // data: si copia la versione dello scaglione modificato, così la versione si sposta intera indietro.
+    const inVigore = versione
+      ?? percentuali.versioni.find((v) => v.valido_dal <= dal)
+      ?? (scaglione ? percentuali.versioni.find((v) => v.valido_dal === scaglione.valido_dal) : undefined);
     const scaglioni = (inVigore?.scaglioni ?? []).map((s) => ({ sconto_min: s.sconto_min, pct_agente: s.pct_agente, pct_subagente: s.pct_subagente }));
     const i = scaglioni.findIndex((s) => s.sconto_min === nuovo.sconto_min);
     if ((scaglione || !versione) && i >= 0) scaglioni[i] = nuovo; else scaglioni.push(nuovo);
@@ -115,8 +118,7 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
     return <Modale titolo={titolo} testo={errore || undefined} onChiudi={onChiudi}>{errore ? null : sagome && <SagomaCorpo />}</Modale>;
   }
 
-  const aiutoDal = validoDalFisso ? undefined
-    : 'Deve venire dopo l’ultima chiusura del mandante. Una data senza versione ne crea una nuova che copia gli scaglioni in vigore a quella data.';
+  const aiutoDal = 'Deve venire dopo l’ultima chiusura del mandante. Una data senza versione ne crea una nuova che copia gli scaglioni in vigore a quella data.';
 
   return (
     <Modale titolo={titolo}
@@ -129,7 +131,7 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
       <form id={id} className="modulo" onSubmit={(ev) => { ev.preventDefault(); void salva(); }} noValidate>
         <div className="campo">
           <label htmlFor="c-valido_dal">Valide dal</label>
-          <input id="c-valido_dal" name="valido_dal" type="date" value={dal} disabled={validoDalFisso} onChange={(e) => setDal(e.target.value)} />
+          <input id="c-valido_dal" name="valido_dal" type="date" value={dal} onChange={(e) => setDal(e.target.value)} />
           {aiutoDal && <span className="aiuto">{aiutoDal}</span>}
         </div>
         <div className="campo">

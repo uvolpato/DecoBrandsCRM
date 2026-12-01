@@ -18,6 +18,8 @@ import { risolviMandante, valutaLettura, type Soglie } from './proposta';
 
 const log = new Logger('Lettura');
 const OGNI_MS = 15_000;
+/** Attesa fra un controllo e l'altro quando un posto trova la coda vuota (D-246 §19). */
+const ATTESA_VUOTA_MS = 1_000;
 
 type Config = NonNullable<Awaited<ReturnType<typeof letturaConfig>>>;
 type Lettore = (config: Config, nome: string, dati: Buffer, schema: object, prompt?: string) => Promise<Lettura>;
@@ -246,11 +248,16 @@ export async function giroLettura(db: PrismaService, config: Config | null, n: n
   let ferma = false;
   let lavorato = false;
   const posto = async () => {
+    let vuote = 0; // controlli vuoti di fila (D-246 §19)
     while (!ferma) {
       const esito = await leggiDallaCoda(db, config, lettore);
       if (esito === 'servizio') { ferma = true; return; }
-      if (esito === 'vuota') return;
-      lavorato = true;
+      if (esito === 'fatto') { lavorato = true; vuote = 0; continue; }
+      // Coda vuota (D-246 §19): non si esce subito, si attende e si ricontrolla, così i documenti che
+      // arrivano a ondate (email, caricamenti) durante il giro vengono presi dai posti ancora vivi
+      // invece di aspettare il timer successivo (che li leggerebbe uno alla volta).
+      if (++vuote >= 2) return;
+      await new Promise((r) => setTimeout(r, ATTESA_VUOTA_MS));
     }
   };
   await Promise.all(Array.from({ length: n }, posto));

@@ -315,7 +315,6 @@ export function VistaMandanti({ idSel }: { idSel?: string }) {
         <FormPercentuali idFornitore={u.id} ragioneSociale={u.ragione_sociale} linea={linea}
           scaglione={formPct.scaglione ?? null}
           validoDal={formPct.validoDal}
-          validoDalFisso={!!formPct.scaglione}
           scontoFisso={!!formPct.scaglione}
           onSalvata={(p) => { setPercentuali(p); setFormPct(null); }}
           onChiudi={() => setFormPct(null)} />
