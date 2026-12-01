@@ -6,7 +6,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, link, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -1367,7 +1367,9 @@ export class DocumentiController {
 
 /* ---------- Documenti fiscali della pratica (§4.2.7.1, §5.3) ---------- */
 
-const Importo = () => applyDecorators(IsNumber({ maxDecimalPlaces: 2 }), IsPositive(), Max(9_999_999_999.99));
+// D-60 §19: non-negativo, non strettamente positivo: lo zero vale per i tipi tracciati (pagamento, conferma,
+// proforma, ordine) ed è ammesso dal vincolo del database (>= 0). Il segno della nota di credito lo mette il server.
+const Importo = () => applyDecorators(IsNumber({ maxDecimalPlaces: 2 }), Min(0), Max(9_999_999_999.99));
 const Testo = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 class ModificaDocumento {
