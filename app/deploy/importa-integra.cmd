@@ -15,7 +15,7 @@ set "ENVFILE=%BACK%\.env"
 set "PGCLIENTENCODING=UTF8"
 
 set "DBURL="
-for /f "usebackq delims=" %%u in (`powershell -NoProfile -Command "$m=Select-String -LiteralPath '%ENVFILE%' -Pattern '^DATABASE_URL=(.+)$'; if($m){$m.Matches[0].Groups[1].Value.Trim().Trim('\"')}"`) do set "DBURL=%%u"
+for /f "usebackq delims=" %%u in (`powershell -NoProfile -Command "$m=Select-String -LiteralPath '%ENVFILE%' -Pattern '^DATABASE_URL=(.+)$'; if($m){$m.Matches[0].Groups[1].Value.Trim().Trim([char]34)}"`) do set "DBURL=%%u"
 if "!DBURL!"=="" (echo DATABASE_URL non trovato in %ENVFILE% & goto errore)
 rem server, porta e nome del database dal DATABASE_URL: le viste si rifanno come postgres sullo stesso database
 for /f "usebackq tokens=1-3" %%a in (`powershell -NoProfile -Command "$u=[uri]('!DBURL!'.Split('?')[0]); $p=$u.Port; if($p -lt 1){$p=5432}; '{0} {1} {2}' -f $u.Host,$p,$u.AbsolutePath.TrimStart('/')"`) do (
