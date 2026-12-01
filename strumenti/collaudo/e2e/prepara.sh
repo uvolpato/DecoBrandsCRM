@@ -11,7 +11,8 @@ DATABASE_URL="$E" npx prisma migrate deploy > /dev/null 2>&1 && DATABASE_URL="$E
 rm -rf dist-prove; npx tsc -p tsconfig.build.json --outDir dist-prove > /dev/null 2>&1 && echo "build ok" || exit 1  # cartella sua: non tocca dist del backend di Ugo (start:dev)
 # /MIR porta anche package-lock.json: per sapere se serve npm ci va confrontato prima della copia
 cmp -s /c/Progetti/Decobrands_CRM/app/frontend/package-lock.json "$FE/package-lock.json" || LOCK_DIVERSO=1
-powershell -NoProfile -Command "robocopy C:\Progetti\Decobrands_CRM\app\frontend '$FE' /MIR /XD node_modules .next /NFL /NDL /NJH /NJS | Out-Null; if (\$LASTEXITCODE -lt 8) { 'frontend copiato' } else { exit 1 }" || exit 1
+FEW="$(cygpath -w "$FE")"  # robocopy vuole percorsi Windows, non /c/... (difetto a6)
+powershell -NoProfile -Command "robocopy C:\Progetti\Decobrands_CRM\app\frontend '$FEW' /MIR /XD node_modules .next /NFL /NDL /NJH /NJS | Out-Null; if (\$LASTEXITCODE -lt 8) { 'frontend copiato' } else { exit 1 }" || exit 1
 # npm ci solo quando serve: node_modules assente o dipendenze cambiate (FE non ha collegamenti a app/frontend)
 if [ ! -d "$FE/node_modules" ] || [ -n "$LOCK_DIVERSO" ]; then
   export PATH="/c/Program Files/nodejs:$PATH"

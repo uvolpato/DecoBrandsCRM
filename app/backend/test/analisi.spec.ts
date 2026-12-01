@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { sofficeDisponibile } from '../src/esporta-liquidazione';
+import { sofficeDisponibile } from '../src/converti-pdf';
 import { cella as cellaCsv } from '../src/csv';
 import { configura } from '../src/main';
 import { cifra } from '../src/password';

@@ -90,7 +90,7 @@ beforeEach(async () => {
 });
 
 describe('F6-A1 un giro della casella', () => {
-  it('un PDF entra in coda con origine email e l\'evento; un Excel è ignorato con casella.allegato', async () => {
+  it('un PDF entra in coda con origine email e l\'evento; un Excel non convertibile è ignorato con casella.allegato', async () => {
     const { apri, sposta } = apriFinto([
       msg(1, 'Fattura', 'fornitore@x.it', [{ nome: 'fattura.pdf', dati: pdf('fattura 1') }]),
       msg(2, 'Bollettino', 'fornitore@x.it', [{ nome: 'bollettino.xlsx', dati: excel() }]),
@@ -99,7 +99,8 @@ describe('F6-A1 un giro della casella', () => {
     expect(r).toMatchObject({ email: 2, presi: 1, ignorati: 1, esito: 'attenzione' });
     const riga = await db.documenti_in_arrivo.findFirstOrThrow();
     expect(riga).toMatchObject({ origine: 'email', email_da: 'fornitore@x.it', email_oggetto: 'Fattura', stato: 'in_coda', file_nome: 'fattura.pdf' });
-    expect(await db.registro.count({ where: { codice: 'documento.upload' } })).toBe(1);
+    // D-250 §19: l'Excel (qui non convertibile) è rifiutato con un evento di errore in più, oltre al successo del PDF
+    expect(await db.registro.count({ where: { codice: 'documento.upload' } })).toBe(2);
     expect(await anomalia('casella.allegato', 'aperta')).toBe(1);
     expect(sposta).toHaveBeenCalledTimes(2); // anche l'email con l'allegato ignorato
     const esecuzione = await db.servizi_esecuzioni.findFirstOrThrow({ where: { servizio: 'casella' } });

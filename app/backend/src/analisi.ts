@@ -5,7 +5,7 @@ import { IsIn, IsOptional, Matches } from 'class-validator';
 import type { Response } from 'express';
 import { Richiede } from './accesso';
 import { cella } from './csv';
-import { convertiPdf } from './esporta-liquidazione';
+import { convertiPdf } from './converti-pdf';
 import { ragioneSociale } from './impostazioni';
 import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati } from './motore/dati';
 import { fattiAnalisi, r2 } from './motore/motore';

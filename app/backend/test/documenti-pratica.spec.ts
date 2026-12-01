@@ -84,7 +84,7 @@ afterAll(async () => {
   rmSync(CARTELLA, { recursive: true, force: true });
 });
 
-describe('canale: foto sì, Excel no', () => {
+describe('canale: formati non riconosciuti', () => {
   it('JPEG e PNG riconosciuti dai byte, anche con un altro nome', async () => {
     const j = (await op.carica(jpg('foto 1'), 'foto.bin').expect(201)).body;
     expect((await arrivo(j.id)).file_percorso).toMatch(/^in_arrivo\/\d{4}\/\d{8}\/[0-9a-f]{64}\.jpg$/);
@@ -92,11 +92,12 @@ describe('canale: foto sì, Excel no', () => {
     expect((await arrivo(p.id)).file_percorso).toMatch(/\.png$/);
   });
 
-  it('Excel rifiutato con 415 e un messaggio chiaro, anche se chiamato .pdf', async () => {
+  it('un file non riconosciuto è rifiutato con 415 e un messaggio chiaro (D-60, D-250)', async () => {
     const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('foglio')]);
+    // .xlsm ma non è un Excel vero: si prova a convertirlo, fallisce, rifiuto chiaro (D-250)
     expect((await op.carica(zip, 'conferma firmata.xlsm').expect(415)).body.message).toMatch(/Excel/);
     expect((await op.carica(zip, 'finto.pdf').expect(415)).body.message).toMatch(/Excel/);
-    expect((await op.carica(Buffer.from('ciao'), 'nota.txt').expect(415)).body.message).toMatch(/PDF né una foto/);
+    expect((await op.carica(Buffer.from('ciao'), 'nota.txt').expect(415)).body.message).toMatch(/non è un PDF/);
   });
 });
 

@@ -5,6 +5,7 @@
 # questo script con documenti_prova.js).
 # Uso: python strumenti/prove/app_documenti.py <suffisso> <cartella schermate>
 import pathlib, subprocess, sys, json, re, time
+import openpyxl
 from playwright.sync_api import sync_playwright
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -1248,6 +1249,32 @@ try:
             except Exception:
                 ok(False, 'dal vivo: il file caricato nell’altra scheda compare qui senza ricaricare')
         vivo_a.close(); vivo_b.close(); vivo_pdf.unlink()
+
+        # D-250 §19: un Excel caricato si converte in PDF e il documento mostra il link all'originale.
+        # Il file è un .xlsx vero (openpyxl): il server lo riconosce dai byte ZIP e lo converte.
+        nome_excel = 'prova-excel-' + S + '.xlsx'
+        excel_path = pathlib.Path(USCITA) / nome_excel
+        wb = openpyxl.Workbook(); ws = wb.active
+        ws['A1'] = 'Codice'; ws['B1'] = 'Descrizione'; ws['A2'] = 'ART-1'; ws['B2'] = 'Prova'
+        wb.save(str(excel_path))
+        ex_a = entra(S + '-ammi')
+        ex_a.wait_for_selector('.selezionabile a')
+        ex_a.set_input_files('.caricamento input[type=file]', str(excel_path))
+        try:
+            ex_a.wait_for_selector('.avviso:has-text("Documento caricato")', timeout=30000)
+            caricato = True
+        except Exception:
+            caricato = False
+        ok(caricato, 'D-250: l’Excel si carica e si converte in PDF')
+        if caricato:
+            try:
+                ex_a.wait_for_selector('.selezionabile a:has-text("' + nome_excel + '")', timeout=16000)
+                ex_a.locator('.selezionabile a:has-text("' + nome_excel + '")').first.click()
+                ex_a.wait_for_selector('a:has-text("Excel originale")', timeout=16000)
+                ok(True, 'D-250: la pagina del documento mostra il link «Scarica l’Excel originale»')
+            except Exception:
+                ok(False, 'D-250: la pagina del documento mostra il link «Scarica l’Excel originale»')
+        ex_a.close(); excel_path.unlink()
 
         b.close()
 finally:

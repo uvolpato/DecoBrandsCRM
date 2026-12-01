@@ -169,8 +169,8 @@ export function VistaDocumenti() {
           {puoModifica && (
             <>
               <Caricamento titolo="Trascina qui i documenti"
-                testo="PDF di ordini, conferme, fatture e note di credito; bollettini in PDF. Gli Excel non si prendono."
-                accetta="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png" onFile={(f) => void carica(f)} />
+                testo="PDF, foto ed Excel di ordini, conferme, fatture e note di credito; bollettini in PDF. Gli Excel si convertono in PDF."
+                accetta="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,application/vnd.ms-excel,.xls,.xlsx" onFile={(f) => void carica(f)} />
               <div style={{ height: 12 }} />
               {rifiutato && (
                 <div className="avviso-variazioni" role="alert">
@@ -234,7 +234,7 @@ export function VistaDocumenti() {
           <VistaDocumento key={selezionato} id={selezionato} onFatto={ricarica} aggiorna={vEventi} />
         ) : (
           <Pannello titolo="Come entrano i documenti" riempi info={<Informazioni titolo="Informazioni su come entrano i documenti">
-            Le foto dei documenti arrivano come JPEG o PNG; gli Excel e i messaggi di Outlook si rifiutano.
+            Le foto dei documenti arrivano come JPEG o PNG; gli Excel si convertono in PDF (l'originale resta scaricabile); i messaggi di Outlook si rifiutano.
           </Informazioni>}>
             <Elenco voci={[
               { testo: <><b>Carica</b> il file qui a sinistra o con <b>Carica documenti</b> nella barra laterale, da qualsiasi pagina.</> },

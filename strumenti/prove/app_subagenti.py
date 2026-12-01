@@ -92,7 +92,7 @@ with sync_playwright() as p:
     cerca(pg, 'Nista'); pg.wait_for_timeout(300)
     pg.click('.dt tbody tr.cliccabile'); pg.wait_for_timeout(300)
     url = pg.url
-    vai(pg, 'Fornitori'); ok('/mandanti' in pg.url, 'vado a Fornitori')
+    vai(pg, 'Mandanti'); ok('/mandanti' in pg.url, 'vado a Mandanti')
     pg.go_back(); pg.wait_for_selector('.dt tbody tr.cliccabile'); pg.wait_for_timeout(500)
     ok(pg.url == url and pg.input_value('.filtri input[type=search]') == 'Nista', 'indietro: stesso subagente e ricerca ricordati')
 

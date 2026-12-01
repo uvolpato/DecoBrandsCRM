@@ -424,19 +424,23 @@ export async function pulisciScartati(db: PrismaService, ora = new Date()) {
   const tolti = await db.$transaction(async (tx) => {
     // Una sola istruzione: lo stato si ricontrolla dentro il WHERE al momento di cancellare, così
     // un documento recuperato o rianimato nel frattempo non sparisce con il suo file (A3-04, A4-09).
-    const righe = await tx.$queryRaw<{ id: bigint; file_percorso: string }[]>`
+    const righe = await tx.$queryRaw<{ id: bigint; file_percorso: string; file_originale: string | null }[]>`
       DELETE FROM documenti_in_arrivo
       WHERE stato = 'scartato' AND scartato_il < ${limite}
-      RETURNING id, file_percorso`;
+      RETURNING id, file_percorso, file_originale`;
     // un documento eliminato non deve lasciare aperta l'anomalia della lettura (§7.14.3)
     for (const r of righe) await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(r.id));
     return righe;
   });
   const radice = resolve(process.env.DOCUMENTI_DIR ?? '');
   for (const r of tolti) {
-    const percorso = resolve(radice, r.file_percorso);
-    if (!percorso.startsWith(radice + sep)) continue;
-    await rm(percorso, { force: true }).catch((e: unknown) => log.warn(`file di uno scartato non rimosso: ${pulisci(e)}`));
+    // D-250 §19: via anche l'Excel originale di un documento convertito, oltre al PDF
+    for (const p of [r.file_percorso, r.file_originale]) {
+      if (!p) continue;
+      const percorso = resolve(radice, p);
+      if (!percorso.startsWith(radice + sep)) continue;
+      await rm(percorso, { force: true }).catch((e: unknown) => log.warn(`file di uno scartato non rimosso: ${pulisci(e)}`));
+    }
   }
   return tolti.length;
 }

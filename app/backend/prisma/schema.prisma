@@ -479,6 +479,7 @@ model documenti_in_arrivo {
   file_nome              String
   file_hash              String    @unique @db.Char(64) // il file sta su disco con questo nome (D-34)
   file_percorso          String    @db.VarChar(255) // sotto DOCUMENTI_DIR: in coda in_arrivo/AAAA/AAAAMMGG/<impronta>.<est>, abbinato pratiche/… (D-60)
+  file_originale         String?   @db.VarChar(255) // D-250 §19: l'Excel originale quando il documento è un PDF convertito da Excel; NULL altrimenti
   stato                  String    @default("in_coda") @db.VarChar(16)
   tentativi              Int       @default(0)
   errore                 String?

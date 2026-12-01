@@ -1,17 +1,11 @@
-import { BadRequestException, Controller, Get, Query, Req, Res, ServiceUnavailableException, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
 import { Richiede, contesto } from './accesso';
+import { convertiPdf } from './converti-pdf';
 import { cella } from './csv';
 import { ragioneSociale } from './impostazioni';
 import { liquidazione } from './liquidazioni';
@@ -302,58 +296,7 @@ function csv(m: Modello): Buffer {
   return Buffer.from('\ufeff' + righe.map((r) => r.map(cella).join(';')).join('\r\n'), 'utf8');
 }
 
-/* ---------- PDF: conversione del medesimo .xlsx con LibreOffice (§11) ---------- */
-
-const execFileAsync = promisify(execFile);
-
-/** `SOFFICE`, poi LibreOffice in Program Files su Windows, poi il comando nel PATH. */
-export function percorsoSoffice() {
-  if (process.env.SOFFICE) return process.env.SOFFICE;
-  if (process.platform === 'win32' && existsSync('C:\\Program Files\\LibreOffice\\program\\soffice.com')) return 'C:\\Program Files\\LibreOffice\\program\\soffice.com';
-  return process.platform === 'win32' ? 'soffice.com' : 'soffice';
-}
-
-/** Vero se il binario c'è: le prove del PDF si saltano su una macchina senza LibreOffice. */
-export function sofficeDisponibile() {
-  const p = percorsoSoffice();
-  if (p.includes('/') || p.includes('\\')) return existsSync(p);
-  return (process.env.PATH ?? '').split(delimiter).some((d) => existsSync(join(d, p)));
-}
-
-// Un profilo dedicato per processo (non quello di un LibreOffice aperto) e una conversione alla volta:
-// due soffice sulla stessa cartella si bloccano, e un profilo nuovo a ogni PDF costa decine di secondi.
-let coda: Promise<unknown> = Promise.resolve();
-const inCoda = <T>(f: () => Promise<T>) => {
-  const r = coda.then(f, f);
-  coda = r.catch(() => undefined);
-  return r;
-};
-
-export function convertiPdf(xlsx: Buffer): Promise<Buffer> {
-  return inCoda(async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'crm-prospetto-'));
-    const file = join(dir, 'prospetto.xlsx');
-    // profilo per processo: niente lock lasciati da un'esecuzione precedente
-    const profilo = pathToFileURL(join(tmpdir(), 'decobrands-crm-lo-' + process.pid)).href;
-    try {
-      await writeFile(file, xlsx);
-      try {
-        await execFileAsync(percorsoSoffice(), [
-          '-env:UserInstallation=' + profilo, '--headless', '--norestore', '--nolockcheck', '--convert-to', 'pdf', '--outdir', dir, file,
-        ], { timeout: 120_000, windowsHide: true });
-      } catch (e) {
-        const err = e as NodeJS.ErrnoException & { killed?: boolean; stderr?: string };
-        if (err.code === 'ENOENT') throw new ServiceUnavailableException('Per il PDF serve LibreOffice sul server: installalo o imposta SOFFICE');
-        throw new Error('LibreOffice non è riuscito a convertire il prospetto in PDF'
-          + (err.killed ? ' (tempo scaduto)' : '') + (err.stderr ? ': ' + err.stderr.slice(0, 300) : ''));
-      }
-      return await readFile(join(dir, 'prospetto.pdf'));
-    } finally {
-      // se LibreOffice tiene ancora un file, la cartella resta: il PDF è già pronto
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    }
-  });
-}
+/* ---------- PDF: conversione del medesimo .xlsx con LibreOffice (§11), in converti-pdf.ts ---------- */
 
 /* ---------- Rotta ---------- */
 

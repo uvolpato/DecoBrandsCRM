@@ -15,6 +15,7 @@ import type { Request, Response } from 'express';
 import { permessiDi, Richiede, TentativiGuard, contesto } from './accesso';
 import { Data, Facoltativo } from './mandanti';
 import { letturaConfig, righePagina } from './impostazioni';
+import { excelInPdf } from './converti-pdf';
 import { CON_PRATICA, TIPI_DOCUMENTO, type CalcoloDocumento, type TipoDocumento, fiscale, mandanteAbilitato, giornoRoma, iso, nomeAgente, nomeLinea, praticaDaDb, type Testata } from './motore/dati';
 import { chiaveRiga, netto, perCodice, r2 } from './motore/motore';
 import { aggiornaPratica } from './pratiche';
@@ -63,15 +64,17 @@ const FORMATI = [
 ];
 const ZIP_OLE = [Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from([0xd0, 0xcf, 0x11, 0xe0])]; // xlsx/xlsm; xls e msg
 
-/** Estensione del file dai byte; 415 con un messaggio chiaro per Excel (D-60: non si accettano) e per il resto. */
-function formato(dati: Buffer, nome: string) {
+/** Estensione del file dai byte; 415 con un messaggio chiaro per i messaggi di Outlook e per il resto.
+ *  D-250 §19: l'Excel (.xlsx, .xlsm, .xls) non si rifiuta più (modifica D-60): si riconosce dai byte
+ *  (ZIP o OLE) e dall'estensione, e torna la sua estensione per conservarlo e convertirlo in PDF. */
+const EXCEL_EST = /\.(xlsx|xlsm|xls)$/i;
+function formato(dati: Buffer, nome: string): string {
   const f = FORMATI.find((x) => dati.subarray(0, x.firma.length).equals(x.firma));
   if (f) return f.est;
   if (/\.msg$/i.test(nome)) throw new UnsupportedMediaTypeException("I messaggi di Outlook (.msg) non si caricano: salva l'allegato e carica quello");
-  if (/\.xls[xmb]?$/i.test(nome) || ZIP_OLE.some((z) => dati.subarray(0, z.length).equals(z))) {
-    throw new UnsupportedMediaTypeException('I file Excel non si accettano: carica il PDF o la foto del documento');
-  }
-  throw new UnsupportedMediaTypeException('Il file non è un PDF né una foto (JPEG, PNG)');
+  const excel = EXCEL_EST.exec(nome);
+  if (excel && ZIP_OLE.some((z) => dati.subarray(0, z.length).equals(z))) return excel[1].toLowerCase();
+  throw new UnsupportedMediaTypeException('Il file non è un PDF, una foto (JPEG, PNG) né un Excel (.xlsx, .xls)');
 }
 
 export type EsitoArrivo =
@@ -99,14 +102,30 @@ async function scriviFile(radice: string, file_percorso: string, dati: Buffer, h
   }
 }
 
+/** Converte un Excel arrivato in PDF (D-250 §19). Se LibreOffice manca o la conversione fallisce:
+ *  rifiuto chiaro, evento nel registro e nessun file orfano (il file si scrive solo dopo). */
+async function convertiExcel(db: PrismaService, dati: Buffer, est: string, file_nome: string, ctx: Contesto): Promise<Buffer> {
+  try {
+    return await excelInPdf(dati, est);
+  } catch (e) {
+    await logEvent(db, {
+      tipo: 'documento', azione: 'upload', entita: 'documento', entita_id: null, esito: 'errore',
+      dettaglio: { etichetta: file_nome, errore: (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 300) },
+    }, ctx);
+    throw new UnsupportedMediaTypeException("Non riesco a convertire l'Excel in PDF: carica il PDF");
+  }
+}
+
 /** Unico ingresso dei file (caricamento ora, casella email in F6-A1). Il file va su disco **prima** della transazione,
  *  con l'impronta SHA-256 come nome; la riga in coda e l'evento nella stessa transazione (D-36). Se la transazione
  *  fallisce il file resta orfano: stesso contenuto = stesso nome, un nuovo invio lo riusa (ponytail: la pulizia dei
- *  file senza riga arriva con la pulizia notturna, F5-A5). */
+ *  file senza riga arriva con la pulizia notturna, F5-A5). D-250 §19: un Excel si converte in PDF, il PDF diventa il
+ *  documento e l'originale si conserva accanto; l'impronta dei doppioni resta quella dell'originale. */
 export async function riceviDocumento(db: PrismaService, f: FileRicevuto, ctx: Contesto): Promise<EsitoArrivo> {
   if (f.dati.length > MAX_BYTE) throw new PayloadTooLargeException(`Il file supera ${MB} MB`);
   const est = formato(f.dati, f.nome);
-  const hash = createHash('sha256').update(f.dati).digest('hex');
+  const excel = est === 'xlsx' || est === 'xlsm' || est === 'xls';
+  const hash = createHash('sha256').update(f.dati).digest('hex'); // D-250: sull'originale, anche per gli Excel
   // Il 409 del doppione dice la pratica dell'abbinamento **e** la riga del documento che ha già il file:
   // così la pagina Documenti linka la pratica o, se non c'è, la pagina del documento (id dal database, V12/D-28).
   const doppione = async (client: Db, riga: { id: bigint; abbinato_pratica_id: bigint | null } | null) => {
@@ -131,12 +150,22 @@ export async function riceviDocumento(db: PrismaService, f: FileRicevuto, ctx: C
   const file_nome = basename(f.nome.replace(/\\/g, '/')).replace(/[\x00-\x1f]/g, '').slice(0, 255) || `documento.${est}`;
   // A4-14: se la riga con la stessa impronta sparisce fra la lettura e la transazione, si rifà da capo una volta
   for (let tentativo = 0; ; tentativo++) {
-    const gia = await db.documenti_in_arrivo.findUnique({ where: { file_hash: hash }, select: { id: true, stato: true, file_percorso: true, abbinato_pratica_id: true } });
+    const gia = await db.documenti_in_arrivo.findUnique({ where: { file_hash: hash }, select: { id: true, stato: true, file_percorso: true, file_originale: true, abbinato_pratica_id: true } });
     if (gia && gia.stato !== 'scartato') throw await doppione(db, gia);
     // U10/D-122: un file scartato non si rianima da solo: dalla casella si ignora (D-54 lo ricarica a mano)
     if (gia && f.origine !== 'caricamento') return { esito: 'ignorato', motivo: 'scartato' };
-    const file_percorso = gia?.file_percorso ?? `in_arrivo/${g.slice(0, 4)}/${g}/${hash}.${est}`;
-    await scriviFile(radice, file_percorso, f.dati, hash);
+    // D-250 §19: la conversione avviene qui, dopo il controllo del doppione (un doppione non riconverte)
+    const fileDati = excel ? await convertiExcel(db, f.dati, est, file_nome, ctx) : f.dati;
+    const fileEst = excel ? 'pdf' : est;
+    const hashFile = excel ? createHash('sha256').update(fileDati).digest('hex') : hash;
+    const dirBase = `in_arrivo/${g.slice(0, 4)}/${g}`;
+    const file_percorso = gia?.file_percorso ?? `${dirBase}/${hash}.${fileEst}`;
+    const file_originale = excel ? (gia?.file_originale ?? `${dirBase}/${hash}.${est}`) : null;
+    const scrivi = async () => {
+      await scriviFile(radice, file_percorso, fileDati, hashFile);
+      if (file_originale) await scriviFile(radice, file_originale, f.dati, hash);
+    };
+    await scrivi();
     try {
       const d = await db.$transaction(async (tx) => {
         // D-248 §19: `caricato_da_id` è chi ha caricato (sessione, mai dal browser) e non si sovrascrive;
@@ -153,7 +182,7 @@ export async function riceviDocumento(db: PrismaService, f: FileRicevuto, ctx: C
             data: { ...dati, stato: 'in_coda', tentativi: 0, errore: null, ricevuto_il: new Date(), scartato_il: null, scartato_da: null, motivo_scarto: null, nota_scarto: null },
           });
         } else {
-          d = await tx.documenti_in_arrivo.create({ data: { ...dati, file_hash: hash, file_percorso } });
+          d = await tx.documenti_in_arrivo.create({ data: { ...dati, file_hash: hash, file_percorso, file_originale } });
         }
         await logEvent(tx, {
           tipo: 'documento', azione: 'upload', entita: 'documento', entita_id: d.id, esito: 'successo',
@@ -165,7 +194,7 @@ export async function riceviDocumento(db: PrismaService, f: FileRicevuto, ctx: C
         if (tentativo === 0) continue; // A4-14: si rifà da capo con una riga e un percorso nuovi
         throw new Error('riga del documento sparita due volte di seguito');
       }
-      await scriviFile(radice, file_percorso, f.dati, hash); // A3-05: rimette il file se un'eliminazione dello stesso file l'ha tolto dopo il commit
+      await scrivi(); // A3-05: rimette il file se un'eliminazione dello stesso file l'ha tolto dopo il commit
       // F6-A2: qui, dopo il commit, si sveglia il lettore (stato in_coda = da leggere, §6.5)
       return { esito: 'in_coda', id: String(d.id), file_nome: d.file_nome, stato: d.stato, ricevuto_il: d.ricevuto_il.toISOString() };
     } catch (e) {
@@ -619,6 +648,7 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
   const aggiornatore = aggiornatoDaId != null ? await db.utenti.findUnique({ where: { id: aggiornatoDaId }, select: { nome: true } }) : null;
   return {
     id: String(d.id), file_nome: d.file_nome, file_tipo: fileTipo(d.file_percorso), stato: d.stato,
+    file_originale: d.file_originale != null, // D-250 §19: il PDF è la conversione di un Excel, l'originale si scarica
     // D-248 §19: nome e momento dell'ultimo che ha corretto o controllato (per l'avviso di conflitto)
     aggiornato_da: aggiornatore ? { id: String(aggiornatoDaId), nome: aggiornatore.nome } : null,
     aggiornato_il: aggiornatoIl?.toISOString() ?? null,
@@ -990,8 +1020,9 @@ export class DocumentiController {
     }));
   }
 
-  /** Caricamento manuale (§8.1): multipart, campo `file`, un PDF o una foto (D-60). Va in coda "da leggere".
-   *  Tetto dedicato per utente (TENTATIVI_CARICAMENTI): persona e ip qui non valgono (§3.3, D-41). */
+  /** Caricamento manuale (§8.1): multipart, campo `file`, un PDF, una foto o un Excel (D-60, D-250 §19:
+   *  l'Excel si converte in PDF). Va in coda "da leggere". Tetto dedicato per utente
+   *  (TENTATIVI_CARICAMENTI): persona e ip qui non valgono (§3.3, D-41). */
   @Post('carica')
   @Richiede('provvigioni.modifica')
   @UseGuards(TentativiGuard)
@@ -1029,6 +1060,36 @@ export class DocumentiController {
       'Content-Disposition': `inline; filename*=UTF-8''${nome}`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': 'sandbox',
+    });
+    return new StreamableFile(dati);
+  }
+
+  /** L'Excel originale di un documento arrivato come Excel (D-250 §19): solo quando il PDF è la sua
+   *  conversione. Stessi permessi del PDF; il percorso viene solo dal database, mai dal browser. */
+  @Get(':id/originale')
+  @Richiede('provvigioni.consulta')
+  async originale(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response) {
+    const d = await this.db.documenti_in_arrivo.findUnique({ where: { id: BigInt(id) }, select: { file_originale: true, file_nome: true, stato: true } });
+    if (!d || !d.file_originale) throw new NotFoundException('Excel originale non trovato');
+    // uno scartato si vede solo con il permesso provvigioni.scartati, non con la sola consulta (§7.16)
+    if (d.stato === 'scartato' && !permessiDi(req.utente!.ruolo, req.livelli ?? {}).includes('provvigioni.scartati')) throw new ForbiddenException();
+    const radice = resolve(process.env.DOCUMENTI_DIR ?? '');
+    if (!process.env.DOCUMENTI_DIR) throw new Error('DOCUMENTI_DIR non definita in .env');
+    const percorso = resolve(radice, d.file_originale);
+    if (!percorso.startsWith(radice + sep)) throw new NotFoundException('File non trovato');
+    let dati: Buffer;
+    try {
+      dati = await readFile(percorso);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new NotFoundException('File non trovato');
+      throw e;
+    }
+    // RFC 5987: niente virgolette né a capo nell'intestazione (il nome arriva dal browser)
+    const nome = encodeURIComponent(d.file_nome).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    res.set({
+      'Content-Type': /\.xls$/i.test(d.file_originale) ? 'application/vnd.ms-excel' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename*=UTF-8''${nome}`,
+      'X-Content-Type-Options': 'nosniff',
     });
     return new StreamableFile(dati);
   }

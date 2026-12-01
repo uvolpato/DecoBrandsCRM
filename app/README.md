@@ -31,9 +31,11 @@ app/
    l'utente proprietario del database, non serve un amministratore).
    Nel `.env` metti anche `DOCUMENTI_DIR` su una cartella locale (es.
    `C:/Progetti/Decobrands_CRM/app/documenti`, che non va nel repository): senza, ogni
-   caricamento di documento risponde 500. Per il PDF di liquidazioni e Analisi serve
+   caricamento di documento risponde 500. Per il PDF di liquidazioni e Analisi **e per la
+   conversione degli Excel caricati in PDF (D-250)** serve
    LibreOffice: `SOFFICE` (es. `C:\Program Files\LibreOffice\program\soffice.com`); senza,
-   basta `soffice.com` nel PATH su Windows o `soffice` su Linux.
+   basta `soffice.com` nel PATH su Windows o `soffice` su Linux. Senza LibreOffice gli Excel
+   caricati si rifiutano con «Non riesco a convertire l'Excel in PDF».
 2. In `frontend/`: `npm install`.
 3. Il primo utente: `npm run build && npm run superutente -- <nome utente> <email> "<nome>"`.
 4. `avvia.bat` apre backend (8002) e frontend (8001): http://localhost:8001
@@ -118,7 +120,8 @@ Senza `PONTE_URL` la sincronizzazione non parte. Il ponte vero (F0-A8) si prepar
 
 ## Avvio in esercizio (senza Docker, F7-A2)
 
-Serve PostgreSQL, Node 24, LibreOffice (PDF delle liquidazioni) e Caddy **≥ 2.5** davanti all'app;
+Serve PostgreSQL, Node 24, LibreOffice (PDF delle liquidazioni/Analisi e conversione degli Excel
+caricati, D-250) e Caddy **≥ 2.5** davanti all'app;
 backend e frontend ascoltano **solo su 127.0.0.1** (8002 e 8001) e dall'esterno si passa da Caddy.
 Il `deploy/Caddyfile` mette `Strict-Transport-Security` e non dichiara `trusted_proxies`: Caddy
 sostituisce `X-Forwarded-For` con l'IP del client, così il limite ai tentativi e il registro vedono

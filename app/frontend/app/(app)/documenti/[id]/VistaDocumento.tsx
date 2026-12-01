@@ -167,6 +167,7 @@ interface Proposta {
 }
 interface Dettaglio {
   id: string; file_nome: string; file_tipo: 'pdf' | 'jpg' | 'png'; stato: string; tipo: string | null;
+  file_originale: boolean; // D-250 §19: il PDF è la conversione di un Excel, l'originale si scarica
   livello: string | null; ricevuto_il: string; letto_il: string | null; errore: string | null;
   scaglioni_mancanti: boolean;
   note: string | null; // D-247 §19: nota libera del documento
@@ -965,7 +966,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     <>
       <Pannello riempi
         titolo={<>{titoloDoc(t.tipo ?? 'altro', t.numero, t.data, t.importo, d.file_nome)}{t.numero ? <Copiabile valore={t.numero} /> : null}{t.numero_ordine_fornitore && t.tipo !== 'ordine' ? <> · ordine {t.numero_ordine_fornitore}<Copiabile valore={t.numero_ordine_fornitore} /></> : null}</>}
-        nota={<><Icona nome="file" /> {d.file_nome}</>}
+        nota={<><Icona nome="file" /> {d.file_nome}{d.file_originale && <> · <a href={'/api/documenti/' + d.id + '/originale'}>Scarica l’Excel originale</a></>}</>}
         azioni={azioni}>
         <div className="pila riempi">
           {avvisoAggiornato && (
