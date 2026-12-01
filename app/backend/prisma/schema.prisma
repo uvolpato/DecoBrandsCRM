@@ -255,6 +255,7 @@ model ordini_fornitore_testata {
   righe       ordini_fornitore_righe[]
   documenti   ordini_fornitore_documenti[]
   arrivati    documenti_in_arrivo[]
+  note_righe  note_pratica[]
 
   @@index([mandante_id, stato])
   @@index([cliente_id])
@@ -328,6 +329,21 @@ model provvigioni_correzioni {
 
   documento ordini_fornitore_documenti @relation(fields: [documento_id], references: [id], onDelete: Cascade)
   autore    utenti?                    @relation(fields: [creato_da], references: [id], onDelete: Restrict)
+}
+
+/// Nota sulla pratica (D-247 §19): elenco storico, autore e data dal server (V12). Niente modifica
+/// né cancellazione: è un registro. Il CHECK 1–4000 dopo trim sta nella migrazione.
+model note_pratica {
+  id         BigInt   @id @default(autoincrement())
+  pratica_id BigInt
+  testo      String
+  utente_id  BigInt
+  creato_il  DateTime @default(now()) @db.Timestamptz(6)
+
+  pratica ordini_fornitore_testata @relation(fields: [pratica_id], references: [id], onDelete: Cascade)
+  autore  utenti                   @relation(fields: [utente_id], references: [id], onDelete: Restrict)
+
+  @@index([pratica_id, creato_il(sort: Desc)])
 }
 
 /// Righe per fase: tre fotografie che non si sovrascrivono (§4.2.8, §5.8); ogni riga sta sul suo documento (D-60).
@@ -482,6 +498,8 @@ model documenti_in_arrivo {
   scartato_da            BigInt?
   motivo_scarto          String?   @db.VarChar(40)
   nota_scarto            String?
+  // D-247 §19: nota libera del documento, salvata con la correzione (finestra «Correggi i dati letti»)
+  note                   String?
 
   mandante   mandanti?                    @relation(fields: [mandante_id], references: [id], onDelete: Restrict)
   pratica    ordini_fornitore_testata?    @relation(fields: [abbinato_pratica_id], references: [id])
@@ -542,6 +560,7 @@ model utenti {
   eventi             registro[]               @relation("registro_utente")
   visti              registro[]               @relation("registro_visto")
   correzioni         provvigioni_correzioni[]
+  note               note_pratica[]
   liquidazioni       liquidazioni[]
   pratiche_annullate ordini_fornitore_testata[] @relation("pratica_annullata")
   bollettini_chiusi  bollettini_testata[]

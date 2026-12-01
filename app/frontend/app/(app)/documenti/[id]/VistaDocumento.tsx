@@ -168,6 +168,7 @@ interface Dettaglio {
   id: string; file_nome: string; file_tipo: 'pdf' | 'jpg' | 'png'; stato: string; tipo: string | null;
   livello: string | null; ricevuto_il: string; letto_il: string | null; errore: string | null;
   scaglioni_mancanti: boolean;
+  note: string | null; // D-247 §19: nota libera del documento
   lettura_grezza: boolean;
   fornitore: { id: string; nome: string | null } | null;
   campi: Campo[]; testata: Testata; righe: Riga[]; controlli: Controllo[];
@@ -950,6 +951,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
         azioni={azioni}>
         <div className="pila riempi">
           <Dettagli inColonne voci={testata} />
+          {doc.note && <Nota>{doc.note}</Nota>}
           <Schede schede={schede} attiva={scheda} onCambia={setScheda} memoria={'documento-' + id} riempi azioni={filtroTendina} />
         </div>
       </Pannello>
@@ -1206,6 +1208,7 @@ interface BozzaRiga {
 interface Bozza {
   testata: { tipo: string; numero: string; numero_ordine_fornitore: string; data: string; mandante_id: string; codice_cliente: string; cliente: string; cliente_id: string; piva_cliente: string; piva_fornitore: string; fornitore: string; importo: string; mese: string; anno: string; riferimento_fattura: string };
   righe: BozzaRiga[];
+  note: string; // D-247 §19: nota libera del documento
 }
 const RIGA_KEYS = ['codice', 'descrizione', 'quantita', 'prezzo', 'importo', 'sconto', 'numero_fattura', 'data_fattura', 'provvigione'] as const;
 /** Importo calcolato di una riga: quantità × prezzo × (1 − sconto/100); null se mancano quantità o prezzo. */
@@ -1259,6 +1262,7 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
       mese: d.testata.mese == null ? '' : String(d.testata.mese), anno: d.testata.anno == null ? '' : String(d.testata.anno),
       riferimento_fattura: d.testata.riferimento_fattura ?? '',
     },
+    note: d.note ?? '',
     righe: d.righe.map((r) => ({
       i: r.i, codice: r.codice ?? '', descrizione: r.descrizione ?? '',
       quantita: r.quantita == null ? '' : String(r.quantita), prezzo: r.prezzo == null ? '' : String(r.prezzo),
@@ -1399,7 +1403,7 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
         .map((x) => ({ i: x.i, ...Object.fromEntries(RIGA_KEYS.map((k) => [k, x[k]])), spesa: x.spesa }));
       // i ✓ valgono per campo: il server segna verificati solo questi (e i valori cambiati)
       const verificatiInviati = [...verificati].filter((k) => !k.startsWith('righe[new-'));
-      const res = await api<Dettaglio>('documenti/' + d.id, { testata, righe, verificati: verificatiInviati }, 'PUT');
+      const res = await api<Dettaglio>('documenti/' + d.id, { testata, righe, verificati: verificatiInviati, note: b.note }, 'PUT');
       if (!res.ok) { setErrore(res.messaggio); return; }
       onSalvato(res.dati);
     } finally {
@@ -1662,6 +1666,12 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
                   </tr>
                 </tfoot>
               </table>
+            </div>
+            <div className="campo" style={{ marginTop: 16 }}>
+              <label htmlFor="correggi-note">Note</label>
+              <textarea id="correggi-note" rows={3} style={{ width: '100%', resize: 'vertical' }} value={b.note}
+                placeholder="Appunti sul documento: telefonate, accordi, anomalie"
+                onChange={(e) => { setSporco(true); setB((x) => ({ ...x, note: e.target.value })); }} />
             </div>
             <p className="modulo-errore" role="alert" hidden={!errore}>{errore}</p>
           </div>

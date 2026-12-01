@@ -127,6 +127,21 @@ with sync_playwright() as p:
     tutte = pg.locator('.dt tbody tr').count()
     ok(tutte > righe_var, 'Tutte le righe: %d righe' % tutte)
 
+    # --- D-247: scheda Note con «Aggiungi nota» (autore e data dal server) ---
+    scheda(pg, 'Note').click(); pg.wait_for_timeout(400)
+    ok(scheda(pg, 'Note').get_attribute('aria-selected') == 'true', 'si apre la scheda Note')
+    nota_testo = 'nota di prova ' + marca
+    pg.locator('button:has-text("Aggiungi nota")').click(); pg.wait_for_selector('.modale')
+    ok(testo(pg, '.modale h2') == 'Aggiungi una nota', 'si apre la finestra Aggiungi una nota')
+    pg.fill('.modale textarea[name=testo]', nota_testo)
+    pg.click('.modale-piede button[type=submit]')
+    pg.wait_for_function("document.querySelector('.velo') === null"); pg.wait_for_timeout(1200)
+    nota_riga = pg.locator('.schede-corpo .elenco li', has_text=nota_testo)
+    ok(nota_riga.count() == 1, 'la nota compare nell’elenco della scheda')
+    ok('Prova Ammi' in nota_riga.inner_text() and re.search(r'\d{2}:\d{2}', nota_riga.inner_text()), 'la nota mostra chi l’ha inserita e quando')
+    ok(scheda(pg, 'Note').locator('.schede-conta').inner_text() == '1', 'il titolo della scheda conta la nota (1)')
+    pg.screenshot(path=str(USCITA / 'app-pratica-note-1440.png'), full_page=True)
+
     # Riepilogo: prima l'informazione aggregata, con l'avviso delle variazioni
     scheda(pg, 'Riepilogo').click(); pg.wait_for_timeout(400)
     ok(scheda(pg, 'Riepilogo').get_attribute('aria-selected') == 'true', 'si apre la scheda Riepilogo')

@@ -69,6 +69,11 @@ class EliminaPratica {
   @IsString() @IsNotEmpty() @MaxLength(2000) motivo!: string;
 }
 
+/** Nota sulla pratica (D-247 §19): testo libero; autore e data li mette il server (V12). */
+class NotaPratica {
+  @IsString() @IsNotEmpty() @MaxLength(4000) testo!: string;
+}
+
 const idElenco = (s: string | undefined) => (s ? s.split(',').map((x) => BigInt(x)) : []);
 
 // la colonna `stato` tiene la fase con i nomi di §4.2.7; l'elenco usa quelli del motore
@@ -375,6 +380,48 @@ export class PraticheController {
     // D-207: la fascia «Annullata il … da … — motivo» della pagina pratica
     const annullata = t?.annullata_il ? { il: iso(t.annullata_il), motivo: t.annullata_motivo, da: t.annullatore?.nome ?? null } : null;
     return { ...r, cliente: t?.cliente_ragione_sociale ?? r.cliente, fornitore: t?.mandante_ragione_sociale ?? r.fornitore, numero_ordine_fornitore: t?.numero_ordine_fornitore ?? null, raggruppamento_motivo, annullata };
+  }
+
+  /** Note della pratica (D-247 §19): elenco storico, le più recenti in alto. Autore e data dal server. */
+  @Get(':id/note')
+  @Richiede('provvigioni.consulta')
+  async note(@Param('id', ParseIntPipe) id: number) {
+    const pid = BigInt(id);
+    const pratica = await this.db.ordini_fornitore_testata.findUnique({ where: { id: pid }, select: { id: true } });
+    if (!pratica) throw new NotFoundException('Pratica non trovata');
+    const righe = await this.db.note_pratica.findMany({
+      where: { pratica_id: pid },
+      orderBy: [{ creato_il: 'desc' }, { id: 'desc' }],
+      include: { autore: { select: { nome: true } } },
+    });
+    return {
+      note: righe.map((n) => ({ id: String(n.id), testo: n.testo, autore: n.autore.nome, creato_il: n.creato_il.toISOString() })),
+    };
+  }
+
+  /** Aggiunge una nota alla pratica (D-247 §19). Autore dalla sessione (mai dal browser), data dal
+   *  server; evento nel registro nella stessa transazione (V13). Nessuna modifica né cancellazione. */
+  @Post(':id/note')
+  @HttpCode(201)
+  @Richiede('provvigioni.modifica')
+  async aggiungiNota(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: NotaPratica) {
+    const ctx = contesto(req);
+    const testo = b.testo.trim();
+    if (!testo) throw new BadRequestException('Scrivi il testo della nota');
+    if (testo.length > 4000) throw new BadRequestException('La nota supera 4000 caratteri');
+    const pid = BigInt(id);
+    const n = await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM ordini_fornitore_testata WHERE id = ${pid} FOR UPDATE`;
+      const t = await tx.ordini_fornitore_testata.findUnique({ where: { id: pid }, select: { numero_ordine: true } });
+      if (!t) throw new NotFoundException('Pratica non trovata');
+      const creata = await tx.note_pratica.create({ data: { pratica_id: pid, testo, utente_id: ctx.utente_id! } });
+      await logEvent(tx, {
+        tipo: 'pratica', azione: 'nota', entita: 'pratica', entita_id: pid, esito: 'successo',
+        dettaglio: { etichetta: t.numero_ordine, pratica_id: String(id), nota_id: String(creata.id) },
+      }, ctx);
+      return creata;
+    });
+    return { id: String(n.id), testo: n.testo, autore: req.utente?.nome ?? null, creato_il: n.creato_il.toISOString() };
   }
 
   /** Imposta la deroga sul raggruppamento della pratica (D-199 §19): null = come il fornitore, altrimenti

@@ -22,7 +22,7 @@ export function Modale({ titolo, testo, onChiudi, piede, larga, corpoClasse, chi
   useEffect(() => {
     const prima = document.activeElement as HTMLElement | null;
     const f = finestra.current;
-    (f?.querySelector<HTMLElement>('.modale-corpo input:not([disabled]), .modale-corpo select:not([disabled])') ?? f?.querySelector<HTMLElement>('.modale-piede .btn'))?.focus();
+    (f?.querySelector<HTMLElement>('.modale-corpo input:not([disabled]), .modale-corpo select:not([disabled]), .modale-corpo textarea:not([disabled])') ?? f?.querySelector<HTMLElement>('.modale-piede .btn'))?.focus();
     const tasto = (e: KeyboardEvent) => {
       const veli = document.querySelectorAll('.velo'); // Esc chiude solo la finestra in primo piano
       if (e.key === 'Escape' && veli[veli.length - 1] === f?.parentElement) suChiudi.current();

@@ -154,6 +154,10 @@ interface DocumentoInCoda {
   id: string; tipo: Tipo | null; numero: string | null; data: string | null;
   importo: number | null; file_nome: string; cliente_id: string | null; stato: string;
 }
+// Nota della pratica (D-247 §19): elenco storico, autore e data dal server.
+interface NotaPratica {
+  id: string; testo: string; autore: string | null; creato_il: string;
+}
 
 export function VistaPratica({ id }: { id: string }) {
   const puo = usePuo();
@@ -164,6 +168,7 @@ export function VistaPratica({ id }: { id: string }) {
   const puoModifica = puo('provvigioni.modifica');
   const [d, setD] = useState<Dettaglio | null>(null);
   const [fiscali, setFiscali] = useState<Fiscali | null>(null);
+  const [note, setNote] = useState<NotaPratica[]>([]);
   const [errore, setErrore] = useState('');
   const [finestra, setFinestra] = useState<ReactNode>(null);
   const [vista, setVista] = useState<'variate' | 'tutte'>('variate');
@@ -171,8 +176,17 @@ export function VistaPratica({ id }: { id: string }) {
   const sagome = useSagome(!d || !fiscali);
 
   const carica = useCallback(async () => {
-    const [r, f] = await Promise.all([api<Dettaglio>('pratiche/' + id), api<Fiscali>('pratiche/' + id + '/documenti')]);
-    if (r.ok && f.ok) { setD(r.dati); setFiscali(f.dati); setErrore(''); }
+    const [r, f, n] = await Promise.all([
+      api<Dettaglio>('pratiche/' + id),
+      api<Fiscali>('pratiche/' + id + '/documenti'),
+      api<{ note: NotaPratica[] }>('pratiche/' + id + '/note'),
+    ]);
+    if (r.ok && f.ok) {
+      setD(r.dati); setFiscali(f.dati);
+      // la nota è accessoria: se non arriva la pratica si carica lo stesso (es. rotta non disponibile)
+      setNote(n.ok ? n.dati.note : []);
+      setErrore('');
+    }
     else setErrore(!r.ok ? r.messaggio : f.messaggio);
   }, [id]);
 
@@ -406,6 +420,11 @@ export function VistaPratica({ id }: { id: string }) {
         router.push('/pratiche');
       }}
     />);
+  }
+
+  // D-247 §19: finestra «Aggiungi nota» sulla pratica
+  function aggiungiNota() {
+    setFinestra(<FinestraNota pratica={id} onChiudi={chiudi} onFatto={async () => { await carica(); }} />);
   }
 
   if (!d || !fiscali) {
@@ -716,6 +735,29 @@ export function VistaPratica({ id }: { id: string }) {
     );
   };
 
+  // D-247 §19: scheda Note della pratica, le più recenti in alto, con «Aggiungi nota»
+  const quando = (iso: string) => {
+    const d = new Date(iso);
+    return dataIt(iso.slice(0, 10)) + ' · ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  };
+  const schedaNote = () => (
+    <>
+      {puoModifica && (
+        <div className="azioni-riga" style={{ marginBottom: 8 }}>
+          <button type="button" className="btn" onClick={aggiungiNota}>Aggiungi nota</button>
+        </div>
+      )}
+      <div className="riempi">
+        <Elenco voci={note.map((n) => ({
+          testo: <>
+            <span className="sec-riga"><b>{n.autore ?? '—'}</b> · {quando(n.creato_il)}</span>
+            <div style={{ whiteSpace: 'pre-wrap', marginTop: 2 }}>{n.testo}</div>
+          </>,
+        }))} vuoto={puoModifica ? 'Nessuna nota: aggiungine una per annotare telefonate, accordi o anomalie.' : 'Nessuna nota'} />
+      </div>
+    </>
+  );
+
   // Testata (§7.3): il sollecito di conferma solo finché la conferma è attesa o in ritardo; la copia
   // non scrive nel database, quindi resta disponibile anche in sola lettura.
   const azioni: Azione[] = [
@@ -758,6 +800,9 @@ export function VistaPratica({ id }: { id: string }) {
             conta: variazioni.numero ? variazioni.numero + (variazioni.numero === 1 ? ' variazione' : ' variazioni') : righe.length,
             contaVariante: variazioni.numero ? 'errore' : 'neutro', contenuto: schedaRighe,
           },
+          {
+            id: 'note', etichetta: 'Note', conta: note.length, contaVariante: 'neutro', contenuto: schedaNote,
+          },
         ]} />
       </div>
       {finestra}
@@ -768,6 +813,44 @@ export function VistaPratica({ id }: { id: string }) {
 /* ---------- Documenti affiancati: componente condiviso con la pagina Documenti (componenti/ConsultaDocumenti) ---------- */
 
 /* ---------- Registra un documento (D-60) / fattura e nota di credito (F2-A3, §4.2.7.1) ---------- */
+
+/** D-247 §19: finestra «Aggiungi nota» sulla pratica. Autore e data li mette il server (V12). */
+function FinestraNota({ pratica, onChiudi, onFatto }: { pratica: string; onChiudi: () => void; onFatto: () => Promise<void> }) {
+  const id = useId();
+  const [errore, setErrore] = useState('');
+  const [attesa, setAttesa] = useState(false);
+  async function invia(ev: React.FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const testo = String(new FormData(ev.currentTarget).get('testo') ?? '').trim();
+    if (!testo) { setErrore('Scrivi il testo della nota.'); return; }
+    setErrore(''); setAttesa(true);
+    try {
+      const r = await api('pratiche/' + pratica + '/note', { testo });
+      if (!r.ok) { setErrore(r.messaggio); return; }
+      avviso('Nota aggiunta');
+      onChiudi();
+      await onFatto();
+    } finally {
+      setAttesa(false);
+    }
+  }
+  return (
+    <Modale titolo="Aggiungi una nota"
+      testo="La nota resta nell’elenco con chi l’ha inserita e quando: non si modifica né si cancella."
+      onChiudi={() => { if (!attesa) onChiudi(); }} piede={<>
+        <button type="button" className="btn sec" onClick={onChiudi} disabled={attesa}>Annulla</button>
+        <button type="submit" form={id} className="btn" disabled={attesa}>{attesa ? 'Attendi…' : 'Aggiungi'}</button>
+      </>}>
+      <form id={id} className="modulo" onSubmit={invia} noValidate>
+        <div className="campo largo">
+          <label htmlFor="nota-testo">Nota</label>
+          <textarea id="nota-testo" name="testo" rows={4} />
+        </div>
+        <p className="modulo-errore" role="alert" hidden={!errore}>{errore}</p>
+      </form>
+    </Modale>
+  );
+}
 
 function FinestraDocumento({ pratica, documento, tipo, fatture, scelta, coda, onChiudi, onSalvato }: {
   pratica: string; documento: Documento | null; tipo: Tipo;

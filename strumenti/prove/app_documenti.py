@@ -137,8 +137,12 @@ try:
         ok(pg.locator('.aff-dx .conferma-campo').count() == 0, 'tutti i campi confermati: niente più segni')
         ok('tutti i campi sono controllati' in testo(pg, '.aff-riepilogo'), 'riepilogo: nessun punto da controllare')
         pg.screenshot(path=str(USCITA / 'app-documenti-correggi-1440.png'))
+        # D-247: campo Note nella correzione, salvato con il resto e visibile nella pagina del documento
+        nota_doc = 'nota del documento ' + S
+        pg.fill('#correggi-note', nota_doc)
         pg.click('button:has-text("Salva e ricalcola")'); pg.wait_for_selector('.avviso:has-text("Dati salvati")')
         ok(pg.locator('.affiancata').count() == 0, 'salvataggio: la finestra si chiude')
+        ok(pg.locator('p.nota', has_text=nota_doc).count() == 1, 'la nota del documento compare nella pagina')
         ok(pg.locator('.pannello-testa .btn-conta').count() == 0, 'salvataggio: nessun punto da controllare sul pulsante')
         pg.click('.schede-barra [role=tab]:has-text("Righe lette")'); pg.wait_for_timeout(200)
         ok(pg.locator('.dt tbody tr').count() == 3 and 'BALC-405' in testo(pg, '.dt tbody'), 'righe: la riga aggiunta c’è')
@@ -865,8 +869,8 @@ try:
         pgSC.screenshot(path=str(USCITA / 'app-documento-scaglione-mancante-1440.png'))
         pgSC.locator('.velo button:has-text("Configura le percentuali")').click()
         pgSC.wait_for_selector('.velo .modale:has-text("Nuovo scaglione di")')
-        ok(pgSC.input_value('.velo input[name=valido_dal]') == '2026-09-15' and pgSC.locator('.velo input[name=valido_dal]').get_attribute('disabled') is not None,
-           'D-162: «Valide dal» = data dell’ordine, fisso')
+        ok(pgSC.input_value('.velo input[name=valido_dal]') == '2026-09-15' and pgSC.locator('.velo input[name=valido_dal]').get_attribute('disabled') is None,
+           'D-162: «Valide dal» = data dell’ordine, proposta e modificabile (D-246)')
         ok(pgSC.input_value('.velo input[name=sconto_min]') == '0' and pgSC.locator('.velo input[name=sconto_min]').get_attribute('disabled') is not None,
            'D-162: sconto dell’agenzia proposto e fisso')
         pgSC.fill('#c-agente', '10'); pgSC.fill('#c-sub', '5')
@@ -926,8 +930,8 @@ try:
         ok(pgCR.locator('.velo .modale:has-text("Nuovo scaglione di")').count() == 1,
            'D-163: con una versione alla data dell’ordine si apre comunque la finestra dello scaglione')
         ok(pgCR.input_value('.velo input[name=valido_dal]') == '2026-09-15'
-           and pgCR.locator('.velo input[name=valido_dal]').get_attribute('disabled') is not None,
-           'D-163: «Valide dal» bloccato alla data della versione')
+           and pgCR.locator('.velo input[name=valido_dal]').get_attribute('disabled') is None,
+           'D-163: «Valide dal» = data della versione, modificabile (D-246)')
         ok(pgCR.input_value('.velo input[name=sconto_min]') == '0',
            'D-163: lo sconto dell’agenzia (0 %) è già proposto')
         pgCR.fill('#c-agente', '10'); pgCR.fill('#c-sub', '5')

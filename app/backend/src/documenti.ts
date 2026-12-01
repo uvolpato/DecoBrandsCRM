@@ -365,6 +365,7 @@ interface CorrezioneLettura {
   testata: Record<string, unknown>;
   righe: Record<string, unknown>[];
   verificati?: string[]; // campi confermati con il ✓ (F6-A4b): restano verificati anche se il valore non cambia
+  note?: string; // D-247 §19: nota libera del documento, vuota = NULL
 }
 
 type DbLetto = Prisma.TransactionClient | PrismaClient;
@@ -607,6 +608,7 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     id: String(d.id), file_nome: d.file_nome, file_tipo: fileTipo(d.file_percorso), stato: d.stato,
     tipo: d.tipo, livello: d.livello, ricevuto_il: d.ricevuto_il.toISOString(),
     letto_il: d.letto_il?.toISOString() ?? null, errore: d.errore, scaglioni_mancanti,
+    note: d.note, // D-247 §19: nota libera del documento
     lettura_grezza: d.lettura_grezza != null,
     fornitore: letto.mandante_id != null ? { id: String(letto.mandante_id), nome: d.mandante?.cliente?.soggetto?.ragione_sociale ?? fornitoreRisoltoNome ?? null } : null,
     campi: d.campi.map((c) => ({
@@ -1142,6 +1144,10 @@ export class DocumentiController {
         throw new BadRequestException('Tipo del documento non valido');
       }
 
+      // D-247 §19: nota libera del documento, vuota = NULL, massimo 4000 caratteri (V12: si valida qui)
+      const note = b.note === undefined ? d.note : (typeof b.note === 'string' ? (b.note.trim() || null) : null);
+      if (note != null && note.length > 4000) throw new BadRequestException('La nota supera 4000 caratteri');
+
       // fornitore (D-224 §19: niente versione); null svuota il campo
       let mandante_id: bigint | null = d.mandante_id;
       if ('mandante_id' in testata) {
@@ -1254,7 +1260,7 @@ export class DocumentiController {
       const daErrore = d.stato === 'errore';
       await tx.documenti_in_arrivo.update({
         where: { id: did },
-        data: { stato: 'da_controllare', tipo, mandante_id, errore: null, ...(daErrore ? { tentativi: 0 } : {}) },
+        data: { stato: 'da_controllare', tipo, mandante_id, note, errore: null, ...(daErrore ? { tentativi: 0 } : {}) },
       });
       const val = await valutaLettura(tx, did);
       await tx.documenti_in_arrivo.update({
@@ -1278,7 +1284,7 @@ export class DocumentiController {
         dettaglio: {
           etichetta: d.file_nome, documento_id: String(did), pratica_id: null,
           campi_corretti: corretti, livello_prima: livelloPrima, livello_dopo: val.livello,
-          prima: { livello: livelloPrima }, dopo: { livello: val.livello },
+          prima: { livello: livelloPrima, note: d.note ?? null }, dopo: { livello: val.livello, note },
         },
       }, ctx);
       return dettaglioDocumento(tx, did);

@@ -151,6 +151,7 @@ export const GUIDA: Argomento[] = [
           ['Importo calcolato o letto', 'L’importo di riga è calcolato (cella grigia «calcolato») se il lettore non l’ha scritto: si aggiorna da solo quando cambi quantità, prezzo o sconto. È letto (cella bianca, modificabile) se il lettore o tu l’hai scritto.'],
           ['Importo diverso dal calcolato', 'Se l’importo letto differisce dal calcolato (da 0,01 € in su) la cella diventa arancione e compare «Usa … €»: sostituisce il letto con il calcolato, così la riga torna calcolata.'],
           ['Riferimento (facoltativo)', 'Per un pagamento il campo del numero si chiama così e si può lasciare vuoto: un pagamento non ha un numero di documento. Nel titolo compare «Pagamento del <data> · <importo>» o il nome del file. Per gli altri tipi il numero resta obbligatorio.'],
+          ['Note', 'Testo libero (fino a 4000 caratteri): appunti sul documento, come telefonate, accordi o anomalie. Si salva con «Salva e ricalcola l’abbinamento» e resta nella pagina del documento.'],
         ],
         azioni: [
           ['Usa importi calcolati (N)', 'Accanto ad «Aggiungi riga», solo se almeno una riga ha l’importo diverso dal calcolato: fa per tutte quello che fa «Usa … €», così tutte le righe tornano calcolate. Non salva: si salva con «Salva e ricalcola l’abbinamento».'],
@@ -209,7 +210,7 @@ export const GUIDA: Argomento[] = [
     modifica: 'Operatore o superiore nell’area Provvigioni.',
   },
   { id: 'pratiche', titolo: 'Pratiche', gruppo: 'Lavoro', vai: '/pratiche', schema: 'stati',
-    sintesi: 'Ogni ordine a mandante è una pratica. Lo stato non si scrive a mano: si ricava dai documenti arrivati. La scheda della pratica ha il binario delle fasi e due schede: Riepilogo e Righe a confronto.',
+    sintesi: 'Ogni ordine a mandante è una pratica. Lo stato non si scrive a mano: si ricava dai documenti arrivati. La scheda della pratica ha il binario delle fasi e tre schede: Riepilogo, Righe a confronto e Note.',
     flusso: [
       ['Guarda il binario', 'Ordine → conferma → fattura → nota di credito, con la differenza di ogni fase rispetto alla precedente.'],
       ['Leggi il Riepilogo', 'Provvigione, incasso del cliente, documenti. Se le fasi cambiano delle righe, un avviso giallo lo dice in alto.'],
@@ -221,7 +222,8 @@ export const GUIDA: Argomento[] = [
       ['Tutti i mandanti · clienti · subagenti', 'Filtri standard a selezione multipla; i numeri dei segmenti si ricalcolano subito. Imbuto per il riepilogo, imbuto barrato per toglierli tutti.'],
       ['Cerca', 'Per pratica, cliente, numero d’ordine del mandante o numero di documento.'],
       ['Clic sulla riga', 'Apre la scheda della pratica.'],
-      ['Riepilogo · Righe a confronto', 'Le due schede della pratica; tornando indietro si riapre quella lasciata.'],
+      ['Riepilogo · Righe a confronto · Note', 'Le tre schede della pratica; tornando indietro si riapre quella lasciata.'],
+      ['Aggiungi nota', 'Nella scheda Note: apre la finestra con l’area di testo. La nota resta nell’elenco con chi l’ha inserita e quando (autore e data dal server); non si modifica né si cancella.'],
       ['Vedi le righe', 'Nell’avviso delle variazioni: apre la scheda Righe a confronto.'],
       ['Solo righe che cambiano · Tutte le righe', 'Nella scheda Righe: filtra il confronto.'],
       ['Registra fattura · Nota di credito', 'Nella card Documenti fiscali: registra il documento quando arriva dal mandante, con il PDF facoltativo. La nota di credito sceglie la fattura da stornare.'],
@@ -619,7 +621,7 @@ export const GUIDA: Argomento[] = [
         ] },
       { nome: 'Scaglione', da: 'Aggiungi scaglione · Modifica', cosa: 'Un solo scaglione: sconto, provvigione dal mandante % e di cui al subagente % (la parte del subagente non supera quella dal mandante); sotto si vede il margine per Decobrands, in anteprima.',
         campi: [
-          ['Valide dal', 'Deve venire dopo l’ultima chiusura del mandante; può cadere fra due versioni. Una data senza versione ne crea una nuova che copia gli scaglioni in vigore a quella data; una data già usata corregge quella versione.'],
+          ['Valide dal', 'Deve venire dopo l’ultima chiusura del mandante; può cadere fra due versioni. Una data senza versione ne crea una nuova che copia gli scaglioni in vigore a quella data; una data già usata corregge quella versione. La data si può cambiare anche in modifica: anticiparla prima della prima versione sposta indietro l’inizio, con tutti gli scaglioni (una data nel periodo chiuso resta rifiutata).'],
           ['Sconto da %', 'In modifica resta fisso; nel nuovo scaglione si digita.'],
         ],
         azioni: [
