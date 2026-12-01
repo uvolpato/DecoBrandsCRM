@@ -1040,3 +1040,69 @@ describe('somma delle righe accanto all\'importo (D-153)', () => {
     expect(totale.testo).toContain('diverso dalla somma delle righe');
   });
 });
+
+describe('D-248: chi ha caricato e «Solo i miei»', () => {
+  let fornitore: { id: bigint };
+  let cliente: { id: bigint };
+  let op2: Awaited<ReturnType<typeof entra>>;
+
+  beforeAll(async () => {
+    await creaUtente('op2-doc', 'operatore');
+    op2 = await entra('op2-doc');
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'MANDANTE D248' } } } }, attivo: true } });
+    fornitore = { id: f.id };
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente D248' } } } });
+    cliente = { id: c.id };
+    const sub = await db.agenti.findFirstOrThrow();
+    await db.interscambio.create({ data: { subagente_id: sub.id, cliente_id: c.id, mandante_id: f.id, sconto: 0, valido_dal: new Date('2025-01-01') } });
+    await db.provvigioni_scaglioni.create({ data: { mandante_id: f.id, sconto_min: 0, pct_agente: 10, pct_subagente: 5, valido_dal: new Date('2026-02-01') } });
+  });
+
+  it('caricato_da dalla sessione (mai dal corpo): la colonna è op, origine caricamento, e l’API porta il nome', async () => {
+    const b = (await op.carica(pdf('d248 op'), 'd248-op.pdf').expect(201)).body;
+    const opId = (await db.utenti.findUniqueOrThrow({ where: { username: 'op-doc' } })).id;
+    const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: BigInt(b.id) } });
+    expect(riga.caricato_da_id).toBe(opId);
+    expect(riga.origine).toBe('caricamento');
+    const el = (await op.get('/documenti?stato=aperte&per_pagina=200').expect(200)).body;
+    const r = el.documenti.find((x: any) => x.id === String(riga.id));
+    expect(r.caricato_da).toMatchObject({ id: String(opId), nome: 'Prova op-doc' });
+  });
+
+  it('email: caricato_da NULL (si mostra «Email»)', async () => {
+    const d = await db.documenti_in_arrivo.create({ data: {
+      origine: 'email', file_nome: 'd248-email.pdf', stato: 'in_coda',
+      file_hash: createHash('sha256').update('d248-email').digest('hex'), file_percorso: 'in_arrivo/d248-email.pdf',
+    } });
+    const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
+    expect(riga.caricato_da_id).toBeNull();
+    const el = (await op.get('/documenti?stato=aperte&per_pagina=200').expect(200)).body;
+    const r = el.documenti.find((x: any) => x.id === String(d.id));
+    expect(r.caricato_da).toBeNull();
+    expect(r.origine).toBe('email');
+  });
+
+  it('non cambia quando un altro utente controlla (abbina): utente_id cambia, caricato_da_id no', async () => {
+    const b = (await op.carica(pdf('d248 controllo'), 'd248-controllo.pdf').expect(201)).body;
+    const opId = (await db.utenti.findUniqueOrThrow({ where: { username: 'op-doc' } })).id;
+    const op2Id = (await db.utenti.findUniqueOrThrow({ where: { username: 'op2-doc' } })).id;
+    await op2.post(`/documenti/${b.id}/abbina`, { tipo: 'ordine', numero: 'D248-ORD-1', data: '2026-02-17', cliente_id: Number(cliente.id), mandante_id: Number(fornitore.id) }).expect(201);
+    const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: BigInt(b.id) } });
+    expect(riga.caricato_da_id).toBe(opId); // chi ha caricato resta
+    expect(riga.utente_id).toBe(op2Id); // chi ha controllato è l'altro
+  });
+
+  it('solo_miei=1 filtra e i conteggi seguono (D-23)', async () => {
+    const opId = (await db.utenti.findUniqueOrThrow({ where: { username: 'op-doc' } })).id;
+    await op.carica(pdf('d248 mio 1'), 'd248-mio-1.pdf').expect(201);
+    await op.carica(pdf('d248 mio 2'), 'd248-mio-2.pdf').expect(201);
+    await op2.carica(pdf('d248 tuo'), 'd248-tuo.pdf').expect(201);
+    const mio = (await op.get('/documenti?solo_miei=1&stato=aperte&per_pagina=200').expect(200)).body;
+    expect(mio.documenti.length).toBeGreaterThan(0);
+    expect(mio.documenti.every((x: any) => x.caricato_da?.id === String(opId))).toBe(true);
+    expect(mio.documenti.some((x: any) => x.file_nome === 'd248-tuo.pdf')).toBe(false);
+    // i conteggi dei segmenti contano col filtro: non più di quelli senza filtro
+    const tutti = (await op.get('/documenti?stato=aperte&per_pagina=200').expect(200)).body;
+    expect(mio.conteggi.in_coda).toBeLessThanOrEqual(tutti.conteggi.in_coda);
+  });
+});

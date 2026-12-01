@@ -66,3 +66,6 @@ Jest: `DATABASE_URL_TEST` = riga `DATABASE_URL` di `app/backend/.env` presa con 
 ## Resoconto
 `strumenti/opencode/resoconto-a5-prova-multiutenza.md`: elenco dei controlli con OK/KO prima e dopo, difetti trovati
 (file:riga), correzioni, prove Jest, schermate guardate, cosa resta aperto e le domande per Ugo.
+
+## Chiusura
+Alla fine non lasciare lavori in background aperti (il comando deve terminare): niente `run_in_background` per i server; se hai acceso qualcosa in background, fermalo prima del messaggio finale.

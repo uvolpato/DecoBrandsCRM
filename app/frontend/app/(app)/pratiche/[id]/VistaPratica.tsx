@@ -20,6 +20,7 @@ import { usePuo, useUtente } from '@/componenti/Utente';
 import { ConsultaDocumenti, VersioniPrecedenti, type VersioneDoc } from '@/componenti/ConsultaDocumenti';
 import { Copiabile } from '@/componenti/Copiabile';
 import { api, caricaPdf } from '@/lib/api';
+import { useAggiorna } from '@/lib/aggiorna';
 import type { Entita } from '@/lib/entita';
 import { data as dataIt, euro, euroSegno, oggi, pct } from '@/lib/formati';
 
@@ -191,6 +192,8 @@ export function VistaPratica({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => { void carica(); }, [carica]);
+  // D-248 §19: aggiornamento dal vivo; con una finestra aperta non si toccano i campi
+  useAggiorna(() => { if (!finestra) void carica(); });
 
   const chiudi = () => setFinestra(null);
   const salvato = async (f: Fiscali, testo: string) => {

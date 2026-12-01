@@ -9,6 +9,7 @@ import { SelettoreLinea, useLinea } from '@/componenti/Linea';
 import { Pagina, Pannello } from '@/componenti/Pagina';
 import { avviso, Stato } from '@/componenti/Piccoli';
 import { useSagome } from '@/componenti/Sagoma';
+import { useAggiorna } from '@/lib/aggiorna';
 import { api } from '@/lib/api';
 import { cliente, mandante, subagente } from '@/lib/entita';
 import { useEventi } from '@/lib/eventi';
@@ -105,17 +106,20 @@ export function VistaPratiche() {
   }, [linea, valori, ordine, pagina]);
 
   // aggiornamenti dal server (F4-A6, D-23): contatori subito, righe ferme; se sono cambiate compare la barra
-  useEffect(() => {
-    if (vEventi === vVista.current) return;
-    vVista.current = vEventi;
+  const ricaricaSilenziosa = () => {
     if (!dati) return;
-    let vivo = true;
     void api<Risposta>('pratiche?' + parametri().toString(), undefined, undefined, { automatico: true }).then((r) => {
-      if (!vivo || !r.ok) return;
+      if (!r.ok) return;
       setDati((d) => (d ? { ...d, conteggi: r.dati.conteggi, totali: r.dati.totali } : d));
       setInAttesa(JSON.stringify(dati.righe) === JSON.stringify(r.dati.righe) ? null : r.dati);
     });
-    return () => { vivo = false; };
+  };
+  // D-248 §19: aggiornamento dal vivo ogni ~10 s con la scheda visibile (stessa ricarica silenziosa dell'SSE)
+  useAggiorna(ricaricaSilenziosa);
+  useEffect(() => {
+    if (vEventi === vVista.current) return;
+    vVista.current = vEventi;
+    ricaricaSilenziosa();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i filtri e la linea di adesso
   }, [vEventi, linea]);
 

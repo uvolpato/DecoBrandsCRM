@@ -2,15 +2,18 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { Caricamento, Elenco, ElencoSelezionabile } from '@/componenti/Flussi';
 import { Icona } from '@/componenti/Icona';
 import { Nota, Pagina, Pannello } from '@/componenti/Pagina';
 import { avviso, Informazioni, quando, Stato, type Variante } from '@/componenti/Piccoli';
 import { Sagoma, useSagome } from '@/componenti/Sagoma';
 import { usePuo } from '@/componenti/Utente';
+import { useAggiorna } from '@/lib/aggiorna';
 import { api, caricaPdf } from '@/lib/api';
 import { useEventi } from '@/lib/eventi';
 import { data, euro } from '@/lib/formati';
+import { useMemoria } from '@/lib/memoria';
 import { VistaDocumento } from './[id]/VistaDocumento';
 
 // Pagina Documenti come il prototipo (F6-A4b, §7.9, D-73): una sola pagina, a sinistra
@@ -33,6 +36,7 @@ interface Documento {
   cliente: string | null; importo: number | null; livello: string | null; stato: string; ricevuto_il: string;
   letto_il: string | null; controlli_n: number; confronto_n: number; manca_agenzia: boolean;
   manca_rappresentanza: boolean; mandante_da_integra: boolean; cliente_da_integra: boolean;
+  origine: string; caricato_da: { id: string; nome: string } | null; // D-248 §19: chi ha caricato (NULL per le email)
 }
 interface Risposta {
   documenti: Documento[];
@@ -45,6 +49,8 @@ export function VistaDocumenti() {
   const { id } = useParams<{ id?: string[] }>();
   const puo = usePuo();
   const puoModifica = puo('provvigioni.modifica');
+  // D-248 §19: i filtri (stato e «Solo i miei») si ricordano come il resto della schermata (§7.12)
+  const [valori, setValori] = useMemoria<Valori>('filtri', { stato: 'aperte', solo_miei: '' });
   const [dati, setDati] = useState<Risposta | null>(null);
   const [errore, setErrore] = useState('');
   const [caricando, setCaricando] = useState(true);
@@ -60,6 +66,15 @@ export function VistaDocumenti() {
 
   const ricarica = useCallback(() => setVersione((v) => v + 1), []);
 
+  const parametri = useCallback(() => {
+    const p = new URLSearchParams();
+    p.set('stato', String(valori.stato ?? 'aperte'));
+    if (valori.solo_miei === '1') p.set('solo_miei', '1'); // D-248 §19: «Solo i miei» (filtro sul server)
+    p.set('pagina', '1');
+    p.set('per_pagina', '200');
+    return 'documenti?' + p.toString();
+  }, [valori]);
+
   // il numero degli scartati è un conteggio del server, solo per chi può vederli (§7.16)
   const puoScartati = puo('provvigioni.scartati');
   useEffect(() => {
@@ -72,23 +87,29 @@ export function VistaDocumenti() {
   useEffect(() => {
     let vivo = true;
     setCaricando(true);
-    void api<Risposta>('documenti?stato=aperte&pagina=1&per_pagina=200').then((r) => {
+    void api<Risposta>(parametri()).then((r) => {
       if (!vivo) return;
       setCaricando(false);
       if (r.ok) { setDati(r.dati); setErrore(''); } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-  }, [versione]);
+  }, [versione, parametri]);
+
+  // D-248 §19: aggiornamento dal vivo, silenzioso (senza sagome), ogni ~10 s con la scheda visibile
+  useAggiorna(() => {
+    void api<Risposta>(parametri(), undefined, undefined, { automatico: true }).then((r) => { if (r.ok) setDati(r.dati); });
+  });
 
   // nuovi documenti dal server (SSE, §16.4.2): aggiorna solo elenco e conteggi, senza sagome
   useEffect(() => {
     if (vEventi === vVista.current) return;
     vVista.current = vEventi;
     let vivo = true;
-    void api<Risposta>('documenti?stato=aperte&pagina=1&per_pagina=200', undefined, undefined, { automatico: true }).then((r) => {
+    void api<Risposta>(parametri(), undefined, undefined, { automatico: true }).then((r) => {
       if (vivo && r.ok) setDati(r.dati);
     });
     return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i filtri correnti
   }, [vEventi]);
 
   useEffect(() => () => { if (attesaLettura.current) clearTimeout(attesaLettura.current); }, []);
@@ -112,6 +133,17 @@ export function VistaDocumenti() {
   const documenti = dati?.documenti ?? [];
   const selezionato = id?.[0] ?? documenti[0]?.id ?? null;
   const c = dati?.conteggi;
+  // D-248 §19: segmenti di stato; «aperte» = in coda + in lettura + da controllare + errore (D-208). I
+  // conteggi vengono dal server (D-23) e includono il filtro «Solo i miei».
+  const nAperte = c ? c.in_coda + c.in_lettura + c.da_controllare + c.errore : undefined;
+  const SEGMENTI = [
+    { value: 'aperte', label: 'Tutte', n: nAperte },
+    { value: 'in_coda', label: 'In coda', n: c?.in_coda },
+    { value: 'in_lettura', label: 'In lettura', n: c?.in_lettura },
+    { value: 'da_controllare', label: 'Da controllare', n: c?.da_controllare },
+    { value: 'errore', label: 'Non letti', n: c?.errore },
+  ];
+  const chiCaricato = (d: Documento) => d.origine === 'email' ? 'Email' : d.caricato_da?.nome ?? '—';
 
   return (
     <Pagina titolo="Documenti" pieno
@@ -123,6 +155,11 @@ export function VistaDocumenti() {
         </> : ' '} info={<Informazioni titolo="Informazioni sui documenti da controllare">
           Il lettore prende i documenti in coda, fino a tre alla volta.
         </Informazioni>} riempi>
+          <FilterBar valori={valori} onChange={(v) => setValori(v)} riepilogo caricando={sagome && !dati} campi={[
+            { nome: 'stato', tipo: 'segmenti', etichetta: 'Stato', opzioni: SEGMENTI },
+            { nome: 'solo_miei', tipo: 'casella', etichetta: 'Solo i miei' },
+          ]} />
+          <div style={{ height: 12 }} />
           {dati && !dati.lettura_configurata && (
             <div className="avviso-variazioni" role="status">
               <Icona nome="avviso" />
@@ -170,7 +207,8 @@ export function VistaDocumenti() {
                   href: '/documenti/' + d.id,
                   titolo: inCoda || d.stato === 'errore' ? d.file_nome : (d.tipo ? TIPO[d.tipo] ?? d.tipo : 'Documento') + (d.numero ? ' ' + d.numero : d.tipo === 'pagamento' && d.data ? ' del ' + data(d.data) + (d.importo != null ? ' · ' + euro(d.importo) : '') : '') + (d.numero_ordine_fornitore && d.tipo !== 'ordine' ? ' · ordine ' + d.numero_ordine_fornitore : ''),
                   valore: inCoda ? '' : d.importo == null ? '' : euro(d.importo),
-                  sotto: inCoda ? 'arrivato il ' + quando(d.ricevuto_il) : (d.fornitore ?? 'mandante non riconosciuto') + ' · caricato il ' + quando(d.ricevuto_il),
+                  // D-248 §19: «Caricato da» con il nome di chi ha caricato, o «Email» per la posta
+                  sotto: (inCoda ? 'arrivato il ' + quando(d.ricevuto_il) : (d.fornitore ?? 'mandante non riconosciuto') + ' · caricato il ' + quando(d.ricevuto_il)) + ' · caricato da ' + chiCaricato(d),
                   stato: inCoda ? <Stato v="info" gira={d.stato === 'in_lettura'}>{d.stato === 'in_coda' ? 'In coda' : 'In lettura'}</Stato>
                     : d.stato === 'errore' || l || d.confronto_n > 0 || d.manca_agenzia || d.manca_rappresentanza || d.mandante_da_integra || d.cliente_da_integra ? <>
                       {/* D-208 §19: un documento non letto dopo 3 tentativi si apre e si sistema a mano o si scarta */}

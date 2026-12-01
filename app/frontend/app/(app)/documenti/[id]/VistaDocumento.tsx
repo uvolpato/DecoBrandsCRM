@@ -19,6 +19,7 @@ import { Schede, type Scheda } from '@/componenti/Schede';
 import { usePuo } from '@/componenti/Utente';
 import { PdfEvidenziato } from '@/componenti/PdfEvidenziato';
 import { Copiabile } from '@/componenti/Copiabile';
+import { useAggiorna } from '@/lib/aggiorna';
 import { api } from '@/lib/api';
 import { cliente as entitaCliente, mandante as entitaMandante, type Entita } from '@/lib/entita';
 import { data, euro, euroSegno, pct } from '@/lib/formati';
@@ -182,6 +183,9 @@ interface Dettaglio {
   codice_cliente_esito: { stato: 'assente' | 'corrisponde' | 'altro_cliente' | 'senza_agenzia' | 'da_confermare'; cliente?: string | null; fornitore?: string | null };
   // ponte di Integra non interrogato o senza risposta: i candidati da importare non sono aggiornati
   integra?: 'non_disponibile' | null;
+  // D-248 §19: chi ha toccato per ultimo il documento (per l'avviso «Aggiornato da <nome>»)
+  aggiornato_da: { id: string; nome: string } | null;
+  aggiornato_il: string | null;
 }
 
 /** Punti da controllare (come M.statoLettura): controlli falliti + campi incerti con un valore. */
@@ -267,6 +271,20 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     return () => { window.removeEventListener('focus', torna); document.removeEventListener('visibilitychange', torna); };
   }, [carica]);
 
+  // D-248 §19: aggiornamento dal vivo del documento aperto. Con una finestra aperta (Correggi, …) non si
+  // toccano i campi: si mostra «Aggiornato da <nome>» e la pagina si aggiorna alla chiusura della finestra.
+  const [avvisoAggiornato, setAvvisoAggiornato] = useState<string | null>(null);
+  useAggiorna(() => {
+    void api<Dettaglio>('documenti/' + id + (filtro ? '?filtro=' + filtro : ''), undefined, undefined, { automatico: true }).then((r) => {
+      if (!r.ok) return;
+      if (finestra) {
+        if (r.dati.aggiornato_il !== d?.aggiornato_il) setAvvisoAggiornato(r.dati.aggiornato_da?.nome ?? 'un altro utente');
+        return;
+      }
+      setD(r.dati);
+    });
+  });
+
   /** Cambia il filtro delle pratiche suggerite: ricarica dal server, la lista resta più tenue (D-59). */
   const cambiaFiltro = (v: string) => {
     if (v === (filtro || FILTRO_DAL_TIPO[d?.testata.tipo ?? ''] || 'aperte')) return;
@@ -288,7 +306,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     });
   }, [d]);
 
-  const chiudi = () => setFinestra(null);
+  const chiudi = () => { setFinestra(null); setAvvisoAggiornato(null); };
   const salvato = (x: Dettaglio) => {
     const n = punti(x);
     chiudi();
@@ -950,6 +968,12 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
         nota={<><Icona nome="file" /> {d.file_nome}</>}
         azioni={azioni}>
         <div className="pila riempi">
+          {avvisoAggiornato && (
+            <div className="avviso-variazioni" role="status">
+              <Icona nome="avviso" />
+              <span>Aggiornato da <b>{avvisoAggiornato}</b>: chiudi e riapri la finestra per vedere le modifiche.</span>
+            </div>
+          )}
           <Dettagli inColonne voci={testata} />
           {doc.note && <Nota>{doc.note}</Nota>}
           <Schede schede={schede} attiva={scheda} onCambia={setScheda} memoria={'documento-' + id} riempi azioni={filtroTendina} />

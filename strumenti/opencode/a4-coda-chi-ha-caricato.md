@@ -57,3 +57,6 @@ nella coda si deve vedere **chi ha caricato** ogni file e poterla filtrare con u
 ## Resoconto
 `strumenti/opencode/resoconto-a4-coda-chi-ha-caricato.md`: migrazione, rotte, hook, file, prove, review, ore da
 approvare, cosa fare in produzione.
+
+## Chiusura
+Alla fine non lasciare lavori in background aperti (il comando deve terminare): niente `run_in_background` per i server; se hai acceso qualcosa in background, fermalo prima del messaggio finale.

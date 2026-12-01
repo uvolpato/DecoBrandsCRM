@@ -12,6 +12,7 @@ import { Sagoma, SagomaRiquadri, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
 import { SollecitiConferme, SollecitiPagamento } from '@/componenti/Solleciti';
 import { usePuo } from '@/componenti/Utente';
+import { useAggiorna } from '@/lib/aggiorna';
 import { api } from '@/lib/api';
 import { useEventi } from '@/lib/eventi';
 import { data } from '@/lib/formati';
@@ -67,13 +68,10 @@ export function VistaOggi() {
   }, [linea]);
 
   // D-23: riquadri, scadenze, operazioni e trimestre subito; i gruppi restano finché non si clicca
-  useEffect(() => {
-    if (vEventi === vVista.current) return;
-    vVista.current = vEventi;
+  const ricaricaSilenziosa = () => {
     if (!dati) return;
-    let vivo = true;
     void api<Dati>('oggi?linea=' + linea, undefined, undefined, { automatico: true }).then((r) => {
-      if (!vivo || !r.ok) return;
+      if (!r.ok) return;
       setDati((d) => d && {
         ...d, riquadri: r.dati.riquadri, scadenze: r.dati.scadenze, operazioni: r.dati.operazioni,
         trimestre: r.dati.trimestre, aggiornato_il: r.dati.aggiornato_il, sottotitolo: r.dati.sottotitolo,
@@ -81,7 +79,13 @@ export function VistaOggi() {
       });
       setInAttesa(JSON.stringify(dati.gruppi) === JSON.stringify(r.dati.gruppi) ? null : r.dati);
     });
-    return () => { vivo = false; };
+  };
+  // D-248 §19: aggiornamento dal vivo ogni ~10 s con la scheda visibile (stessa ricarica silenziosa dell'SSE)
+  useAggiorna(ricaricaSilenziosa);
+  useEffect(() => {
+    if (vEventi === vVista.current) return;
+    vVista.current = vEventi;
+    ricaricaSilenziosa();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'evento, con i dati e la linea di adesso
   }, [vEventi, linea]);
 

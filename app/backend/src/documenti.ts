@@ -139,7 +139,9 @@ export async function riceviDocumento(db: PrismaService, f: FileRicevuto, ctx: C
     await scriviFile(radice, file_percorso, f.dati, hash);
     try {
       const d = await db.$transaction(async (tx) => {
-        const dati = { origine: f.origine, email_da: f.email_da ?? null, email_oggetto: f.email_oggetto ?? null, file_nome, utente_id: ctx.utente_id ?? null };
+        // D-248 §19: `caricato_da_id` è chi ha caricato (sessione, mai dal browser) e non si sovrascrive;
+        // le email restano NULL. `utente_id` resta «chi ha caricato o controllato» (D-33).
+        const dati = { origine: f.origine, email_da: f.email_da ?? null, email_oggetto: f.email_oggetto ?? null, file_nome, utente_id: ctx.utente_id ?? null, caricato_da_id: f.origine === 'caricamento' ? ctx.utente_id ?? null : null };
         let d;
         if (gia) {
           await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${gia.id} FOR UPDATE`;
@@ -330,6 +332,8 @@ class ElencoDocumenti {
   // «Prendi dalla coda» (D-186 §19): filtri sui documenti in coda della pratica (fornitore e cliente riconosciuti)
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) mandante_id?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) cliente_id?: number;
+  // D-248 §19: solo i documenti caricati dall'utente della sessione (filtro fatto dal server, V12)
+  @IsOptional() @Transform(({ value }) => value === '1' || value === true) @IsBoolean() solo_miei?: boolean;
 }
 
 /** Filtro per stato delle pratiche suggerite nel dettaglio del documento (D-178 §19, V12). */
@@ -604,8 +608,20 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
     const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim().replace(',', '.')) : NaN;
     return Number.isFinite(n) ? n : null;
   };
+  // D-248 §19: chi ha toccato per ultimo il documento (correzione più recente, o chi ha caricato/controllato),
+  // per l'avviso «Aggiornato da <nome>» quando un altro utente lo cambia mentre lo guardi.
+  let aggiornatoDaId: bigint | null = null;
+  let aggiornatoIl: Date | null = null;
+  for (const c of d.campi) {
+    if (c.corretto_da != null && c.corretto_il != null && (!aggiornatoIl || c.corretto_il > aggiornatoIl)) { aggiornatoIl = c.corretto_il; aggiornatoDaId = c.corretto_da; }
+  }
+  if (aggiornatoDaId == null) aggiornatoDaId = d.utente_id ?? null;
+  const aggiornatore = aggiornatoDaId != null ? await db.utenti.findUnique({ where: { id: aggiornatoDaId }, select: { nome: true } }) : null;
   return {
     id: String(d.id), file_nome: d.file_nome, file_tipo: fileTipo(d.file_percorso), stato: d.stato,
+    // D-248 §19: nome e momento dell'ultimo che ha corretto o controllato (per l'avviso di conflitto)
+    aggiornato_da: aggiornatore ? { id: String(aggiornatoDaId), nome: aggiornatore.nome } : null,
+    aggiornato_il: aggiornatoIl?.toISOString() ?? null,
     tipo: d.tipo, livello: d.livello, ricevuto_il: d.ricevuto_il.toISOString(),
     letto_il: d.letto_il?.toISOString() ?? null, errore: d.errore, scaglioni_mancanti,
     note: d.note, // D-247 §19: nota libera del documento
@@ -820,8 +836,10 @@ export class DocumentiController {
    *  fornitore, importo e livello. */
   @Get()
   @Richiede('provvigioni.consulta')
-  async elenco(@Query() q: ElencoDocumenti) {
+  async elenco(@Req() req: Request, @Query() q: ElencoDocumenti) {
     const stato = q.stato ?? 'da_controllare';
+    // D-248 §19: «Solo i miei» filtra sul caricatore, preso dalla sessione (mai dal browser, V12)
+    const caricatoDa = q.solo_miei === true ? req.utente!.id : null;
     // §7.9: «aperte» = in coda + in lettura + da controllare + errore (D-208), i documenti da decidere
     const stati = stato === 'aperte' ? STATI_APERTE : [stato];
     const perPagina = q.per_pagina ?? await righePagina(this.db);
@@ -852,21 +870,25 @@ export class DocumentiController {
       AND (${tipo} = '' OR d.tipo = ${tipo})
       AND (${livello} = '' OR d.livello = ${livello})
       ${fornitoreId != null ? Prisma.sql`AND d.mandante_id = ${fornitoreId}` : Prisma.empty}
-      ${clienteId != null ? Prisma.sql`AND c.cliente_id = ${clienteId}` : Prisma.empty}`;
+      ${clienteId != null ? Prisma.sql`AND c.cliente_id = ${clienteId}` : Prisma.empty}
+      ${caricatoDa != null ? Prisma.sql`AND d.caricato_da_id = ${caricatoDa}` : Prisma.empty}`;
     const righe = await this.db.$queryRaw<{
       id: bigint; file_nome: string; file_percorso: string; tipo: string | null; mandante_id: bigint | null;
       fornitore: string | null; fornitore_piva: string | null; numero: string | null; numero_ordine_fornitore: string | null; data: string | null; codice_cliente: string | null;
       cliente: string | null; cliente_id: string | null; piva_cliente: string | null; fornitore_letto: string | null; importo: string | null; livello: string | null; stato: string; ricevuto_il: Date;
       letto_il: Date | null; controlli: Prisma.JsonValue | null;
+      origine: string; caricato_da_id: bigint | null; caricato_da_nome: string | null;
     }[]>`
       WITH ${campi}
       SELECT d.id, d.file_nome, d.file_percorso, d.tipo, d.mandante_id, s.ragione_sociale AS fornitore, s.piva_numero AS fornitore_piva,
-             c.numero, c.numero_ordine_fornitore, c.data, c.codice_cliente, c.cliente, c.cliente_id, c.piva_cliente, c.fornitore_letto, c.importo, d.livello, d.stato, d.ricevuto_il, d.letto_il, d.controlli
+             c.numero, c.numero_ordine_fornitore, c.data, c.codice_cliente, c.cliente, c.cliente_id, c.piva_cliente, c.fornitore_letto, c.importo, d.livello, d.stato, d.ricevuto_il, d.letto_il, d.controlli,
+             d.origine, d.caricato_da_id, cu.nome AS caricato_da_nome
       FROM documenti_in_arrivo d
       LEFT JOIN campi c ON c.documento_id = d.id
       LEFT JOIN mandanti m ON m.id = d.mandante_id
       LEFT JOIN clienti mc ON mc.id = m.cliente_id
       LEFT JOIN soggetti s ON s.id = mc.soggetto_id
+      LEFT JOIN utenti cu ON cu.id = d.caricato_da_id
       WHERE d.stato IN (${Prisma.join(stati.map((s) => Prisma.sql`${s}`))}) AND ${altro}
       -- D-169 §19: i documenti da lavorare (in coda, in lettura, da controllare, errore) sono una coda
       -- di lavoro, dal più vecchio caricato al più recente; l'elenco non mostra documenti chiusi (abbinati
@@ -909,6 +931,8 @@ export class DocumentiController {
         cliente_id: r.cliente_id,
         importo: r.importo == null ? null : Number(r.importo), livello: r.livello, stato: r.stato,
         ricevuto_il: r.ricevuto_il.toISOString(), letto_il: r.letto_il?.toISOString() ?? null,
+        // D-248 §19: chi ha caricato; «Email» lo mostra il frontend quando origine è email (caricato_da_id NULL)
+        origine: r.origine, caricato_da: r.caricato_da_id != null ? { id: String(r.caricato_da_id), nome: r.caricato_da_nome ?? '' } : null,
         controlli_n: controlliFalliti(r.controlli),
         confronto_n: confrontiFalliti(r.controlli),
         manca_agenzia: manca.has(r.id) && !nonRappresentata.has(r.id),

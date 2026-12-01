@@ -494,6 +494,7 @@ model documenti_in_arrivo {
   abbinato_pratica_id    BigInt?
   abbinato_bollettino_id BigInt?
   utente_id              BigInt? // chi ha caricato o controllato (D-33)
+  caricato_da_id         BigInt? // D-248 §19: chi ha caricato (mai sovrascritto; NULL per le email)
   scartato_il            DateTime? @db.Timestamptz(6)
   scartato_da            BigInt?
   motivo_scarto          String?   @db.VarChar(40)
@@ -505,6 +506,7 @@ model documenti_in_arrivo {
   pratica    ordini_fornitore_testata?    @relation(fields: [abbinato_pratica_id], references: [id])
   bollettino bollettini_testata?          @relation(fields: [abbinato_bollettino_id], references: [id])
   utente     utenti?                      @relation("documento_utente", fields: [utente_id], references: [id], onDelete: SetNull)
+  caricatore utenti?                      @relation("documento_caricato", fields: [caricato_da_id], references: [id], onDelete: SetNull)
   scartatore utenti?                      @relation("documento_scartato", fields: [scartato_da], references: [id], onDelete: SetNull)
   campi      documenti_campi[]
   documenti  ordini_fornitore_documenti[]
@@ -514,6 +516,7 @@ model documenti_in_arrivo {
   @@index([abbinato_pratica_id])
   @@index([abbinato_bollettino_id])
   @@index([utente_id]) // FK SET NULL senza indice (A3-11)
+  @@index([caricato_da_id]) // FK SET NULL (A3-11, D-248)
   @@index([scartato_da])
 }
 
@@ -567,6 +570,7 @@ model utenti {
   righe_decise       bollettini_righe[]
   attese_decise      bollettini_attese[]
   documenti          documenti_in_arrivo[]    @relation("documento_utente")
+  documenti_caricati documenti_in_arrivo[]    @relation("documento_caricato")
   documenti_scartati documenti_in_arrivo[]    @relation("documento_scartato")
   campi_corretti     documenti_campi[]
   esecuzioni         servizi_esecuzioni[]

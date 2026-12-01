@@ -122,6 +122,8 @@ export const GUIDA: Argomento[] = [
     pulsanti: [
       ['Trascina qui i documenti · Scegli i file', 'Carica PDF e foto; la lettura parte da sola.'],
       ['Da controllare', 'A sinistra i documenti da lavorare, con mandante, importo e livello. I documenti ancora da lavorare (in coda, in lettura, da controllare, in errore) vanno dal più vecchio caricato al più recente, come una coda di lavoro. Clic su un documento per vederlo a destra senza cambiare pagina.'],
+      ['Caricato da', 'In ogni riga dell’elenco, chi ha caricato il documento; «Email» quando è arrivato dalla casella di posta. La coda è condivisa: ognuno vede il lavoro degli altri, senza ricaricare a mano.'],
+      ['Solo i miei', 'Nella barra dei filtri: mostra solo i documenti che hai caricato tu. La scelta si ricorda tornando alla pagina; se un documento aperto viene cambiato da un altro utente compare «Aggiornato da <nome>» senza sovrascrivere ciò che stai scrivendo.'],
       ['Correggi i dati letti', 'Apre la finestra di correzione; il numero sul pulsante sono i punti da controllare.'],
       ['Rileggi il documento', 'Riprova la lettura di un documento in errore o già letto (per ricavare i campi nuovi). Prima chiede una conferma con la casella da spuntare (D-172): spiega che il documento torna in coda, tutti i campi letti vengono riscritti (comprese le correzioni a mano) e mandante, cliente e abbinamento si riconoscono di nuovo.'],
       ['Schede del documento', 'Prima l’azione proposta (Pratica proposta · Nuova pratica · Scegli la pratica · Cosa farne), poi Righe lette: il contatore dice quante righe sono incerte.'],

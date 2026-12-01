@@ -955,6 +955,8 @@ details.gruppo.richiudibile > summary .conta { margin-left: 4px; }
 .barra-periodo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .barra-periodo .filtri { margin: 0; }
 .filtro-etichetta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--testo-tenue); }
+.casella-filtro { cursor: pointer; }
+.casella-filtro input { width: 16px; height: 16px; margin: 0; accent-color: var(--primario); }
 .sposta-periodo { display: inline-flex; gap: 6px; margin-left: auto; }
 
 /* ---------- PeriodoMesi ---------- */

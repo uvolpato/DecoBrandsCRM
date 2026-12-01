@@ -9,9 +9,9 @@ import { Sagoma } from './Sagoma';
 
 // Barra dei filtri come CRM.FilterBar del prototipo (D-22 §19), stesso markup .filtri.
 // Tipi: 'cerca' (testo) · 'segmenti' · 'select' (tendina, solo per scelte fisse: periodo, mese) ·
-// 'data' (Dal / Al) · 'ricerca' (campo di ricerca su un'entità). REGOLA: i filtri su fornitori, subagenti, clienti (e ogni
-// altra entità) sono sempre 'ricerca' con multipla: true, mai tendine; con due o più filtri la barra ha il
-// riepilogo (`riepilogo`). Il valore di una ricerca multipla è l'elenco delle chiavi.
+// 'data' (Dal / Al) · 'ricerca' (campo di ricerca su un'entità) · 'casella' (spunta, D-248 §19). REGOLA: i filtri
+// su fornitori, subagenti, clienti (e ogni altra entità) sono sempre 'ricerca' con multipla: true, mai tendine;
+// con due o più filtri la barra ha il riepilogo (`riepilogo`). Il valore di una ricerca multipla è l'elenco delle chiavi.
 // REGOLA dei conteggi (D-23): il numero `n` di ogni segmento conta le righe con TUTTI gli altri filtri
 // applicati (ricerca, fornitore, …) tranne il segmento stesso: chi usa la barra lo ricalcola a ogni cambio.
 // Il fuoco dei campi è un bordo interno (stile `.filtro-select` in `stile.css`): un outline esterno
@@ -19,7 +19,7 @@ import { Sagoma } from './Sagoma';
 export type Valori = Record<string, string | string[]>;
 export interface CampoFiltro {
   nome: string;
-  tipo: 'cerca' | 'segmenti' | 'select' | 'data' | 'ricerca';
+  tipo: 'cerca' | 'segmenti' | 'select' | 'data' | 'ricerca' | 'casella';
   opzioni?: { value: string; label: string; n?: number }[]; // segmenti, select
   placeholder?: string;
   etichetta?: string;
@@ -71,6 +71,13 @@ export function FilterBar<V extends Valori>({ campi, valori, onChange, riepilogo
         const ch = arr(c.nome);
         conta += ch.length;
         voci.push({ etichetta: et, valori: ch.map((k) => ({ testo: nome(k), chiave: k, togli: () => metti(c.nome, ch.filter((x) => x !== k)) })) });
+        return;
+      }
+      if (c.tipo === 'casella') {
+        if (attivo) {
+          conta++;
+          voci.push({ etichetta: et, valori: [{ testo: et, togli: () => metti(c.nome, d) }] });
+        }
         return;
       }
       if (attivo) conta++;
@@ -192,6 +199,11 @@ export function FilterBar<V extends Valori>({ campi, valori, onChange, riepilogo
             ) : c.tipo === 'data' ? (
               <label className="filtro-etichetta"><span>{c.etichetta}</span>
                 <input type="date" className="filtro-select" aria-label={c.etichetta ?? c.nome} value={str(c.nome)} onChange={(e) => metti(c.nome, e.target.value)} />
+              </label>
+            ) : c.tipo === 'casella' ? (
+              <label className="filtro-etichetta casella-filtro">
+                <input type="checkbox" checked={str(c.nome) === '1'} onChange={(e) => metti(c.nome, e.target.checked ? '1' : '')} />
+                <span>{c.etichetta ?? c.nome}</span>
               </label>
             ) : (() => {
               const sel = (

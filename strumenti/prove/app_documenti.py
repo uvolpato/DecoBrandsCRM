@@ -4,7 +4,7 @@
 # prova <s>-ammi e <s>-lett (utenti_prova.js crea <s>) e il documento di prova (lo crea e lo toglie
 # questo script con documenti_prova.js).
 # Uso: python strumenti/prove/app_documenti.py <suffisso> <cartella schermate>
-import pathlib, subprocess, sys, json, re
+import pathlib, subprocess, sys, json, re, time
 from playwright.sync_api import sync_playwright
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -69,6 +69,26 @@ try:
         ok('fino a tre alla volta' in testo(pg, '.velo .modale'), 'finestra «i»: il lettore prende fino a tre documenti alla volta')
         pg.click('.velo .modale button:has-text("Chiudi")'); pg.locator('.velo').wait_for(state='detached')
         pg.wait_for_selector(voce)
+        # D-248 §19: colonna «Caricato da» e casella «Solo i miei» nella barra dei filtri
+        ok(pg.locator('.filtri input[type=checkbox]').count() == 1, 'filtro: casella «Solo i miei» presente')
+        ok('caricato da' in pg.locator(voce).inner_text(), 'elenco: la riga dice «caricato da»')
+        # «Solo i miei»: la casella manda solo_miei=1 al server e i documenti di prova (non di questo
+        # utente) spariscono.
+        with pg.expect_request(re.compile(r'solo_miei=1')) as info:
+            pg.check('.filtri input[type=checkbox]')
+        ok('solo_miei=1' in info.value.url, 'filtro: la casella manda solo_miei=1 al server')
+        try:
+            pg.wait_for_selector('.nota:has-text("Nessun documento da controllare")', timeout=10000)
+            ok(True, 'filtro: «Solo i miei» svuota l’elenco (nessun documento di questo utente)')
+        except Exception:
+            ok(False, 'filtro: «Solo i miei» svuota l’elenco (nessun documento di questo utente)')
+        # ritorno nello stesso punto: la casella si ricorda tornando alla pagina (memoria della schermata)
+        pg.click('a[href="/pratiche"]'); pg.wait_for_function("location.pathname === '/pratiche'")
+        pg.click('a[href="/documenti"]'); pg.wait_for_function("location.pathname === '/documenti'")
+        pg.wait_for_selector('.filtri input[type=checkbox]')
+        ok(pg.locator('.filtri input[type=checkbox]').is_checked(), 'ritorno: «Solo i miei» ricordata')
+        pg.uncheck('.filtri input[type=checkbox]')
+        pg.wait_for_selector(voce, timeout=10000)
         pg.click(voce)  # due documenti di prova: si sceglie quello normale
         pg.locator(voce + '[aria-current=true]').wait_for(timeout=10000)
         ok('Fattura PROVA-' + S.upper() in testo(pg, voce), 'elenco: tipo e numero letti')
@@ -1202,6 +1222,32 @@ try:
         pgAGG.wait_for_function("location.pathname === '/pratiche/1'", timeout=20000)
         ok(visti_agg['sostituisci'] == 1 and visti_agg['motivo'] == 'Ordine aggiornato dal mandante', 'D-204: il salvataggio chiama sostituisci col motivo')
         pgAGG.close()
+
+        # D-248 §19: aggiornamento dal vivo. Un file caricato in una seconda scheda compare nella prima
+        # senza ricaricare (ricarica silenziosa ogni ~10 s, hook useAggiorna, D-248).
+        nome_vivo = 'prova-vivo-' + S + '.pdf'
+        vivo_pdf = pathlib.Path(USCITA) / nome_vivo
+        # contenuto unico per giro: l'impronta del file deve differire, altrimenti il doppione (409)
+        vivo_pdf.write_bytes(b'%PDF-1.4\n% prova-vivo ' + S.encode() + b' ' + str(time.time()).encode() + b'\n%%EOF\n')
+        vivo_a = entra(S + '-ammi')
+        vivo_a.wait_for_selector('.selezionabile a')
+        vivo_b = entra(S + '-oper')  # utente diverso: una sola sessione per utente (D-216)
+        vivo_b.wait_for_selector('.selezionabile a')
+        ok(vivo_b.locator('.caricamento input[type=file]').count() == 1, 'dal vivo: area di caricamento per l’operatore')
+        vivo_b.set_input_files('.caricamento input[type=file]', str(vivo_pdf))
+        try:
+            vivo_b.wait_for_selector('.avviso:has-text("Documento caricato")', timeout=10000)
+            caricato = True
+        except Exception:
+            caricato = False
+        ok(caricato, 'dal vivo: il file si carica nell’altra scheda')
+        if caricato:
+            try:
+                vivo_a.wait_for_selector('.selezionabile a:has-text("' + nome_vivo + '")', timeout=16000)
+                ok(True, 'dal vivo: il file caricato nell’altra scheda compare qui senza ricaricare')
+            except Exception:
+                ok(False, 'dal vivo: il file caricato nell’altra scheda compare qui senza ricaricare')
+        vivo_a.close(); vivo_b.close(); vivo_pdf.unlink()
 
         b.close()
 finally:
