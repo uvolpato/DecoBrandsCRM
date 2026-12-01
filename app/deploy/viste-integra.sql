@@ -7,8 +7,23 @@ BEGIN;
 
 -- 1. foreign table mancanti (stessa lista di integra-fdw.sql)
 DO $$
-DECLARE mancanti text;
+DECLARE mancanti text; server text; remoto text;
 BEGIN
+  -- server FDW e schema remoto: quelli delle foreign table che ci sono già (il nome cambia da server a server)
+  SELECT s.srvname,
+         COALESCE((SELECT split_part(o, '=', 2) FROM unnest(ft.ftoptions) o WHERE o LIKE 'schema_name=%'), 'public')
+    INTO server, remoto
+  FROM pg_foreign_table ft
+  JOIN pg_class c ON c.oid = ft.ftrelid AND c.relnamespace = 'integra'::regnamespace
+  JOIN pg_foreign_server s ON s.oid = ft.ftserver
+  LIMIT 1;
+  IF server IS NULL THEN
+    SELECT srvname INTO server FROM pg_foreign_server ORDER BY oid LIMIT 1;
+    remoto := 'public';
+  END IF;
+  IF server IS NULL THEN
+    RAISE EXCEPTION 'nessun server FDW verso Integra: lancia prima strumenti/integra-fdw.sql';
+  END IF;
   SELECT string_agg(t, ', ') INTO mancanti
   FROM unnest(ARRAY['clienti','cliazi','agenti','destinazioni','prodotti','classivoci','entleg','listest','listini',
                     'movtest','movrig','maginv','maginvt','wmagart','tabpag','tabpor','tabspe','vettori']) AS t
@@ -17,8 +32,8 @@ BEGIN
   IF mancanti IS NULL THEN
     RAISE NOTICE 'foreign table: ci sono tutte';
   ELSE
-    EXECUTE 'IMPORT FOREIGN SCHEMA public LIMIT TO (' || mancanti || ') FROM SERVER integra_server INTO integra';
-    RAISE NOTICE 'foreign table importate: %', mancanti;
+    EXECUTE format('IMPORT FOREIGN SCHEMA %I LIMIT TO (%s) FROM SERVER %I INTO integra', remoto, mancanti, server);
+    RAISE NOTICE 'foreign table importate da % (%): %', server, remoto, mancanti;
   END IF;
 END $$;
 
