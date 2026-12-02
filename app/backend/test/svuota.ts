@@ -1,5 +1,6 @@
 // Svuota le tabelle del seed e gli utenti di prova su decobrands_test (seed.spec, motore.spec).
 import { PrismaService } from '../src/prisma.service';
+import { svuotaCache } from '../src/cache-dati';
 
 export const USERNAME = ['ugo', 'matteo', 'giulia', 'luca', 'servizi'];
 
@@ -27,6 +28,7 @@ export async function svuota(db: PrismaService) {
     // il codice del soggetto usa una sequenza sua (§4.1): TRUNCATE … RESTART IDENTITY non la tocca
     await tx.$executeRawUnsafe(`ALTER SEQUENCE soggetti_codice_seq RESTART WITH 1`);
   });
+  svuotaCache(); // D-253 §19: il reset del database riparte anche dalla cache del motore
   // utenti di prova rimasti da altre prove (es. superutente): si tolgono tutti, senza toccare i dati veri
   const prova = (await db.utenti.findMany({ where: { email: { contains: '@prova-' } }, select: { id: true } })).map((u) => u.id);
   if (prova.length) {

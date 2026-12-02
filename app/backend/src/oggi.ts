@@ -5,7 +5,8 @@ import type { Request } from 'express';
 import { permessiDi, Richiede } from './accesso';
 import { erroriOggi } from './registro-api';
 import { liquidazione } from './liquidazioni';
-import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
+import { datiInCache } from './cache-dati';
+import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, giornoRoma } from './motore/dati';
 import { abbinamento, analisiTrimestre, giorni, importoPratica, pagamentiDaSollecitare, piuGiorni, riconcilia, statoPratica, trimestre } from './motore/motore';
 import { letturaConfig } from './impostazioni';
 import { PrismaService } from './prisma.service';
@@ -335,7 +336,7 @@ export class OggiController {
   @Richiede('provvigioni.consulta')
   async conteggi(@Query() q: FiltroOggi) {
     const linea = q.linea ?? LINEA_RAPPRESENTANZA;
-    const S = await caricaDati(this.db, giornoRoma(new Date()), linea);
+    const S = await datiInCache(this.db, giornoRoma(new Date()), linea); // D-253 §19
     return conteggiBarra(this.db, S, linea);
   }
 
@@ -345,7 +346,7 @@ export class OggiController {
   async pagina(@Req() req: Request, @Query() q: FiltroOggi) {
     const linea = q.linea ?? LINEA_RAPPRESENTANZA;
     const oggi = giornoRoma(new Date());
-    const S = await caricaDati(this.db, oggi, linea);
+    const S = await datiInCache(this.db, oggi, linea); // D-253 §19
     const conErrori = permessiDi(req.utente!.ruolo, req.livelli ?? {}).includes('sistema.registro');
     return calcolaOggi(this.db, S, conErrori, linea);
   }

@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { IsIn, IsOptional, Matches } from 'class-validator';
 import type { Response } from 'express';
 import { Richiede } from './accesso';
+import { datiInCache } from './cache-dati';
 import { cella } from './csv';
 import { convertiPdf } from './converti-pdf';
 import { ragioneSociale } from './impostazioni';
@@ -405,7 +406,7 @@ export class AnalisiController {
   @Richiede('provvigioni.consulta')
   async pagina(@Query() q: Filtri) {
     if (q.dal && q.al && q.dal > q.al) throw new BadRequestException('Il periodo non è valido: il mese di inizio è dopo quello di fine');
-    const S = await caricaDati(this.db, undefined, q.linea ?? LINEA_RAPPRESENTANZA);
+    const S = await datiInCache(this.db, undefined, q.linea ?? LINEA_RAPPRESENTANZA); // D-253 §19
     // D-207 §19: gli ordini annullati sono esclusi dai fatti (fattiAnalisi); qui solo il conteggio a parte
     return { ...pagina(S, calcola(S, fattiAnalisi(S), q), q), annullati: S.pratiche.filter((p) => p.annullata).length };
   }

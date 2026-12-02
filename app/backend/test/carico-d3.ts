@@ -10,6 +10,7 @@ import { caricaDati, giornoRoma } from '../src/motore/dati';
 import { trimestre } from '../src/motore/motore';
 import { calcolaOggi } from '../src/oggi';
 import { liquidazione } from '../src/liquidazioni';
+import { datiInCache } from '../src/cache-dati';
 import { PrismaService } from '../src/prisma.service';
 import { svuota } from './svuota';
 
@@ -53,9 +54,15 @@ async function main() {
 
     console.log(`Pratiche: ${n}  (oggi ${oggi}, trimestre ${t}/${a})`);
     console.log(`caricaDati                              ${String(await tempo(() => caricaDati(db, oggi))).padStart(6)} ms`);
-    console.log(`liquidazione (ricarica tutto, come prima) ${String(await tempo(() => liquidazione(db, a, t, oggi))).padStart(6)} ms`);
+    console.log(`liquidazione (datiInCache, non ricarica)  ${String(await tempo(() => liquidazione(db, a, t, oggi))).padStart(6)} ms`);
     console.log(`liquidazione (con i dati già caricati)    ${String(await tempo(liquidConDati)).padStart(6)} ms`);
     console.log(`GET /api/oggi (calcolaOggi, dopo il fix)  ${String(await tempo(() => calcolaOggi(db, S, false))).padStart(6)} ms`);
+
+    // D-253 §19: con la cache il caricaDati sparisce dalle richieste ripetute (resta la sola revisione)
+    const caldo = async () => datiInCache(db, oggi); // prima chiamata: carica; poi solo la revisione
+    await caldo();
+    console.log(`datiInCache (caldo, solo revisione)       ${String(await tempo(caldo)).padStart(6)} ms`);
+    console.log(`GET /api/oggi con cache (revisione+calcola) ${String(await tempo(async () => calcolaOggi(db, await datiInCache(db, oggi), false))).padStart(6)} ms`);
 
     // ritardo del ciclo degli eventi durante una raffica: 6 chiamate = ~1 minuto di una scheda aperta
     const ev = monitorEventLoopDelay({ resolution: 1 });

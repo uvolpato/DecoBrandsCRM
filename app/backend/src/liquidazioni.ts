@@ -4,6 +4,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
+import { datiInCache } from './cache-dati';
 import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDati, giornoRoma } from './motore/dati';
 import { analisiTrimestre, anomaliaProvvigione, descrizioneAnomalia, documentoPerId, fotografiaLiquidazione, giorni, limiti, r2, righeLiquidazione, trimestre } from './motore/motore';
 import { congelaDocumenti } from './pratiche';
@@ -113,7 +114,7 @@ function rigaDocumento(S: Dati, r: Riga, chiusa: boolean) {
 /** Pagina della liquidazione di un trimestre; esportata per le prove. `dati` evita di ricaricare tutto
  *  il database quando chi chiama ha già `caricaDati` (calcolaOggi: il trimestre di Oggi non paga due volte). */
 export async function liquidazione(db: Db, a: number, t: number, oggi?: string, linea: Linea = LINEA_RAPPRESENTANZA, dati?: Dati) {
-  const [S, chiuse] = await Promise.all([dati ?? caricaDati(db, oggi, linea), chiuseDellAnno(db, a, linea)]);
+  const [S, chiuse] = await Promise.all([dati ?? datiInCache(db, oggi, linea), chiuseDellAnno(db, a, linea)]);
   const chiusa = (q: number) => chiuse.find((l) => l.trimestre === q);
   const calcolo = new Map<number, Righe>(); // un trimestre aperto si calcola una volta sola
   const righe = (q: number) => calcolo.get(q) ?? calcolo.set(q, righeLiquidazione(S, a, q)).get(q)!;
@@ -236,7 +237,7 @@ const variazione = (v: Prisma.Decimal, p: Prisma.Decimal) =>
 /** Report subagenti del trimestre: elenco (quota e variazione per subagente) oppure uno solo (numeri,
  *  trimestri dell'anno, primi clienti). Stessi numeri della liquidazione (`analisiTrimestre`, §7.8). */
 export async function reportSubagenti(db: Db, a: number, t: number, subagente?: number, linea: Linea = LINEA_RAPPRESENTANZA) {
-  const S = await caricaDati(db, undefined, linea);
+  const S = await datiInCache(db, undefined, linea); // D-253 §19
   const cache = new Map<number, ReturnType<typeof analisiTrimestre>>();
   const analisi = (anno: number, tri: number) => {
     const k = anno * 10 + tri;
