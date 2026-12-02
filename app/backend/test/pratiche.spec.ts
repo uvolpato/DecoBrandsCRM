@@ -220,6 +220,34 @@ describe('GET /api/pratiche/:id', () => {
     expect(b.provvigione.regole.length).toBeGreaterThan(0);
   });
 
+  it('prevista senza documenti fiscali: base = stima dell\'ordine, spese 0, provvigioni non nulle (D-183)', async () => {
+    const S = await caricaDati(db);
+    const p = S.pratiche.find((x: any) => x.numero === 'OF/2026/041')!;
+    expect(p.documenti).toHaveLength(0); // solo l'ordine da 8.945,20 €
+    const b = (await resp.get(`/pratiche/${p.id}`).expect(200)).body;
+    expect(b.provvigione.imponibile).toBe(Number(importoPratica(p).toFixed(2)));
+    expect(b.provvigione.spese).toBe(0);
+    expect(b.provvigione.a_decobrands).toBeCloseTo(b.provvigione.imponibile * b.provvigione.da_fornitore / 100, 2);
+    expect(b.provvigione.a_subagente).toBeCloseTo(b.provvigione.imponibile * b.provvigione.sub / 100, 2);
+    expect(b.provvigione.margine).toBeCloseTo(b.provvigione.imponibile * b.provvigione.margine_pct / 100, 2);
+  });
+
+  it('prevista con solo ordine + pagamento: la base resta la stima dell\'ordine, non 0 (D-183)', async () => {
+    const S = await caricaDati(db);
+    const p = S.pratiche.find((x: any) => x.numero === 'OF/2026/041')!;
+    const pag = await db.ordini_fornitore_documenti.create({ data: {
+      testata_id: BigInt(p.id), tipo: 'pagamento', numero: 'PAG-R2', data: new Date('2026-07-29'),
+    } });
+    try {
+      const b = (await resp.get(`/pratiche/${p.id}`).expect(200)).body;
+      expect(b.provvigione.imponibile).toBe(Number(importoPratica(p).toFixed(2)));
+      expect(b.provvigione.spese).toBe(0);
+      expect(b.provvigione.a_decobrands).toBeCloseTo(b.provvigione.imponibile * b.provvigione.da_fornitore / 100, 2);
+    } finally {
+      await db.ordini_fornitore_documenti.delete({ where: { id: pag.id } }); // pulizia: il seed non ha pagamenti
+    }
+  });
+
   it('caricaDatiPratica dà per ogni pratica lo stesso dettaglio di caricaDati completo (D-52 §19)', async () => {
     const uguali = async () => {
       const tutto = await caricaDati(db), regole = new Set<string>();

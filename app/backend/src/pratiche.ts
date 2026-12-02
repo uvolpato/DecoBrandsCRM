@@ -640,7 +640,10 @@ export function dettaglioPratica(S: Dati, id: string) {
   const fiscali = p.documenti.filter((d) => d.tipo === 'fattura' || d.tipo === 'nota_credito');
   const quote = fiscali.map((d) => quotaSub(S, p, d)).filter((q): q is NonNullable<typeof q> => !!q);
   const netto = importoPratica(p);
-  const base = basePratica(p); // D-183: la provvigione si calcola sulla base (netto − spese escluse)
+  // D-183: base = somma delle basi dei documenti fiscali; senza documenti la previsione è il netto
+  // (stima dell'ordine/conferma): non ci sono spese escluse da togliere. `fiscali` (non `p.documenti`)
+  // perché un pagamento/altro nella pratica non è un documento fiscale e non deve azzerare la base.
+  const base = fiscali.length ? basePratica(p) : netto;
   const sub = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   // D-182 §19, D-199 §19, D-200 §19: l'anomalia di provvigione dipende dal modo di raggruppamento
   // (sconto medio in documento, gruppo in riga); in riga lo sconto medio non comanda.
@@ -671,7 +674,9 @@ export function dettaglioPratica(S: Dati, id: string) {
   const provvigione = (!sub || (!inRiga && !bicchiere)) ? null : (() => {
     // D-166 §19: dal fornitore = somma delle prese effettive dei documenti (gruppi in modalità riga,
     // D-197/D-199); al subagente = quota dei documenti; margine = differenza.
-    const aDecobrands = r2(fiscali.reduce((x, d) => x.plus(provvigioneDocumento(S, p, d).agente ?? new Prisma.Decimal(0)), new Prisma.Decimal(0)));
+    const aDecobrands = fiscali.length
+      ? r2(fiscali.reduce((x, d) => x.plus(provvigioneDocumento(S, p, d).agente ?? new Prisma.Decimal(0)), new Prisma.Decimal(0)))
+      : (bicchiere ? r2(base.times(bicchiere.dal_fornitore).div(100)) : new Prisma.Decimal(0));
     const aSubagente = quote.length
       ? r2(quote.reduce((x, q) => x.plus(q.provvigione), new Prisma.Decimal(0)))
       : (bicchiere ? r2(base.times(bicchiere.sub).div(100)) : new Prisma.Decimal(0));
