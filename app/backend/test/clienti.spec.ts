@@ -214,7 +214,7 @@ describe('agenzia dallo storico (D-112)', () => {
   it('storico_id valido: riga usata con interscambio_id e usato_il, nella stessa transazione', async () => {
     const riga = await db.interscambio_storico.create({ data: {
       fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 9101n, fornitore_legacy_id: 9101n,
-      cliente_id: clienteS, fornitore_id: fornitoreS, cliente_codice_fornitore: 'STO-1',
+      cliente_id: clienteS, mandante_id: fornitoreS, cliente_codice_fornitore: 'STO-1',
       cliente_ragione_sociale: 'Cliente Storico', cliente_piva_norm: '11111111111',
       fornitore_ragione_sociale: 'Fornitore Storico', fornitore_piva: '22222222222',
       subagente_nome: 'Nista Mario', sconto_1: 8,
@@ -234,7 +234,7 @@ describe('agenzia dallo storico (D-112)', () => {
   it('storico_id di un’altra coppia: 400 e nessuna agenzia scritta', async () => {
     const riga = await db.interscambio_storico.create({ data: {
       fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 9102n, fornitore_legacy_id: 9102n,
-      cliente_id: clienteAltro, fornitore_id: fornitoreAltro, cliente_codice_fornitore: 'STO-2',
+      cliente_id: clienteAltro, mandante_id: fornitoreAltro, cliente_codice_fornitore: 'STO-2',
       cliente_piva_norm: '33333333333', fornitore_piva: '44444444444', subagente_nome: 'Nista Mario', sconto_1: 5,
     } });
     const a = await entra('ammi-cli');
@@ -286,7 +286,7 @@ describe('agenzia dallo storico (D-112)', () => {
       fornitore_piva: '22222222222', subagente_nome: 'Alfredo Nista', sconto_1: 6,
     } });
     const a = await entra('ammi-cli');
-    const trovati = await a.get('/interscambio/storico?fornitore_id=' + fornitoreS + '&cliente_id=' + clienteS + '&codice=STO-6').expect(200);
+    const trovati = await a.get('/interscambio/storico?mandante_id=' + fornitoreS + '&cliente_id=' + clienteS + '&codice=STO-6').expect(200);
     expect(trovati.body.map((x: { id: string }) => x.id)).toContain(String(riga.id));
     expect(trovati.body[0].rappresentato).toBe(true);
     const r = await a.post('/clienti/' + clienteS + '/agenzie', {
@@ -353,7 +353,7 @@ describe('agenzia dallo storico (D-112)', () => {
   it('senza storico_id tutto come prima: nessuna riga dello storico toccata', async () => {
     const riga = await db.interscambio_storico.create({ data: {
       fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 9105n, fornitore_legacy_id: 9105n,
-      cliente_id: clienteS, fornitore_id: fornitoreS, cliente_codice_fornitore: 'STO-5', cliente_piva_norm: '', sconto_1: 0,
+      cliente_id: clienteS, mandante_id: fornitoreS, cliente_codice_fornitore: 'STO-5', cliente_piva_norm: '', sconto_1: 0,
     } });
     const a = await entra('oper-cli');
     const r = await a.post('/clienti/' + clienteS + '/agenzie', {

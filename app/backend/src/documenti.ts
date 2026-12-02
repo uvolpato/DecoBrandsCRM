@@ -450,7 +450,7 @@ async function contestoDocumento(db: DbLetto, ponte: Ponte | null, letto: Letto,
     return c;
   }
   // D-112: fornitore riconosciuto → storico della coppia (per codice del fornitore) e candidati cliente
-  const storico = await cercaLegame(db, { fornitoreId: letto.mandante_id, codice: letto.codice_cliente ?? null });
+  const storico = await cercaLegame(db, { mandanteId: letto.mandante_id, codice: letto.codice_cliente ?? null });
   c.storico = storico.map(rigaStorico);
   if (ponte) {
     const q = (letto.codice_cliente || letto.piva_cliente || letto.cliente || '').trim();

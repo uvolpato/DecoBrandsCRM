@@ -19,9 +19,9 @@ export { normalizzaPiva };
 export const normalizzaCF = (v: string) => (v || '').replace(/\s/g, '').toUpperCase();
 
 export interface CercaLegame {
-  fornitoreId?: bigint | null;
-  fornitorePiva?: string | null;
-  fornitoreNome?: string | null;
+  mandanteId?: bigint | null;
+  mandantePiva?: string | null;
+  mandanteNome?: string | null;
   codice?: string | null;
   clienteId?: bigint | null;
 }
@@ -30,16 +30,16 @@ export interface CercaLegame {
  *  del fornitore (esatto) → P.IVA cliente → ragione sociale normalizzata (solo proposta, mai fusione).
  *  Al massimo 5 righe.
  *
- *  Il fornitore si riconosce da P.IVA e ragione sociale, **non** da `fornitore_id`: nello storico
+ *  Il mandante si riconosce da P.IVA e ragione sociale, **non** da `mandante_id`: nello storico
  *  quegli id sono NULL finché un soggetto non viene collegato (l'import non li conosce), quindi
- *  filtrare sull'id rendeva la proposta muta sui dati veri. Con `fornitoreId` si leggono P.IVA e nome
- *  dal fornitore in anagrafica e si confrontano normalizzati (una sola query in più). */
+ *  filtrare sull'id rendeva la proposta muta sui dati veri. Con `mandanteId` si leggono P.IVA e nome
+ *  dal mandante in anagrafica e si confrontano normalizzati (una sola query in più). */
 export async function cercaLegame(db: Db, c: CercaLegame): Promise<interscambio_storico[]> {
-  let piva = c.fornitorePiva ? normalizzaPiva(c.fornitorePiva) : null;
-  let nome = c.fornitoreNome ? normalizzaNome(c.fornitoreNome) : null;
-  if (c.fornitoreId != null && !piva && !nome) {
+  let piva = c.mandantePiva ? normalizzaPiva(c.mandantePiva) : null;
+  let nome = c.mandanteNome ? normalizzaNome(c.mandanteNome) : null;
+  if (c.mandanteId != null && !piva && !nome) {
     const f = await db.mandanti.findUnique({
-      where: { id: c.fornitoreId },
+      where: { id: c.mandanteId },
       include: { cliente: { include: { soggetto: { select: { piva_numero: true, ragione_sociale: true } } } } },
     });
     piva = f?.cliente?.soggetto?.piva_numero ? normalizzaPiva(f.cliente.soggetto.piva_numero) : null;
@@ -85,7 +85,7 @@ export async function segnaUsata(tx: Db, id: bigint, interscambioId: bigint, not
 }
 
 class FiltroStorico {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) fornitore_id?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) mandante_id?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) cliente_id?: number;
   @IsOptional() @IsString() @MaxLength(50) codice?: string;
 }
@@ -99,7 +99,7 @@ export class StoricoController {
   @Richiede('dati.consulta')
   async storico(@Query() q: FiltroStorico) {
     const righe = await cercaLegame(this.db, {
-      fornitoreId: q.fornitore_id != null ? BigInt(q.fornitore_id) : null,
+      mandanteId: q.mandante_id != null ? BigInt(q.mandante_id) : null,
       clienteId: q.cliente_id != null ? BigInt(q.cliente_id) : null,
       codice: q.codice ?? null,
     });
@@ -136,7 +136,7 @@ export class StoricoController {
         sconto_2: Number(r.sconto_2),
         stato: r.stato,
         cliente_id: r.cliente_id ? String(r.cliente_id) : null,
-        fornitore_id: r.fornitore_id ? String(r.fornitore_id) : null,
+        mandante_id: r.mandante_id ? String(r.mandante_id) : null,
         subagente_id: subagenteId === null ? null : String(subagenteId),
         rappresentato: !!r.subagente_nome, // D-112: falso = fornitore senza rappresentanza
       };

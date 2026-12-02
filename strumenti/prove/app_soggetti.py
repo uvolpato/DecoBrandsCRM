@@ -132,10 +132,10 @@ with sync_playwright() as p:
     pg.click('.soggetti-filtri .dt tbody tr:has-text("MCL SRL")'); pg.wait_for_selector('.pannello-testa h2:has-text("MCL SRL")'); attesa_scheda(pg)
     ok('MCL SRL' in testo(pg, '.pannello-testa h2'), 'scheda del soggetto aperta')
     conte = [x.inner_text() for x in pg.locator('.schede-barra .schede-conta').all()]
-    ok(conte == ['2', '4', '3', '1'], 'contatori delle schede: ruoli 2, sedi 4, recapiti 3, fatturazione 1 (%s)' % ','.join(conte))
+    ok(conte == ['1', '4', '3', '1'], 'contatori delle schede: ruoli 1, sedi 4, recapiti 3, fatturazione 1 (%s)' % ','.join(conte))
     scheda(pg, 'Ruoli'); pg.wait_for_timeout(300)
     corpo = testo(pg, '.schede-corpo')
-    ok('C02477' in corpo and 'F90012' in corpo and 'cliente' in corpo and 'fornitore' in corpo, 'D-101: due ruoli e due codici sullo stesso soggetto')
+    ok('C02477' in corpo and 'cliente' in corpo, 'D-101: il soggetto è cliente e mandante (il mandante sta in Mandanti, D-243)')
     # ui1: il pulsante «i» sta nella barra delle schede, non più su una riga sua dentro il corpo
     ok(pg.locator('.schede-barra button[aria-label="Informazioni sui ruoli"]').count() == 1, 'scheda Ruoli: pulsante Informazioni nella barra delle schede')
     pg.screenshot(path=str(USCITA / 'ruoli-1440.png'))
@@ -276,7 +276,7 @@ with sync_playwright() as p:
 
     # ---------- 10. Codice soggetto in Clienti, Fornitori, Subagenti
     pg = entra(S + '-ammi')
-    for percorso, nome in (('clienti', 'Clienti'), ('fornitori', 'Fornitori'), ('subagenti', 'Subagenti')):
+    for percorso, nome in (('clienti', 'Clienti'), ('mandanti', 'Mandanti'), ('subagenti', 'Subagenti')):
         vai(pg, nome)
         pg.wait_for_selector('.dt tbody tr.cliccabile'); pg.wait_for_selector('.dettagli'); pg.wait_for_timeout(600)
         seconda = testo(pg, '.dt tbody tr:first-child .sec-riga')

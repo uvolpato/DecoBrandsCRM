@@ -914,7 +914,7 @@ model interscambio_storico {
   sconto_1                  Decimal   @default(0) @db.Decimal(5, 2)
   sconto_2                  Decimal   @default(0) @db.Decimal(5, 2)
   cliente_id                BigInt? // si riempiono quando i ruoli nascono; nessuna FK obbligatoria
-  fornitore_id              BigInt?
+  mandante_id               BigInt?
   subagente_id              BigInt?
   interscambio_id           BigInt?
   stato                     String    @default("da_usare") @db.VarChar(12) // da_usare | usata | scartata (CHECK)

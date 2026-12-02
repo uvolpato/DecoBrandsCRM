@@ -86,7 +86,7 @@ describe('import storico', () => {
     const creata = await db.interscambio_storico.create({ data: {
       fonte: 'vecchio_crm', estratto_il: ESTRATTO,
       cliente_legacy_id: 999999n, fornitore_legacy_id: 999999n,
-      cliente_id: 999999n, fornitore_id: 999999n, subagente_id: 999999n, interscambio_id: 999999n,
+      cliente_id: 999999n, mandante_id: 999999n, subagente_id: 999999n, interscambio_id: 999999n,
     } });
     expect(creata.id).toBeTruthy();
   });
@@ -114,18 +114,18 @@ describe('import storico', () => {
 });
 
 describe('cercaLegame', () => {
-  let fornitoreId: bigint;
+  let mandanteId: bigint;
   let clienteId: bigint;
 
   beforeAll(async () => {
     const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda', ragione_sociale: 'Fornitore Precedenza'    } } } }, attivo: true } });
-    fornitoreId = f.id;
+    mandanteId = f.id;
 
     const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'NEGOZIO FIORI', piva_paese: 'IT', piva_numero: '12345678901'   } } } });
     clienteId = c.id;
 
     // tre righe: una riconoscibile per codice, una per P.IVA, una per ragione sociale.
-    // `fornitore_id` resta NULL come nei dati veri (l'import non lo conosce): il fornitore si
+    // `mandante_id` resta NULL come nei dati veri (l'import non lo conosce): il mandante si
     // riconosce da P.IVA e ragione sociale (D-112).
     await db.interscambio_storico.createMany({ data: [
       { fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 9001n, fornitore_legacy_id: 9001n, fornitore_ragione_sociale: 'Fornitore Precedenza', cliente_codice_fornitore: 'C1', cliente_ragione_sociale: 'ALTRO', cliente_piva_norm: '', subagente_nome: 'SUB-CODICE' },
@@ -135,23 +135,23 @@ describe('cercaLegame', () => {
   });
 
   it('il codice del fornitore batte P.IVA e ragione sociale', async () => {
-    const r = await cercaLegame(db, { fornitoreId, codice: 'C1', clienteId });
+    const r = await cercaLegame(db, { mandanteId, codice: 'C1', clienteId });
     expect(r.map((x) => x.subagente_nome)).toEqual(['SUB-CODICE']);
   });
 
   it('la P.IVA batte la ragione sociale', async () => {
-    const r = await cercaLegame(db, { fornitoreId, clienteId });
+    const r = await cercaLegame(db, { mandanteId, clienteId });
     expect(r.map((x) => x.subagente_nome)).toEqual(['SUB-PIVA']);
   });
 
   it('la ragione sociale vale quando non c\'è né codice né P.IVA', async () => {
     const c2 = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda', ragione_sociale: 'NEGOZIO FIORI'   } } } });
-    const r = await cercaLegame(db, { fornitoreId, clienteId: c2.id });
+    const r = await cercaLegame(db, { mandanteId, clienteId: c2.id });
     expect(r.map((x) => x.subagente_nome)).toEqual(['SUB-NOME']);
   });
 
-  it('funziona senza fornitore_id collegato, come nei dati veri', async () => {
-    const r = await cercaLegame(db, { fornitoreId, codice: 'C2' });
+  it('funziona senza mandante_id collegato, come nei dati veri', async () => {
+    const r = await cercaLegame(db, { mandanteId, codice: 'C2' });
     expect(r.map((x) => x.subagente_nome)).toEqual(['SUB-PIVA']);
   });
 
@@ -177,7 +177,7 @@ describe('rotta /api/interscambio/storico', () => {
       fornitore_ragione_sociale: 'Fornitore Rappresentanza', cliente_codice_fornitore: 'RAP-1', cliente_ragione_sociale: 'Cliente senza rappresentanza',
       subagente_nome: null, sconto_1: 0, sconto_2: 0,
     } });
-    const r = await (await entra('lett')).get(`/interscambio/storico?fornitore_id=${f.id}&codice=RAP-1`).expect(200);
+    const r = await (await entra('lett')).get(`/interscambio/storico?mandante_id=${f.id}&codice=RAP-1`).expect(200);
     expect(r.body).toHaveLength(1);
     expect(r.body[0].rappresentato).toBe(false);
     expect(r.body[0].subagente_nome).toBeNull();
@@ -194,7 +194,7 @@ describe('rotta /api/interscambio/storico', () => {
       { fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 7003n, fornitore_legacy_id: 7003n, fornitore_ragione_sociale: 'Fornitore Nomi', cliente_codice_fornitore: 'NOM-3', subagente_nome: 'Nessuno In Anagrafica' },
     ] });
     const a = await entra('lett');
-    const riga = async (codice: string) => (await a.get(`/interscambio/storico?fornitore_id=${f.id}&codice=${codice}`).expect(200)).body[0];
+    const riga = async (codice: string) => (await a.get(`/interscambio/storico?mandante_id=${f.id}&codice=${codice}`).expect(200)).body[0];
     expect((await riga('NOM-1')).subagente_id).toBe(String(unico.id));
     expect((await riga('NOM-2')).subagente_id).toBeNull();
     expect((await riga('NOM-3')).subagente_id).toBeNull();

@@ -49,7 +49,7 @@ class CodiceFornitore {
  *  per qualunque cliente di quel fornitore. */
 function stessaCoppia(
   r: {
-    cliente_id: bigint | null; fornitore_id: bigint | null;
+    cliente_id: bigint | null; mandante_id: bigint | null;
     cliente_piva_norm: string; cliente_ragione_sociale: string | null;
     fornitore_piva: string | null; fornitore_ragione_sociale: string | null;
   },
@@ -64,7 +64,7 @@ function stessaCoppia(
     return !!nomeRiga && !!nome && normalizzaNome(nomeRiga) === normalizzaNome(nome);
   };
   return lato(r.cliente_id, cliente.id, r.cliente_piva_norm, cliente.piva, r.cliente_ragione_sociale, cliente.nome)
-    && lato(r.fornitore_id, fornitore.id, r.fornitore_piva, fornitore.piva, r.fornitore_ragione_sociale, fornitore.nome);
+    && lato(r.mandante_id, fornitore.id, r.fornitore_piva, fornitore.piva, r.fornitore_ragione_sociale, fornitore.nome);
 }
 
 // D-50 §19: percentuale e regola del subagente cambiano i soldi: solo chi ha dati.condizioni

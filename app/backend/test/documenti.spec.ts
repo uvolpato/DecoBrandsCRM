@@ -661,7 +661,7 @@ describe('proposta con import da Integra e storico (D-111/D-112)', () => {
   it('la lista porta i tre campi e «Non rappresentato» per la coppia senza subagente nello storico', async () => {
     await db.interscambio_storico.create({ data: {
       fonte: 'vecchio_crm', estratto_il: ESTRATTO, cliente_legacy_id: 7001n, fornitore_legacy_id: 7001n,
-      fornitore_id: fornitore.id, fornitore_ragione_sociale: fornitore.ragione,
+      mandante_id: fornitore.id, fornitore_ragione_sociale: fornitore.ragione,
       cliente_codice_fornitore: 'NONRAPP-1', subagente_nome: null, sconto_1: 0, sconto_2: 0,
     } });
     const d = await creaArrivo('ordine-non-rappresentato.pdf', {

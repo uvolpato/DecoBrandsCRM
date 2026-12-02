@@ -115,7 +115,7 @@ with sync_playwright() as p:
     ok('Sul 2° trim.' in report.locator('.dt thead').inner_text(), 'report: colonna della variazione sul 2° trimestre')
     ok('2.492,18' in piatto(report.locator('.dt tfoot').inner_text()), 'report: totale provvigioni 2.492,18 €')
     # il link «Analisi completa» è dentro le Informazioni a comparsa: si apre per leggerlo
-    report.locator('button[aria-label="Informazioni sul report subagenti"]').click(); pg.wait_for_selector('.velo .modale')
+    pg.locator('.schede-barra button[aria-label="Informazioni sul report subagenti"]').click(); pg.wait_for_selector('.velo .modale')
     link = pg.locator('.velo .modale a', has_text='Analisi completa')
     ok(link.count() == 1 and link.get_attribute('href') == '/analisi?dal=2026-07&al=2026-09&linea=rappresentanza',
        'report: link ad Analisi completa con il trimestre')
@@ -313,8 +313,8 @@ with sync_playwright() as p:
     elenco = piatto(sub_report.locator('.elenco').inner_text())
     ok('Il Giardino di Sofia srl' in elenco and 'fatturato 12.000,00 €' in elenco and '960,00 €' in elenco,
        'primi clienti: nome, fatturato e provvigione')
-    sub_report.locator('button[aria-label="Informazioni sul report subagenti"]').click(); pg.wait_for_selector('.velo .modale')
-    link = pg.locator('.velo .modale a', has_text='Analisi completa di Marco Nista')
+    pg.locator('.schede-barra button[aria-label="Informazioni sul report subagenti"]').click(); pg.wait_for_selector('.velo .modale')
+    link = pg.locator('.velo .modale a', has_text='Analisi completa')
     ok(link.count() == 1 and link.get_attribute('href') == '/analisi?dal=2026-07&al=2026-09&linea=rappresentanza&subagenti=2',
        'report del subagente: link ad Analisi con periodo e subagente')
     pg.keyboard.press('Escape'); pg.wait_for_function("!document.querySelector('.velo')")

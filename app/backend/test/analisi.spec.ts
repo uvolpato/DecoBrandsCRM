@@ -122,7 +122,7 @@ describe('GET /api/analisi', () => {
     const b = await pagina('?dal=2025-10&al=2026-09');
     const perMese = (m: string) => atteso(m, m);
     expect(b.grafici.andamento.mesi).toEqual(['2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09']);
-    expect(b.grafici.andamento.serie.map((s: any) => s.nome)).toEqual(['Dai fornitori', 'Ai subagenti', 'Margine']);
+    expect(b.grafici.andamento.serie.map((s: any) => s.nome)).toEqual(['Dai mandanti', 'Ai subagenti', 'Margine']);
     expect(b.grafici.andamento.serie[0].valori).toEqual(b.grafici.andamento.mesi.map((m: string) => perMese(m).prese));
     expect(b.grafici.andamento.serie[2].tipo).toBe('line');
 
@@ -255,7 +255,7 @@ describe('GET /api/analisi/esporta', () => {
     expect(r.headers['content-disposition']).toBe('attachment; filename="Analisi_2025-10_2026-09.xlsx"');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(r.body as unknown as ArrayBuffer); // supertest dà i byte; ExcelJS vuole un ArrayBuffer
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Riepilogo', 'Per subagente', 'Per fornitore', 'Per cliente', 'Per mese', 'Documenti']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Riepilogo', 'Per subagente', 'Per mandante', 'Per cliente', 'Per mese', 'Documenti']);
 
     const b = await pagina('?dal=2025-10&al=2026-09');
     const riepilogo = wb.getWorksheet('Riepilogo')!;
@@ -283,7 +283,7 @@ describe('GET /api/analisi/esporta', () => {
     const buf = r.body as Buffer;
     expect([buf[0], buf[1], buf[2]]).toEqual([0xef, 0xbb, 0xbf]);
     const righe = buf.toString('utf8').slice(1).split('\r\n');
-    expect(righe[0]).toBe('Data;Documento;Tipo;Fornitore;Partita IVA cliente;Cliente;Subagente;Base provvigione;Dai fornitori;Ai subagenti;Margine');
+    expect(righe[0]).toBe('Data;Documento;Tipo;Mandante;Partita IVA cliente;Cliente;Subagente;Base provvigione;Dai mandanti;Ai subagenti;Margine');
     const b = await pagina('?dal=2025-10&al=2026-09&fornitori=' + (await fornitoreId('Gries')));
     expect(righe.length - 1).toBe(b.tabella.totale);
     const totale = righe.slice(1).reduce((s, x) => s + Number(x.split(';')[7].replace(',', '.')), 0);

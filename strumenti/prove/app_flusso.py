@@ -10,10 +10,12 @@
 # Uso: python strumenti/prove/app_flusso.py <suffisso> <cartella schermate> [base]
 import os, pathlib, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright
+import segmenti as segm
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
 BASE = sys.argv[3] if len(sys.argv) > 3 else 'http://localhost:8001'
 PW = 'password-di-prova'
+SEG = '.filtri > .filtro-slot:nth-child(1) '
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PROTOTIPO = (ROOT / 'prototipo-alternativo' / 'index.html').as_uri()
 USCITA.mkdir(parents=True, exist_ok=True)
@@ -141,13 +143,13 @@ try:
     ok(not pg.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth'), '1440 px: Pratiche senza scorrimento orizzontale')
 
     # ---------- 3. Pratiche: ricerca, filtri, conteggi, riepilogo, ordinamento, pagine ----------
-    seg = lambda t: pg.locator('.segmenti [role=tab]:has-text("%s")' % t)
-    nseg = lambda t: int(seg(t).locator('.n').inner_text())
+    nseg = lambda t: segm.numero(pg, t, SEG)
+    scegli = lambda t: segm.scegli(pg, t, SEG)
     righe = lambda: pg.locator('.dt tbody tr.cliccabile').count()
-    pg.wait_for_function("() => { const n = document.querySelector('.segmenti [role=tab] .n'); return !!n && /\\d/.test(n.textContent); }")
-    ok(pg.locator('.segmenti [role=tab]').count() == 6, 'pratiche: sei segmenti di stato')
+    pg.wait_for_function("() => document.querySelector('.filtri .segmenti-select') || (() => { const n = document.querySelector('.segmenti [role=tab] .n'); return !!n && /\\d/.test(n.textContent); })()")
+    ok(segm.quanti(pg, SEG) == 7, 'pratiche: sette segmenti di stato')
     n = nseg('Tutte')
-    stati = sum(nseg(t) for t in ('Conferma in ritardo', 'Attesa conferma', 'Attesa fattura', 'Fatturate'))
+    stati = sum(nseg(t) for t in ('Conferma in ritardo', 'Attesa conferma', 'Attesa fattura', 'Fatturate', 'Annullate'))
     ok(n == totale_pratiche and stati == n, 'pratiche: i numeri dei segmenti vengono dal server (%d = somma degli stati)' % totale_pratiche)
     ok(nseg('Con variazioni') >= 1, 'pratiche: almeno una con variazioni fra le fasi')
     numero0 = pg.locator('.dt tbody tr.cliccabile b').first.inner_text()
@@ -160,7 +162,7 @@ try:
     campo = fb.locator('.ricerca.multipla .ricerca-testo').first
     campo.click(); fb.locator('.ricerca-menu:not([hidden]) li[role=option]', has_text='Gries').first.click(); pg.keyboard.press('Escape')
     pg.wait_for_function("() => document.querySelector('.filtri .ricerca-testo')?.placeholder.includes('Gries')")
-    pg.wait_for_function("(n) => { const e = document.querySelector('.segmenti [role=tab] .n'); return e && Number(e.textContent) < n; }", arg=n); quieta(pg)
+    pg.wait_for_function("(n) => { const e = document.querySelector('.filtri .segmenti-select') || document.querySelector('.segmenti [role=tab] .n'); const t = e ? (e.tagName === 'SELECT' ? e.selectedOptions[0]?.textContent || '' : e.textContent) : ''; return t && !t.includes('(' + n + ')') && Number(t.replace(/[^0-9]/g, '')) < n; }", arg=n); quieta(pg)
     n_g = nseg('Tutte')
     pg.wait_for_function("(n) => document.querySelectorAll('.dt tbody tr.cliccabile').length === Math.min(25, n)", arg=n_g)
     ok(1 <= n_g < n and righe() == min(25, n_g), 'filtro multiplo Gries: %d pratiche' % n_g)
@@ -169,7 +171,7 @@ try:
     pg.locator('.riepilogo-filtri .btn-icona').first.click(); pg.wait_for_timeout(300)
     ok('Gries' in testo(pg, '.riepilogo-pop'), 'riepilogo dei filtri: mostra Gries')
     pg.click('.riepilogo-pop .link-azzera')
-    pg.wait_for_function("(n) => Number(document.querySelector('.segmenti [role=tab] .n')?.textContent) === n", arg=n); quieta(pg)
+    pg.wait_for_function("(n) => { const e = document.querySelector('.filtri .segmenti-select') || document.querySelector('.segmenti [role=tab] .n'); const t = e ? (e.tagName === 'SELECT' ? e.selectedOptions[0]?.textContent || '' : e.textContent) : ''; return t && Number(t.replace(/[^0-9]/g, '')) === n; }", arg=n); quieta(pg)
     ok(nseg('Tutte') == n, 'Togli tutti i filtri: torna a 54')
     pg.click('.dt th:has-text("Importo")'); pg.wait_for_function("() => document.querySelector('.dt th.attivo')?.getAttribute('aria-sort') === 'ascending'")
     pg.wait_for_function("""() => { const v = [...document.querySelectorAll('.dt tbody tr.cliccabile')].map(r => Number((r.children[5]?.textContent || '').replace(/[^0-9,-]/g, '').replace('.', '').replace(',', '.'))); return v.length && v.every((x, i) => i === 0 || v[i-1] <= x); }"""); quieta(pg)
@@ -190,7 +192,7 @@ try:
     ok(testo(pg, '.dt-piede').startswith('1–25'), 'pagina precedente: si torna alla prima')
 
     # ---------- 4. Dettaglio pratica, schede, confronto documenti ----------
-    pg.locator('.segmenti [role=tab]:has-text("Con variazioni")').click(); quieta(pg)
+    scegli('Con variazioni'); quieta(pg)
     pg.wait_for_function("() => document.querySelector('.dt tbody tr.cliccabile')?.textContent.includes('variazioni fra le fasi')")
     pg.wait_for_timeout(500)
     pg.locator('.dt tbody tr.cliccabile').first.click()
@@ -203,7 +205,7 @@ try:
     fasi = pg.locator('.binario .tappa h3').all_inner_texts()
     ok(fasi == ['Ordine', 'Conferma', 'Fattura', 'Nota di credito'], 'binario delle fasi: %s' % ' > '.join(fasi))
     ok(pg.locator('.binario .tappa.fatta').count() >= 2, 'binario: le fasi fatte hanno la spunta')
-    ok(pg.locator('.schede-barra [role=tab]').count() == 2, 'pratica: due schede (Riepilogo, Righe a confronto)')
+    ok(pg.locator('.schede-barra [role=tab]').count() == 3, 'pratica: tre schede (Riepilogo, Righe a confronto, Note)')
     ok(pg.locator('.schede-barra [role=tab]').nth(1).get_attribute('aria-selected') == 'true', 'aperta da «Con variazioni»: parte da Righe a confronto')
     ok(pg.locator('.dt tbody tr').count() >= 1 and 'variazion' in testo(pg, '.schede-barra [role=tab][aria-selected=true]'), 'righe a confronto: la tabella delle variazioni')
     pg.click('.schede-barra [role=tab]:has-text("Riepilogo")'); pg.wait_for_timeout(400)
@@ -214,7 +216,7 @@ try:
     ok(fisc.locator('.elenco li').count() >= 1, 'Riepilogo: righe dei documenti fiscali')
     ok('Netto' in fisc.inner_text(), 'Riepilogo: il netto è fatture − note di credito')
     pg.click('.testa-azioni button:has-text("Torna")'); pg.wait_for_selector('.dt tbody tr.cliccabile')
-    ok(seg('Con variazioni').get_attribute('aria-selected') == 'true', 'Torna a Pratiche: il filtro di prima è ancora scelto')
+    ok(segm.scelta(pg, 'Con variazioni', SEG), 'Torna a Pratiche: il filtro di prima è ancora scelto')
 
     # ---------- 5. Documenti: elenco, schede, righe lette ----------
     pg.goto(BASE + '/documenti'); pg.wait_for_selector('.selezionabile a'); pg.wait_for_timeout(800)
@@ -387,7 +389,7 @@ try:
     ok(pg.locator('.report-sub canvas').count() == 1, 'Report subagenti: grafico delle provvigioni')
     ok(pg.locator('.report-sub .dt tbody tr').count() == 4, 'Report subagenti: una riga per subagente')
     ok('Sul 2° trim.' in testo(pg, '.report-sub .dt thead'), 'Report subagenti: variazione sul trimestre prima')
-    ok(pg.locator('.report-sub a', has_text='Analisi completa').count() == 1, 'Report subagenti: link ad Analisi completa')
+    ok(pg.locator('.pannello-testa a', has_text='Analisi completa').count() == 1, 'Report subagenti: link ad Analisi completa')
     schede_dx.first.click(); pg.wait_for_timeout(500)
     marco = pg.locator('.colonne .pannello').first.locator('.dt tbody tr', has_text='Marco Nista').first
     marco.click(); quieta(pg)
@@ -413,7 +415,7 @@ try:
     ok('name="Riepilogo"' in fogli and 'name="Marco Nista"' in fogli, 'Excel completo: foglio Riepilogo e un foglio per subagente')
     csv = esporta('riepilogo', 'csv')
     righe_csv = [r for r in pathlib.Path(csv.path()).read_text(encoding='utf-8-sig').strip().splitlines() if r]
-    ok(csv.suggested_filename == 'Liquidazione_2026_T3_riepilogo.csv' and righe_csv[0].startswith('Subagente;Documenti;Imponibile;Provvigione da liquidare'), 'CSV del riepilogo: intestazione')
+    ok(csv.suggested_filename == 'Liquidazione_2026_T3_riepilogo.csv' and righe_csv[0].startswith('Subagente;Documenti;Base provvigione;Provvigione da liquidare'), 'CSV del riepilogo: intestazione')
     ok(len(righe_csv) == 5, 'CSV del riepilogo: 4 subagenti')
     pdf = esporta('subagente', 'pdf', 'Marco Nista')
     ok(pdf.suggested_filename == 'Liquidazione_2026_T3_Marco_Nista.pdf' and pathlib.Path(pdf.path()).read_bytes()[:5] == b'%PDF-', 'PDF di un subagente scaricato')
@@ -455,11 +457,27 @@ try:
     pg.set_viewport_size({'width': 1440, 'height': 900}); pg.wait_for_timeout(400)
 
     # ---------- 11. Aggiornamenti dal server fra due schede ----------
-    pgA = entra(percorso='/pratiche')
-    pgB = entra(percorso='/pratiche')
-    segA = pgA.locator('.segmenti [role=tab]:has-text("Attesa fattura")')
-    segA.click(); pgA.wait_for_function("() => !document.querySelector('.dt[aria-busy=true]')"); pgA.wait_for_timeout(800)
-    conta = int(segA.locator('.n').inner_text())
+    # D-216 §19: una sola sessione per utente. Le due schede condividono il CONTESTO (stessi cookie) e
+    # usano r1-oper: così il login non chiude la sessione di r1-ammi (il `pg` del flusso principale).
+    ctx2 = b.new_context(viewport={'width': 1440, 'height': 900})
+    def entra2(percorso):
+        pg = ctx2.new_page()
+        pg.on('pageerror', lambda e: errori.append(str(e)))
+        pg.goto(BASE + percorso)
+        # la seconda scheda condivide la sessione: salta l'accesso se è già dentro (D-216)
+        try:
+            pg.wait_for_function("location.pathname === '/accesso'", timeout=5000)
+        except Exception:
+            pass
+        if pg.evaluate("location.pathname === '/accesso'"):
+            apri(pg); pg.fill('#c-utente', S + '-oper'); pg.fill('#c-password', PW); pg.wait_for_timeout(500); pg.click('button.btn.largo')
+        pg.wait_for_function('p => location.pathname === p', arg=percorso, timeout=60000)
+        pg.wait_for_load_state('networkidle')
+        return pg
+    pgA = entra2('/pratiche')
+    pgB = entra2('/pratiche')
+    segm.scegli(pgA, 'Attesa fattura', SEG); pgA.wait_for_function("() => !document.querySelector('.dt[aria-busy=true]')"); pgA.wait_for_timeout(800)
+    conta = segm.numero(pgA, 'Attesa fattura', SEG)
     righe_prima = pgA.locator('.dt tbody tr.cliccabile').count()
     elenco = json(pgA, 'pratiche?stato=confermata&ordina=stato&dir=asc&pagina=0')['righe']
     numero_riga = pgA.locator('.dt tbody tr.cliccabile b').first.inner_text()
@@ -467,18 +485,24 @@ try:
     ok(conta > 0 and righe_prima > 0, 'scheda A: filtro Attesa fattura con %d pratiche' % conta)
     numero_ev = 'EV-' + S.upper() + '-' + str(int(time.time() * 1000) % 100000)
     pgB.goto(BASE + '/pratiche/' + pratica['id']); pgB.wait_for_selector('.schede-barra')
-    pgB.click('button:has-text("Registra fattura")'); pgB.wait_for_selector('.velo #c-numero')
+    pgB.click('button:has-text("Registra fattura")')
+    mano_b = pgB.locator('.velo .modale button:has-text("Inserisci a mano")')
+    try:
+        mano_b.wait_for(timeout=15000); mano_b.click()
+    except Exception:
+        pass
+    pgB.wait_for_selector('.velo #c-numero')
     pgB.fill('.velo #c-numero', numero_ev); pgB.fill('.velo #c-importo', '100')
     pgB.click('.velo .modale-piede button:has-text("Registra")')
     pgB.wait_for_function("!document.querySelector('.velo')", timeout=20000); pgB.wait_for_selector('.avviso', timeout=10000)
     ok('Fattura registrata' in piatto(pgB.locator('.avviso').inner_text()), 'scheda B: fattura %s registrata' % numero_ev)
     pgA.wait_for_selector('.aggiornamenti', timeout=15000)
     ok('Ci sono aggiornamenti' in piatto(pgA.locator('.aggiornamenti').inner_text()) and 'Aggiorna' in piatto(pgA.locator('.aggiornamenti').inner_text()), 'scheda A: barra «Ci sono aggiornamenti · Aggiorna»')
-    ok(not segA.locator('.n').inner_text().strip() == str(conta), 'scheda A: il contatore del segmento cambia da solo')
+    ok(segm.numero(pgA, 'Attesa fattura', SEG) != conta, 'scheda A: il contatore del segmento cambia da solo')
     ok(pgA.locator('.dt tbody tr.cliccabile').count() == righe_prima and pratica['numero'] in pgA.locator('.dt tbody tr').first.inner_text(), 'scheda A: le righe restano ferme finché non si clicca Aggiorna')
     pgA.click('.aggiornamenti button:has-text("Aggiorna")')
     pgA.wait_for_function("!document.querySelector('.aggiornamenti')"); pgA.wait_for_timeout(1000); quieta(pgA)
-    ok(segA.get_attribute('aria-selected') == 'true', 'dopo Aggiorna il filtro è ancora quello')
+    ok(segm.scelta(pgA, 'Attesa fattura', SEG), 'dopo Aggiorna il filtro è ancora quello')
     ok(pgA.locator('.dt tbody tr', has_text=pratica['numero']).count() == 0, 'dopo Aggiorna la pratica fatturata esce dall’elenco')
     # pulizia: si annulla la fattura di prova
     r = api(pgB, 'pratiche/%s/documenti' % pratica['id'])
@@ -505,10 +529,10 @@ try:
     ok('Percentuali' in testo(pg, '.schede-barra') and 'Clienti seguiti' in testo(pg, '.schede-barra'), 'Mandante: nomi delle schede')
     pg.goto(BASE + '/subagenti'); pg.wait_for_selector('.dt tbody tr.cliccabile'); quieta(pg)
     ok(pg.locator('.dt tbody tr.cliccabile').count() == 4 and 'Nista' in testo(pg, '.dt tbody'), 'Subagenti: quattro righe del seed')
-    ok(pg.locator('.segmenti [role=tab]').count() == 3, 'Subagenti: segmenti Attivi, Disattivati, Tutti')
+    ok(segm.quanti(pg, '.filtri ') == 3, 'Subagenti: segmenti Attivi, Disattivati, Tutti')
     pg.goto(BASE + '/clienti'); pg.wait_for_selector('.dt tbody tr.cliccabile'); quieta(pg)
     ok(pg.locator('.dt tbody tr.cliccabile').count() == len(json(pg, 'clienti')), 'Clienti: righe come il server (D-101)')
-    ok(pg.locator('.segmenti [role=tab]').count() == 3, 'Clienti: segmenti Tutti, Con agenzie, Senza agenzie')
+    ok(segm.quanti(pg, '.filtri ') == 3, 'Clienti: segmenti Tutti, Con agenzie, Senza agenzie')
     pg.fill('.filtri input[type=search]', 'Vivaio'); pg.wait_for_timeout(800); quieta(pg)
     ok('Vivaio Verde Azzurro' in testo(pg, '.dt tbody'), 'Clienti: ricerca per nome')
     pg.locator('.dt tbody tr.cliccabile').first.click()
@@ -535,7 +559,7 @@ try:
        'Stato del sistema: problemi e giri dei servizi')
     pg.goto(BASE + '/registro'); pg.wait_for_selector('.dt tbody tr'); quieta(pg)
     pg.wait_for_function("() => document.querySelectorAll('.dt tbody tr').length === 25")
-    ok(pg.locator('.segmenti [role=tab]').count() == 3, 'Registro: tre segmenti (Tutto, Anomalie aperte, Errori)')
+    ok(segm.quanti(pg, '.filtri ') == 3, 'Registro: tre segmenti (Tutto, Anomalie aperte, Errori)')
     ok(pg.locator('.dt tbody tr').count() == 25, 'Registro: 25 righe per pagina')
     ok(pg.locator('.testa-azioni button:has-text("Esporta")').count() == 1, 'Registro: pulsante Esporta CSV')
     pg.goto(BASE + '/scartati'); pg.wait_for_selector('.dt'); pg.wait_for_timeout(600)

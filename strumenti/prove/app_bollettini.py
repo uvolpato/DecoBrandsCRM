@@ -68,7 +68,11 @@ with sync_playwright() as p:
     ok(righe_m(pg) == n_tot and celle_max(pg) == n_tot * 6, 'matrice: %d fornitori x 6 mesi' % n_tot)
     ok(pg.locator('.matrice .m-intest').count() == 7, 'intestazione: fornitore + 6 mesi')
     ok(seg(pg, 'Tutti').count() == 1 and nseg(pg, 'Tutti') == n_tot, 'segmento Tutti: %d fornitori' % n_tot)
-    ok(cella(pg, indice_riga(pg, 'Gasper'), 3).inner_text().startswith('Non arrivato'), 'cella senza bollettino passato il giorno: Non arrivato')
+    # «Non arrivato»: Gasper ha una fattura di settembre senza bollettino (nota di credito del 02/09):
+    # la cella è «Non arrivato» appena il giorno (10) è passato. Si cerca nella riga, non a un indice
+    # fisso: il periodo predefinito finisce nel mese in corso e scorre col tempo.
+    ok(any('Non arrivato' in pg.locator('.matrice .m-cella').nth(indice_riga(pg, 'Gasper') * 6 + c).inner_text() for c in range(6)),
+       'cella senza bollettino passato il giorno: Non arrivato')
     pg.screenshot(path=str(USCITA / 'app-bollettini-1440.png'))
 
     # segmento "Con qualcosa da fare": le righe sono quelle del numero sul segmento (D-23)

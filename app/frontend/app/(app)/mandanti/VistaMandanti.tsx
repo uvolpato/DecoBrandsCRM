@@ -323,7 +323,7 @@ export function VistaMandanti({ idSel }: { idSel?: string }) {
   );
 
   const filtri = (
-    <FilterBar valori={valori} onChange={setValori} campi={[
+    <FilterBar valori={valori} onChange={setValori} caricando={sagome} campi={[
       { nome: 'q', tipo: 'cerca', placeholder: 'Ragione sociale, P.IVA o codice' },
       { nome: 'vista', tipo: 'segmenti', etichetta: 'Attivo', opzioni: [
         { value: 'attivi', label: 'Attivi', n: nAttivi },

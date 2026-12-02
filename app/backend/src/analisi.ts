@@ -230,7 +230,7 @@ function pagina(S: Dati, c: Calcolo, q: Filtri) {
       andamento: {
         mesi: c.perMese.map((m) => m.chiave),
         serie: [
-          { nome: 'Dai fornitori', valori: c.perMeseTot.map((x) => n(x.prese)) },
+          { nome: 'Dai mandanti', valori: c.perMeseTot.map((x) => n(x.prese)) },
           { nome: 'Ai subagenti', valori: c.perMeseTot.map((x) => n(x.pagate)) },
           { nome: 'Margine', valori: c.perMeseTot.map((x) => n(x.margine)), tipo: 'line' as const },
         ],
@@ -313,7 +313,7 @@ function foglio(wb: ExcelJS.Workbook, nome: string, titolo: string, ctx: string,
 
 const colGruppi = (voce: string): Col[] => [
   { t: voce, w: 34 }, { t: 'Fatture', w: 10, tipo: 'num' }, { t: 'Base provvigione', w: 18, tipo: 'euro' },
-  { t: 'Dai fornitori', w: 18, tipo: 'euro' }, { t: 'Ai subagenti', w: 18, tipo: 'euro' }, { t: 'Margine Decobrands', w: 20, tipo: 'euro' },
+  { t: 'Dai mandanti', w: 18, tipo: 'euro' }, { t: 'Ai subagenti', w: 18, tipo: 'euro' }, { t: 'Margine Decobrands', w: 20, tipo: 'euro' },
   { t: 'Quota del fatturato', w: 18, tipo: 'pct' },
 ];
 
@@ -326,7 +326,7 @@ async function excel(S: Dati, c: Calcolo, q: Filtri, azienda = '') {
   const nomeVoci = (d: Dimensione) => [...scelte(q[d])].map((k) => (d === 'fornitori' ? f(k) : d === 'subagenti' ? s(k) : N.c(k)) || k).join(', ');
   const testoFiltri = filtriAttivi
     ? (['fornitori', 'subagenti', 'clienti'] as Dimensione[]).filter((d) => scelte(q[d]).size).map((d) => d[0].toUpperCase() + d.slice(1) + ': ' + nomeVoci(d)).join(' · ')
-    : 'tutti i fornitori, subagenti e clienti';
+    : 'tutti i mandanti, subagenti e clienti';
   const ctx = `Da ${meseT(c.periodo.da)} a ${meseT(c.periodo.a)} · ${testoFiltri}`;
   const nota = [azienda, 'importi per data del documento', `generato il ${dataIt(S.oggi)}`].filter(Boolean).join(' · ');
 
@@ -338,7 +338,7 @@ async function excel(S: Dati, c: Calcolo, q: Filtri, azienda = '') {
     { t: 'Voce', w: 34 }, { t: 'Periodo', w: 20, tipo: 'euro' }, { t: 'Periodo precedente', w: 20, tipo: 'euro' }, { t: 'Variazione', w: 14, tipo: 'pct' },
   ], [
     ['Fatturato dei clienti', n(t.fatturato), n(p.fatturato), var_(t.fatturato, p.fatturato)],
-    ['Provvigioni dai fornitori', n(t.prese), n(p.prese), var_(t.prese, p.prese)],
+    ['Provvigioni dai mandanti', n(t.prese), n(p.prese), var_(t.prese, p.prese)],
     ['Provvigioni ai subagenti', n(t.pagate), n(p.pagate), var_(t.pagate, p.pagate)],
     ['Margine Decobrands', n(t.margine), n(p.margine), var_(t.margine, p.margine)],
   ]);
@@ -355,7 +355,7 @@ async function excel(S: Dati, c: Calcolo, q: Filtri, azienda = '') {
     ]), ['Totale', t.documenti, n(t.fatturato), n(t.prese), n(t.pagate), n(t.margine), 1], [1, 2, 3, 4, 5]);
   };
   gruppi('subagenti', 'Subagente');
-  gruppi('fornitori', 'Fornitore');
+  gruppi('fornitori', 'Mandante');
   gruppi('clienti', 'Cliente');
   {
     const ws = foglio(wb, 'Per mese', 'Analisi per mese', ctx + '\n' + nota, azienda);
@@ -366,8 +366,8 @@ async function excel(S: Dati, c: Calcolo, q: Filtri, azienda = '') {
   }
   {
     const col: Col[] = [
-      { t: 'Data', w: 12, tipo: 'data' }, { t: 'Documento', w: 16 }, { t: 'Fornitore', w: 18 }, { t: 'Cliente', w: 32 },
-      { t: 'Subagente', w: 20 }, { t: 'Base provvigione', w: 16, tipo: 'euro' }, { t: 'Dai fornitori', w: 16, tipo: 'euro' },
+      { t: 'Data', w: 12, tipo: 'data' }, { t: 'Documento', w: 16 }, { t: 'Mandante', w: 18 }, { t: 'Cliente', w: 32 },
+      { t: 'Subagente', w: 20 }, { t: 'Base provvigione', w: 16, tipo: 'euro' }, { t: 'Dai mandanti', w: 16, tipo: 'euro' },
       { t: 'Ai subagenti', w: 16, tipo: 'euro' }, { t: 'Margine', w: 16, tipo: 'euro' },
     ];
     const ws = foglio(wb, 'Documenti', 'Documenti del periodo', ctx + '\n' + nota, azienda);
@@ -385,7 +385,7 @@ function csv(S: Dati, c: Calcolo) {
   const N = nomi(S);
   const { f, s } = N;
   const num = (v: number) => v.toFixed(2).replace('.', ',');
-  const righe = [['Data', 'Documento', 'Tipo', 'Fornitore', 'Partita IVA cliente', 'Cliente', 'Subagente', 'Base provvigione', 'Dai fornitori', 'Ai subagenti', 'Margine']];
+  const righe = [['Data', 'Documento', 'Tipo', 'Mandante', 'Partita IVA cliente', 'Cliente', 'Subagente', 'Base provvigione', 'Dai mandanti', 'Ai subagenti', 'Margine']];
   for (const x of c.sel) {
     righe.push([dataIt(x.data), x.numero, x.tipo === 'nota_credito' ? 'nota di credito' : 'fattura', f(x.mandante_id),
       S.clienti.get(x.cliente_id)?.piva ?? '', N.c(x.cliente_id), s(x.subagente_id), num(n(x.importo)), num(n(x.prese)), num(n(x.pagate)), num(n(x.margine))]);

@@ -87,7 +87,7 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
     if (!daStorico) return;
     let vivo = true;
     // D-112: la riga dello storico della coppia (fornitore fisso dal documento, codice letto)
-    const q = new URLSearchParams({ fornitore_id: fornitoreFisso!.id, cliente_id: cliente.id, codice: codice! });
+    const q = new URLSearchParams({ mandante_id: fornitoreFisso!.id, cliente_id: cliente.id, codice: codice! });
     void api<RigaStorico[]>('interscambio/storico?' + q).then((r) => {
       if (!vivo) return;
       // la riga con subagente vince; quella senza dice solo che il fornitore non era rappresentato

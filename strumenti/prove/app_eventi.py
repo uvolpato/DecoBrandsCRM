@@ -8,6 +8,7 @@
 import re
 import sys, pathlib, time
 from playwright.sync_api import sync_playwright
+import segmenti as segm
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
 BASE = sys.argv[3] if len(sys.argv) > 3 else 'http://localhost:8101'
@@ -15,6 +16,7 @@ PW = 'password-di-prova'
 NUMERO = 'EV-' + S.upper() + '-' + str(int(time.time()) % 100000)
 USCITA.mkdir(parents=True, exist_ok=True)
 esiti, errori = [], []
+SEG = '.filtri > .filtro-slot:nth-child(1) '
 def ok(c, t): esiti.append(('OK ' if c else 'KO ') + t)
 def numero(testo):
     return int(re.sub(r'[^\d]', '', testo) or 0)
@@ -23,6 +25,10 @@ def piatto(t):
 
 with sync_playwright() as p:
     b = p.chromium.launch(headless=True)
+    # D-216 §19: una sola sessione per utente. Le due schede dello stesso utente condividono il CONTESTO
+    # (stessi cookie): la seconda è già dentro e salta l'accesso; due context separati farebbero un
+    # secondo accesso che chiude la sessione della prima.
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900})
 
     def apri(pg):
         pg.wait_for_selector('.accesso-scena')
@@ -50,6 +56,15 @@ with sync_playwright() as p:
     def segmento(pg, testo):
         return pg.locator('.segmenti [role=tab]', has_text=testo).first
 
+    def scegli_segmento(pg, testo):
+        segm.scegli(pg, testo, SEG)
+
+    def nseg(pg, testo):
+        return segm.numero(pg, testo, SEG)
+
+    def seg_scelto(pg, testo):
+        return segm.scelta(pg, testo, SEG)
+
     def attesa_barra(pg, timeout=30000):
         pg.wait_for_selector('.aggiornamenti', timeout=timeout)
         return pg.locator('.aggiornamenti')
@@ -64,8 +79,8 @@ with sync_playwright() as p:
                 return True
         return False
 
-    pgA = b.new_page(viewport={'width': 1440, 'height': 900})
-    pgB = b.new_page(viewport={'width': 1440, 'height': 900})
+    pgA = ctx.new_page()
+    pgB = ctx.new_page()
     for pg in (pgA, pgB):
         pg.on('pageerror', lambda e: errori.append(str(e)))
     entra(pgA, S + '-ammi')
@@ -95,9 +110,9 @@ with sync_playwright() as p:
     pgA.unroute('**/api/eventi/flusso', finto_502)
 
     # scheda A: la lista con il filtro "Attesa fattura" (una pratica confermata)
-    segmento(pgA, 'Attesa fattura').click(); pgA.wait_for_timeout(700); quieta(pgA)
-    conta = numero(segmento(pgA, 'Attesa fattura').locator('.n').inner_text())
-    ok(conta > 0, 'Pratiche con il filtro Attesa fattura: %d' % conta)
+    scegli_segmento(pgA, 'Attesa fattura'); pgA.wait_for_timeout(700); quieta(pgA)
+    conta = nseg(pgA, 'Attesa fattura')
+    ok(conta is not None and conta > 0, 'Pratiche con il filtro Attesa fattura: %d' % (conta or 0))
     righe_prima = pgA.locator('.dt tbody tr').count()
     riga1 = pgA.locator('.dt tbody tr').first.inner_text()
     ok(righe_prima > 0, 'righe in elenco: %d' % righe_prima)
@@ -110,6 +125,12 @@ with sync_playwright() as p:
     # scheda B: una scrittura vera (fattura di prova), poi si toglie
     pgB.goto(BASE + '/pratiche/' + pratica['id']); pgB.wait_for_load_state('networkidle'); pgB.wait_for_selector('.schede-barra')
     pgB.click('button:has-text("Registra fattura")')
+    # D-186: la finestra apre sulla coda se c'è un documento compatibile; si passa a mano.
+    mano_b = pgB.locator('.velo .modale button:has-text("Inserisci a mano")')
+    try:
+        mano_b.wait_for(timeout=15000); mano_b.click()
+    except Exception:
+        pass
     pgB.wait_for_selector('.velo #c-numero')
     pgB.fill('.velo #c-numero', NUMERO)
     pgB.fill('.velo #c-importo', '100')
@@ -122,8 +143,8 @@ with sync_playwright() as p:
     barra = attesa_barra(pgA)
     testo_barra = piatto(barra.inner_text())
     ok('Ci sono aggiornamenti' in testo_barra and 'Aggiorna' in testo_barra, 'barra «Ci sono aggiornamenti · Aggiorna»')
-    ok(not segmento(pgA, 'Attesa fattura').locator('.n').inner_text().strip() == str(conta),
-       'contatore del segmento aggiornato (%s -> %s)' % (conta, segmento(pgA, 'Attesa fattura').locator('.n').inner_text()))
+    ok(nseg(pgA, 'Attesa fattura') != conta,
+       'contatore del segmento aggiornato (%s -> %s)' % (conta, nseg(pgA, 'Attesa fattura')))
     ok(pgA.locator('.dt tbody tr').count() == righe_prima and pratica['numero'] in pgA.locator('.dt tbody tr').first.inner_text(),
        'le righe restano ferme finché non si clicca Aggiorna')
     pgA.screenshot(path=str(USCITA / 'app-eventi-1440.png'))
@@ -138,7 +159,7 @@ with sync_playwright() as p:
     pgA.click('.aggiornamenti button:has-text("Aggiorna")')
     pgA.wait_for_function("!document.querySelector('.aggiornamenti')")
     pgA.wait_for_timeout(700); quieta(pgA)
-    ok(segmento(pgA, 'Attesa fattura').get_attribute('aria-selected') == 'true', 'dopo Aggiorna il filtro è ancora quello')
+    ok(seg_scelto(pgA, 'Attesa fattura'), 'dopo Aggiorna il filtro è ancora quello')
     ok(pgA.locator('.dt tbody tr', has_text=pratica['numero']).count() == 0, 'dopo Aggiorna la pratica fatturata esce dall’elenco')
 
     # pulizia in scheda B: Annulla la fattura di prova (documenti fiscali nella card del Riepilogo)
@@ -160,7 +181,7 @@ with sync_playwright() as p:
     pgA.wait_for_function("!document.querySelector('.aggiornamenti')")
     pgA.wait_for_timeout(700); quieta(pgA)
     ok(pgA.locator('.dt tbody tr', has_text=pratica['numero']).count() == 1, 'dopo la pulizia la pratica torna in elenco con Aggiorna')
-    ok(numero(segmento(pgA, 'Attesa fattura').locator('.n').inner_text()) == conta, 'contatore del segmento tornato a %d' % conta)
+    ok(nseg(pgA, 'Attesa fattura') == conta, 'contatore del segmento tornato a %d' % conta)
 
     # pulizia di sicurezza: se una prova precedente ha lasciato la fattura, la toglie
     ok(not elimina(pgB, pratica['id'], NUMERO), 'pulizia: nessun documento di prova rimasto')

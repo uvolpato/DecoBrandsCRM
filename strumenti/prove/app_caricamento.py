@@ -8,11 +8,13 @@
 # Uso: python strumenti/prove/app_caricamento.py <suffisso> <cartella schermate> [base]
 import sys, pathlib, re, json, time
 from playwright.sync_api import sync_playwright
+import segmenti as segm
 
 S, USCITA = sys.argv[1], pathlib.Path(sys.argv[2])
 BASE = sys.argv[3] if len(sys.argv) > 3 else 'http://localhost:8011'
 PW = 'password-di-prova'
 USCITA.mkdir(parents=True, exist_ok=True)
+SEG = '.filtri > .filtro-slot:nth-child(1) '
 esiti, errori, sessioni = [], [], []
 def ok(c, t): esiti.append(('OK ' if c else 'KO ') + t)
 
@@ -92,7 +94,7 @@ with sync_playwright() as p:
 
     # cambio di filtro con i dati già a schermo: la tabella resta (più tenue), non sparisce
     n0 = pg.locator('.dt tbody tr.cliccabile').count()
-    pg.locator('.segmenti [role=tab]:has-text("Fatturate")').first.click(); pg.wait_for_timeout(300)
+    segm.scegli(pg, 'Fatturate', SEG); pg.wait_for_timeout(300)
     ok(pg.locator('.dt tbody tr').count() > 0 and pg.locator('.dt.in-aggiornamento').count() == 1,
        'cambio di filtro: la tabella resta e si attenua (%d righe prima)' % n0)
     pg.wait_for_selector('.dt tbody tr.cliccabile'); pg.wait_for_timeout(1400)
