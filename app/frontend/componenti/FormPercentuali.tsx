@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
 import { api } from '@/lib/api';
-import { pct, oggi } from '@/lib/formati';
+import { pct, oggi, DATA_INIZIO_PREDEFINITA } from '@/lib/formati';
 import { Modale } from './Modale';
 import { avviso } from './Piccoli';
 import { SagomaCorpo, useSagome } from './Sagoma';
@@ -73,6 +73,9 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
       if (!vivo) return;
       if (!r.ok) { setErrore(r.messaggio); return; }
       setPercentuali(r.dati);
+      // D-251 §19: la prima versione di un mandante senza percentuali parte dal 01/01/2020 (non da oggi
+      // né dalla data dell'ordine): così copre anche gli ordini inseriti prima delle agenzie.
+      if (!scaglione && r.dati.versioni.length === 0) setDal(DATA_INIZIO_PREDEFINITA);
     });
     return () => { vivo = false; };
   }, [idFornitore, linea]);

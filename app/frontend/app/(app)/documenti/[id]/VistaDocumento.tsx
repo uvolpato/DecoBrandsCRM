@@ -654,7 +654,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
       <FormAgenzia
         cliente={{ id: am.cliente_id, nome: am.cliente }}
         fornitoreFisso={{ id: am.mandante_id, nome: am.fornitore ?? doc.fornitore?.nome ?? 'Mandante' }}
-        iniziali={{ codice_cliente_fornitore: am.codice_cliente, valido_dal: am.data }}
+        iniziali={{ codice_cliente_fornitore: am.codice_cliente }}
         onSalvata={async () => { await carica(); onFatto?.(); }}
         onChiudi={chiudi}
       />,
@@ -1133,7 +1133,7 @@ function ApriPratica({ id, t, clienteIniziale, pivaDaSalvare, onChiudi, onFatto 
       <FormAgenzia
         cliente={{ id: agenzia.cliente_id, nome: agenzia.cliente }}
         fornitoreFisso={{ id: agenzia.mandante_id, nome: agenzia.fornitore }}
-        iniziali={{ codice_cliente_fornitore: t.codice_cliente, valido_dal: t.data }}
+        iniziali={{ codice_cliente_fornitore: t.codice_cliente }}
         bloccati={['cliente', 'fornitore', 'codice']}
         onSalvata={() => { setAgenzia(null); setManca(null); onFatto?.(); }}
         onChiudi={() => setAgenzia(null)}

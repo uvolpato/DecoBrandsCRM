@@ -18,6 +18,9 @@ export const data = (iso?: string | null) => { if (!iso) return '—'; const [a,
 /** Una data come aaaa-mm-gg in ora italiana (Europe/Rome): un solo punto per «oggi»/«domani» (D-181). */
 export const giornoRoma = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 export const oggi = () => giornoRoma(new Date());
+/** D-251 §19: agenzia nuova e prima versione delle percentuali partono da qui, non da oggi:
+ *  dopo l'import le agenzie si inseriscono a posteriori e una data recente lascerebbe scoperti gli ordini vecchi. */
+export const DATA_INIZIO_PREDEFINITA = '2020-01-01';
 export const domani = () => giornoRoma(new Date(Date.now() + 86_400_000));
 /** Classe del segno di un importo: negativo in rosso, positivo in verde (CRM.classeSegno). */
 export const classeSegno = (n: number) => (n > 0.004 ? 'positivo' : n < -0.004 ? 'negativo' : '');

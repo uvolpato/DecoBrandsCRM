@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { mandante, subagente } from '@/lib/entita';
-import { oggi } from '@/lib/formati';
+import { DATA_INIZIO_PREDEFINITA } from '@/lib/formati';
 import type { CampoProps } from './Campo';
 import { FormModal } from './FormModal';
 import { Conferma, Modale } from './Modale';
@@ -12,8 +12,8 @@ import { SagomaCorpo, useSagome } from './Sagoma';
 import { usePuo } from './Utente';
 
 // Finestra dell'agenzia (interscambio) condivisa fra Clienti e Documenti (F2-A5, D-106): nuovo o
-// modifica, con il fornitore fisso facoltativo (dal documento) e i valori iniziali (codice cliente,
-// data). I messaggi d'errore sono quelli del server. L'eliminazione resta in Clienti.
+// modifica, con il fornitore fisso facoltativo (dal documento) e i valori iniziali (codice cliente).
+// I messaggi d'errore sono quelli del server. L'eliminazione resta in Clienti.
 
 export interface Agenzia {
   id: string;
@@ -55,7 +55,7 @@ export interface FormAgenziaProps {
   agenzia?: Agenzia | null; // null = nuova
   linea?: string; // D-226 §19: il legame vale per una linea (Rappresentanza se assente)
   fornitoreFisso?: { id: string; nome: string } | null; // dal documento: il fornitore non si cambia
-  iniziali?: { codice_cliente_fornitore?: string | null; valido_dal?: string | null };
+  iniziali?: { codice_cliente_fornitore?: string | null };
   // D-158: campi non modificabili (dal documento); il cliente è già fisso per rotta, il fornitore via fornitoreFisso
   bloccati?: ('cliente' | 'fornitore' | 'codice')[];
   onSalvata: () => void | Promise<void>;
@@ -156,7 +156,8 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
       { nome: 'sconto', etichetta: 'Sconto %', tipo: 'testo', valore: agenzia ? String(agenzia.sconto) : pro ? String(pro.sconto_1) : '0', aiuto: aiutoSconto },
       { nome: 'pct_subagente', etichetta: 'Al subagente per questo cliente %', tipo: 'testo', valore: agenzia ? (agenzia.pct_subagente === null ? '' : String(agenzia.pct_subagente)) : '', aiuto: 'Vuoto = lo scaglione del mandante.' },
       { nome: 'regola_mensile', etichetta: 'Provvigione al subagente', tipo: 'select', valore: agenzia?.regola_mensile ?? '', opzioni: [{ value: '', label: 'Su ogni fattura' }, { value: 'prima', label: 'Una fattura al mese: la prima' }, { value: 'piu_alta', label: 'Una fattura al mese: la più alta' }] },
-      { nome: 'valido_dal', etichetta: 'Valido dal', tipo: 'data', valore: agenzia?.valido_dal ?? iniziali?.valido_dal ?? oggi() },
+      // D-251 §19: per una agenzia nuova vale sempre 01/01/2020, anche se la finestra si apre da un documento
+      { nome: 'valido_dal', etichetta: 'Valido dal', tipo: 'data', valore: agenzia?.valido_dal ?? DATA_INIZIO_PREDEFINITA },
       { nome: 'valido_al', etichetta: 'Valido al (vuoto = oggi)', tipo: 'data', valore: agenzia?.valido_al ?? '' },
     ]);
   }, [fornitori, subagenti, agenzia, fornitoreFisso, iniziali, sconti, fornitoreScelto, subagenteScelto, resp, legame, bloccati]);

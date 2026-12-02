@@ -213,7 +213,7 @@ try:
         # D-106: documento senza agenzia → pillola in lista → Configura l'agenzia → il documento si registra
         pg.reload(); pg.wait_for_selector('.selezionabile a')
         # ripetibile: l'agenzia creata qui sotto resta nel database; un giro dopo la stessa coppia ce l'ha
-        # già e il server rifiuta. Si tolgono quelle del 15/09/2026 (la data del documento di prova).
+        # già e il server rifiuta. Si tolgono quelle del 15/09/2026 (la data a cui si sposta l'agenzia, D-251).
         togl = pg.evaluate("""async (nome) => {
           const io = await (await fetch('/api/accesso/io')).json();
           const el = await (await fetch('/api/documenti?stato=aperte&pagina=1&per_pagina=200')).json();
@@ -247,10 +247,12 @@ try:
         pg.click('button:has-text("Configura l’agenzia")'); pg.wait_for_selector('.velo .modale')
         ok(pg.locator('.velo input[name=mandante_id]').get_attribute('disabled') is not None, 'finestra: fornitore fisso (disabilitato)')
         ok('Nuova agenzia per ' in testo(pg, '.velo .modale-testa'), 'finestra: cliente fisso nel titolo')
-        ok(pg.input_value('.velo input[name=valido_dal]') == '2026-09-15', 'finestra: «Valido dal» = data del documento')
+        ok(pg.input_value('.velo input[name=valido_dal]') == '2020-01-01', 'finestra: «Valido dal» = 01/01/2020 anche da un documento (D-251)')
         ok(pg.input_value('.velo input[name=subagente_id]') == '', 'finestra: subagente vuoto da scegliere (D-134, mai il primo dell’elenco)')
         s_, sid = scegli(pg, 'subagente_id', 'Nis')
         ok('Nista' in s_ and sid.isdigit(), 'subagente scelto dal menu: %s (id %s)' % (s_, sid))
+        # D-251: 01/01/2020 cade in un periodo già chiuso di questo mandante: si sposta alla data del documento
+        pg.fill('#c-valido_dal', '2026-09-15')
         pg.click('.velo .modale-piede button:has-text("Crea")')
         pg.wait_for_selector('.avviso:has-text("Agenzia creata")')
         try:
@@ -776,7 +778,7 @@ try:
         ok(pgA.locator('.velo input[name=mandante_id]').get_attribute('disabled') is not None, 'D-158: fornitore bloccato')
         ok(pgA.locator('.velo input[name=codice_cliente_fornitore]').get_attribute('disabled') is not None, 'D-158: codice cliente bloccato')
         ok(pgA.input_value('.velo input[name=codice_cliente_fornitore]') == '45172', 'D-158: codice cliente precompilato dal documento')
-        ok(pgA.input_value('.velo input[name=valido_dal]') == '2026-09-15', 'D-158: «Valido dal» = data dell’ordine')
+        ok(pgA.input_value('.velo input[name=valido_dal]') == '2020-01-01', 'D-158/D-251: «Valido dal» = 01/01/2020, non la data dell’ordine')
         s_apri, sid_apri = scegli(pgA, 'subagente_id', 'Bastasin')
         ok('Bastasin' in s_apri and sid_apri.isdigit(), 'D-158: subagente scelto: %s (id %s)' % (s_apri, sid_apri))
         pgA.click('.velo .modale-piede button:has-text("Crea")')
@@ -890,8 +892,8 @@ try:
         pgSC.screenshot(path=str(USCITA / 'app-documento-scaglione-mancante-1440.png'))
         pgSC.locator('.velo button:has-text("Configura le percentuali")').click()
         pgSC.wait_for_selector('.velo .modale:has-text("Nuovo scaglione di")')
-        ok(pgSC.input_value('.velo input[name=valido_dal]') == '2026-09-15' and pgSC.locator('.velo input[name=valido_dal]').get_attribute('disabled') is None,
-           'D-162: «Valide dal» = data dell’ordine, proposta e modificabile (D-246)')
+        ok(pgSC.input_value('.velo input[name=valido_dal]') == '2020-01-01' and pgSC.locator('.velo input[name=valido_dal]').get_attribute('disabled') is None,
+           'D-162/D-251: prima versione (nessuna precedente): «Valide dal» = 01/01/2020, modificabile')
         ok(pgSC.input_value('.velo input[name=sconto_min]') == '0' and pgSC.locator('.velo input[name=sconto_min]').get_attribute('disabled') is not None,
            'D-162: sconto dell’agenzia proposto e fisso')
         pgSC.fill('#c-agente', '10'); pgSC.fill('#c-sub', '5')

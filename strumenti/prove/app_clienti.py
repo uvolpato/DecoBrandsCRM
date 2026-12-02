@@ -155,6 +155,8 @@ with sync_playwright() as p:
     # 15/11/2026: Valido dal e Valido al sono campi data (selettore nativo)
     ok(pg.locator('#c-valido_dal[type=date]').count() == 1 and pg.locator('#c-valido_al[type=date]').count() == 1,
        'valido dal e valido al: campi data con selettore')
+    # D-251: l'agenzia nuova parte dal 01/01/2020, non da oggi
+    ok(pg.input_value('#c-valido_dal') == '2020-01-01', 'agenzia nuova dalla scheda cliente: «Valido dal» = 01/01/2020')
     ok(pg.locator('#c-pct_subagente:not([disabled])').count() == 1 and pg.locator('#c-regola_mensile:not([disabled])').count() == 1, 'responsabile: percentuale e regola del subagente attive')
     pg.fill('#c-codice_cliente_fornitore', 'T' + RUN); pg.fill('#c-sconto', '5'); pg.fill('#c-valido_dal', D1); pg.fill('#c-valido_al', A1)
     prima_post = len(post_agenzie)
