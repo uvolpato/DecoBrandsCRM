@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { mandante, subagente } from '@/lib/entita';
@@ -63,6 +64,7 @@ export interface FormAgenziaProps {
 }
 
 export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = null, iniziali, bloccati, onSalvata, onChiudi }: FormAgenziaProps) {
+  const router = useRouter();
   const resp = usePuo()('dati.condizioni');
   const [fornitori, setFornitori] = useState<Fornitore[] | null>(null);
   const [subagenti, setSubagenti] = useState<Subagente[] | null>(null);
@@ -145,7 +147,7 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
     const scaglioniScelti = sconti.get(fornitoreScelto) ?? [];
     const aiutoSconto: ReactNode = fornitoreScelto
       ? <Link href={'/mandanti/' + fornitoreScelto + '?scheda=percentuali'} title="Apri le percentuali del mandante"
-          onClick={async (e) => { e.preventDefault(); if (await linkConferma()) window.location.assign('/mandanti/' + fornitoreScelto + '?scheda=percentuali'); }}>
+          onClick={async (e) => { e.preventDefault(); if (await linkConferma()) router.push('/mandanti/' + fornitoreScelto + '?scheda=percentuali'); }}>
         {scaglioniScelti.length ? 'Scaglioni in vigore: ' + scaglioniScelti.join(' · ') + ' %' : 'Nessuno scaglione in vigore'}
       </Link>
       : null;

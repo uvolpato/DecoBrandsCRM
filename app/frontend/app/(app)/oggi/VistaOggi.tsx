@@ -47,6 +47,7 @@ export function VistaOggi() {
   const [dati, setDati] = useState<Dati | null>(null);
   const [inAttesa, setInAttesa] = useState<Dati | null>(null);
   const [errore, setErrore] = useState('');
+  const [tentativo, setTentativo] = useState(0); // D-252 §19: Riprova rilancia la richiesta, non ricarica la pagina
   const [filtro, setFiltro] = useState<string | null>(null);
   const [finestra, setFinestra] = useState<ReactNode>(null);
   const [caricando, setCaricando] = useState(true);
@@ -65,12 +66,12 @@ export function VistaOggi() {
       if (r.ok) { setDati(r.dati); setErrore(''); } else { setErrore(r.messaggio); avviso(r.messaggio, true); }
     });
     return () => { vivo = false; };
-  }, [linea]);
+  }, [linea, tentativo]);
 
   // D-23: riquadri, scadenze, operazioni e trimestre subito; i gruppi restano finché non si clicca
   const ricaricaSilenziosa = () => {
     if (!dati) return;
-    void api<Dati>('oggi?linea=' + linea, undefined, undefined, { automatico: true }).then((r) => {
+    return api<Dati>('oggi?linea=' + linea, undefined, undefined, { automatico: true }).then((r) => {
       if (!r.ok) return;
       setDati((d) => d && {
         ...d, riquadri: r.dati.riquadri, scadenze: r.dati.scadenze, operazioni: r.dati.operazioni,
@@ -115,7 +116,7 @@ export function VistaOggi() {
     return (
       <Pagina titolo="Oggi" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}>
         {errore
-          ? <Pannello><div className="vuoto"><b>Oggi non caricato</b>{errore} <button type="button" className="btn sec piccolo" onClick={() => location.reload()}>Riprova</button></div></Pannello>
+          ? <Pannello><div className="vuoto"><b>Oggi non caricato</b>{errore} <button type="button" className="btn sec piccolo" onClick={() => { setErrore(''); setTentativo((t) => t + 1); }}>Riprova</button></div></Pannello>
           : sagome && (
             <div className="pila riempi" aria-busy="true">
               <SagomaRiquadri n={4} />

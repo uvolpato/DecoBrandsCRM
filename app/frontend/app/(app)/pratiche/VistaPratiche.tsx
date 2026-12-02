@@ -108,7 +108,7 @@ export function VistaPratiche() {
   // aggiornamenti dal server (F4-A6, D-23): contatori subito, righe ferme; se sono cambiate compare la barra
   const ricaricaSilenziosa = () => {
     if (!dati) return;
-    void api<Risposta>('pratiche?' + parametri().toString(), undefined, undefined, { automatico: true }).then((r) => {
+    return api<Risposta>('pratiche?' + parametri().toString(), undefined, undefined, { automatico: true }).then((r) => {
       if (!r.ok) return;
       setDati((d) => (d ? { ...d, conteggi: r.dati.conteggi, totali: r.dati.totali } : d));
       setInAttesa(JSON.stringify(dati.righe) === JSON.stringify(r.dati.righe) ? null : r.dati);

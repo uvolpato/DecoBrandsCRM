@@ -275,16 +275,16 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   // D-248 §19: aggiornamento dal vivo del documento aperto. Con una finestra aperta (Correggi, …) non si
   // toccano i campi: si mostra «Aggiornato da <nome>» e la pagina si aggiorna alla chiusura della finestra.
   const [avvisoAggiornato, setAvvisoAggiornato] = useState<string | null>(null);
-  useAggiorna(() => {
-    void api<Dettaglio>('documenti/' + id + (filtro ? '?filtro=' + filtro : ''), undefined, undefined, { automatico: true }).then((r) => {
+  useAggiorna(() =>
+    api<Dettaglio>('documenti/' + id + (filtro ? '?filtro=' + filtro : ''), undefined, undefined, { automatico: true }).then((r) => {
       if (!r.ok) return;
       if (finestra) {
         if (r.dati.aggiornato_il !== d?.aggiornato_il) setAvvisoAggiornato(r.dati.aggiornato_da?.nome ?? 'un altro utente');
         return;
       }
       setD(r.dati);
-    });
-  });
+    }),
+  );
 
   /** Cambia il filtro delle pratiche suggerite: ricarica dal server, la lista resta più tenue (D-59). */
   const cambiaFiltro = (v: string) => {

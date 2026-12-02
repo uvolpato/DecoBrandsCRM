@@ -193,7 +193,7 @@ export function VistaPratica({ id }: { id: string }) {
 
   useEffect(() => { void carica(); }, [carica]);
   // D-248 §19: aggiornamento dal vivo; con una finestra aperta non si toccano i campi
-  useAggiorna(() => { if (!finestra) void carica(); });
+  useAggiorna(() => { if (!finestra) return carica(); });
 
   const chiudi = () => setFinestra(null);
   const salvato = async (f: Fiscali, testo: string) => {

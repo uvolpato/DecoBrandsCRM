@@ -48,8 +48,10 @@ function GuscioInterno({ children }: { children: ReactNode }) {
       if (!vivo) return;
       if (!r.ok) {
         // il 401 lo porta all'accesso lib/api.ts (sessione scaduta o assente); gli altri errori (server
-        // giù, 5xx) mostrano una pagina scura con Riprova, mai uno schermo bianco (A5-14)
-        if (r.stato !== 401) setErrore(r.messaggio);
+        // giù, 5xx) mostrano una pagina scura con Riprova, mai uno schermo bianco (A5-14). Solo al primo
+        // caricamento (io ancora vuoto): a sessione già aperta un errore temporaneo di /accesso/io al
+        // cambio pagina non svuota il guscio né ricarica niente, la pagina resta (D-252 §19).
+        if (r.stato !== 401 && !io) setErrore(r.messaggio);
         return;
       }
       setErrore(null);

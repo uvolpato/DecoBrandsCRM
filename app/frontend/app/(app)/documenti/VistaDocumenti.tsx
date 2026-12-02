@@ -96,9 +96,9 @@ export function VistaDocumenti() {
   }, [versione, parametri]);
 
   // D-248 §19: aggiornamento dal vivo, silenzioso (senza sagome), ogni ~10 s con la scheda visibile
-  useAggiorna(() => {
-    void api<Risposta>(parametri(), undefined, undefined, { automatico: true }).then((r) => { if (r.ok) setDati(r.dati); });
-  });
+  useAggiorna(() =>
+    api<Risposta>(parametri(), undefined, undefined, { automatico: true }).then((r) => { if (r.ok) setDati(r.dati); }),
+  );
 
   // nuovi documenti dal server (SSE, §16.4.2): aggiorna solo elenco e conteggi, senza sagome
   useEffect(() => {
