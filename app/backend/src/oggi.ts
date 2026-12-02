@@ -127,9 +127,8 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false,
   const clientiPagamenti = new Set(pagamenti.map((p) => p.cliente_id)).size;
   const piuVecchia = (xs: { giorni: number }[]) => Math.max(0, ...xs.map((x) => x.giorni));
   const a = Number(oggi.slice(0, 4)), t = trimestre(oggi);
-  // shortcut: `liquidazione` ricarica i dati per non duplicare lo stato del trimestre; con molti dati
-  // si potrà passargli la stessa `S`
-  const liquid = await liquidazione(db, a, t, oggi, linea);
+  // stessa `S` già caricata: il trimestre di Oggi non ricarica tutto il database a ogni richiesta
+  const liquid = await liquidazione(db, a, t, oggi, linea, S);
   const atteso = analisiTrimestre(S, a, t).totale.prese;
   const riconosciuto = S.bollettini
     .filter((b) => b.anno === a && Math.floor((b.mese - 1) / 3) + 1 === t)

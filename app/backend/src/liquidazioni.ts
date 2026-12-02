@@ -110,9 +110,10 @@ function rigaDocumento(S: Dati, r: Riga, chiusa: boolean) {
   };
 }
 
-/** Pagina della liquidazione di un trimestre; esportata per le prove. */
-export async function liquidazione(db: Db, a: number, t: number, oggi?: string, linea: Linea = LINEA_RAPPRESENTANZA) {
-  const [S, chiuse] = await Promise.all([caricaDati(db, oggi, linea), chiuseDellAnno(db, a, linea)]);
+/** Pagina della liquidazione di un trimestre; esportata per le prove. `dati` evita di ricaricare tutto
+ *  il database quando chi chiama ha già `caricaDati` (calcolaOggi: il trimestre di Oggi non paga due volte). */
+export async function liquidazione(db: Db, a: number, t: number, oggi?: string, linea: Linea = LINEA_RAPPRESENTANZA, dati?: Dati) {
+  const [S, chiuse] = await Promise.all([dati ?? caricaDati(db, oggi, linea), chiuseDellAnno(db, a, linea)]);
   const chiusa = (q: number) => chiuse.find((l) => l.trimestre === q);
   const calcolo = new Map<number, Righe>(); // un trimestre aperto si calcola una volta sola
   const righe = (q: number) => calcolo.get(q) ?? calcolo.set(q, righeLiquidazione(S, a, q)).get(q)!;
