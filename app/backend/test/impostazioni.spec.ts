@@ -121,10 +121,10 @@ describe('F5-A6 rotte delle impostazioni', () => {
     }
   });
 
-  it('GET: sei sezioni in ordine, metadati, password solo impostata, nessun valore cifrato', async () => {
+  it('GET: sette sezioni in ordine, metadati, password solo impostata, nessun valore cifrato', async () => {
     const r = await ammi.get('/api/impostazioni').expect(200);
     const sezioni = r.body.sezioni as { chiave: string; titolo: string; sotto: string; campi: { nome: string; tipo: string; etichetta: string; valore: unknown; impostata?: boolean }[] }[];
-    expect(sezioni.map((s) => s.chiave)).toEqual(['azienda', 'casella', 'lettura', 'posta', 'integra', 'conservazione']);
+    expect(sezioni.map((s) => s.chiave)).toEqual(['azienda', 'casella', 'lettura', 'posta', 'integra', 'conservazione', 'imprevisti']);
     const casella = sezioni.find((s) => s.chiave === 'casella')!;
     const password = casella.campi.find((c) => c.nome === 'password')!;
     expect(password).toMatchObject({ tipo: 'password', valore: null, impostata: true });

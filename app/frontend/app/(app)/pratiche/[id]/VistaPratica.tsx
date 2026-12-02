@@ -17,6 +17,7 @@ import { Sagoma, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
 import { SollecitiConferme, SollecitiPagamento } from '@/componenti/Solleciti';
 import { usePuo, useUtente } from '@/componenti/Utente';
+import { useImprevisti } from '@/componenti/Imprevisti';
 import { ConsultaDocumenti, VersioniPrecedenti, type VersioneDoc } from '@/componenti/ConsultaDocumenti';
 import { Copiabile } from '@/componenti/Copiabile';
 import { api, caricaPdf } from '@/lib/api';
@@ -163,6 +164,7 @@ interface NotaPratica {
 export function VistaPratica({ id }: { id: string }) {
   const puo = usePuo();
   const utente = useUtente();
+  const { segnala } = useImprevisti();
   const router = useRouter();
   const cerca = useSearchParams();
   const vistaSola = cerca.get('vista') === 'sola'; // §16.4 §19: pagina aperta in una scheda a parte, senza cornice
@@ -773,6 +775,7 @@ export function VistaPratica({ id }: { id: string }) {
     ...(puoModifica && !d.annullata ? [{ etichetta: 'Annulla la pratica', icona: 'chiudi', variante: 'sec' as const, consentito: true, onClick: annullaPratica }] : []),
     ...(puoModifica && !d.annullata && (utente.ruolo === 'amministratore' || utente.ruolo === 'superutente')
       ? [{ etichetta: 'Elimina la pratica', icona: 'cestino', variante: 'pericolo' as const, consentito: true, onClick: eliminaPratica }] : []),
+    ...(utente.registro_imprevisti ? [{ etichetta: 'Segnala imprevisto', icona: 'avviso' as const, variante: 'sec' as const, onClick: () => segnala('pratica', id), titolo: 'Un problema che non porta a una modifica' }] : []),
   ];
 
   // D-180 §19: tutti gli ordini della pratica, dalla fase «Ordini» del server (la testata ne dava uno solo);
@@ -1092,6 +1095,7 @@ function SpostaDocumento({ pratica, fornitore, documento, onChiudi, onFatto }: {
   onChiudi: () => void; onFatto: (testo: string) => void | Promise<void>;
 }) {
   const id = useId();
+  const { chiedi } = useImprevisti();
   const [scelta, setScelta] = useState('');
   const [errore, setErrore] = useState('');
   const [attesa, setAttesa] = useState(false);
@@ -1102,8 +1106,9 @@ function SpostaDocumento({ pratica, fornitore, documento, onChiudi, onFatto }: {
     setErrore('');
     setAttesa(true);
     try {
-      const r = await api('pratiche/' + pratica + '/documenti/' + documento.id + '/sposta', { pratica_id: Number(scelta) });
+      const r = await api<{ registro_id?: string }>('pratiche/' + pratica + '/documenti/' + documento.id + '/sposta', { pratica_id: Number(scelta) });
       if (!r.ok) { setErrore(r.messaggio); return; } // D-60: il 409 del server (liquidato, bollettino, unico ordine, …) si legge qui
+      if (r.dati?.registro_id) chiedi(r.dati.registro_id, 'documento', documento.id); // D-254 §19
       await onFatto('Documento spostato');
     } finally {
       setAttesa(false);

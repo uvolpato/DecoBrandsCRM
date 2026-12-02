@@ -16,7 +16,8 @@ import { Nota, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, quando, Stato, type Variante } from '@/componenti/Piccoli';
 import { Sagoma, useSagome } from '@/componenti/Sagoma';
 import { Schede, type Scheda } from '@/componenti/Schede';
-import { usePuo } from '@/componenti/Utente';
+import { usePuo, useUtente } from '@/componenti/Utente';
+import { useImprevisti } from '@/componenti/Imprevisti';
 import { PdfEvidenziato } from '@/componenti/PdfEvidenziato';
 import { Copiabile } from '@/componenti/Copiabile';
 import { useAggiorna } from '@/lib/aggiorna';
@@ -231,6 +232,8 @@ function EsitoCodiceCliente({ esito, codice }: { esito?: Dettaglio['codice_clien
 export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?: () => void; aggiorna?: number }) {
   const router = useRouter();
   const puo = usePuo();
+  const io = useUtente();
+  const { chiedi, segnala } = useImprevisti();
   const puoModifica = puo('provvigioni.modifica');
   const puoImporta = puo('dati.importa');
   const puoAgenzia = puo('dati.modifica'); // D-106: l'agenzia si salva con `dati.modifica`
@@ -308,11 +311,12 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   }, [d]);
 
   const chiudi = () => { setFinestra(null); setAvvisoAggiornato(null); };
-  const salvato = (x: Dettaglio) => {
+  const salvato = (x: Dettaglio & { registro_id?: string }) => {
     const n = punti(x);
     chiudi();
     onFatto?.();
     avviso(n ? `Dati salvati: restano ${n} ${n === 1 ? 'punto' : 'punti'} da controllare` : 'Dati salvati: lettura controllata, l’abbinamento è ricalcolato');
+    if (x.registro_id) chiedi(x.registro_id, 'documento', id); // D-254 §19
     void carica(); // D-178: ricarica col filtro corrente, non con quello predefinito della risposta
   };
 
@@ -399,7 +403,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   async function inviaAbbina(corpo: Record<string, unknown>, multi_ordine = false, confermato = false) {
     if (!confermato && !(await chiediAbbina(corpo))) return false;
     const c = multi_ordine ? { ...corpo, multi_ordine: true } : corpo;
-    const r = await api<{ pratica: { id: string; numero: string } }>('documenti/' + id + '/abbina', c);
+    const r = await api<{ pratica: { id: string; numero: string }; registro_id?: string }>('documenti/' + id + '/abbina', c);
     if (!r.ok) {
       // D-123: la stessa fattura su un'altra pratica chiede la conferma multi-ordine
       if (r.stato === 409 && r.messaggio.includes('su più ordini')) {
@@ -413,6 +417,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
       avviso(r.messaggio, true); return false;
     }
     avviso('Documento abbinato alla pratica ' + r.dati.pratica.numero);
+    if (r.dati.registro_id) chiedi(r.dati.registro_id, 'documento', id); // D-254 §19
     router.push('/pratiche/' + r.dati.pratica.id);
     return true;
   }
@@ -535,6 +540,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
           if (!r.ok) return r.messaggio;
           avviso('Documento scartato: lo trovi fra gli scartati');
           onFatto?.();
+          if (r.registro_id) chiedi(r.registro_id, 'documento', id); // D-254 §19
           router.push('/documenti');
         }} />);
   }
@@ -584,6 +590,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso('Documento rimesso in coda: la lettura riparte al prossimo giro');
     onFatto?.();
+    if (r.registro_id) chiedi(r.registro_id, 'documento', id); // D-254 §19
     router.push('/documenti');
   }
 
@@ -600,6 +607,7 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
           if (!r.ok) { avviso(r.messaggio, true); return; }
           avviso('Documento tolto dalla coda: lo trovi fra gli scartati');
           onFatto?.();
+          if (r.registro_id) chiedi(r.registro_id, 'documento', id); // D-254 §19
           router.push('/documenti');
         }} />,
     );
@@ -622,6 +630,11 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     }] : []),
     ...(puoModifica && ['da_controllare', 'errore'].includes(d.stato) ? [{
       etichetta: 'Scarta il documento', variante: 'pericolo' as const, onClick: scarta,
+    }] : []),
+    ...(io.registro_imprevisti ? [{
+      etichetta: 'Segnala imprevisto', icona: 'avviso' as const, variante: 'sec' as const,
+      onClick: () => segnala('documento', id),
+      titolo: 'Un problema che non porta a una modifica',
     }] : []),
   ];
 

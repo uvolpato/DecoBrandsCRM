@@ -118,6 +118,23 @@ Senza `PONTE_URL` la sincronizzazione non parte. Il ponte vero (F0-A8) si prepar
 `stile.css` e `public-sans.css` in `frontend/app/stile/` sono **copie** del prototipo
 (D-24): si cambiano nel prototipo e si ricopiano, mai qui.
 
+## Registro imprevisti (D-254)
+
+Raccoglie per qualche mese i motivi delle correzioni a mano, per scegliere poi i casi da affidare a
+un agente (§18). **È spento per default.**
+
+- **Accenderlo**: in *Impostazioni → Registro imprevisti* spunta «Raccogli i motivi delle correzioni a
+  mano» (solo amministratore); i ruoli a cui si chiede sono Utenti e Amministratori (il superutente è
+  sempre incluso). Da quel momento, dopo una correzione a mano compare il pannello «Perché questa
+  modifica?» e nelle pagine Documento, Pratica, Bollettino e Oggi compare «Segnala imprevisto»; in
+  *Registro → Imprevisti* si consultano e si esportano i motivi.
+- **Spegnerlo**: togli la spunta, oppure metti `FEATURE_REGISTRO_IMPREVISTI=off` nel `.env` del backend
+  (vince su tutto; `on` forza l'accensione; non impostata vale l'impostazione dell'app). Spento: nessun
+  pannello, nessun pulsante, nessuna scrittura né query in più; le API rispondono 404.
+- **Conservazione**: `conservazione.imprevisti_mesi` (12 di default) nella pulizia notturna, prima del
+  registro.
+
+
 ## Avvio in esercizio (senza Docker, F7-A2)
 
 Serve PostgreSQL, Node 24, LibreOffice (PDF delle liquidazioni/Analisi e conversione degli Excel

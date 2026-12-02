@@ -10,8 +10,7 @@ import type { Request } from 'express';
 import type { Prisma, utenti } from '@prisma/client';
 import { cifra, MASSIMO, MINIMO, verifica } from './password';
 import { invia, messaggioLinkReset } from './posta';
-import { righePagina } from './impostazioni';
-import { PrismaService } from './prisma.service';
+import { righePagina, statoImprevisti } from './impostazioni';import { PrismaService } from './prisma.service';
 import { Contesto, logEvent, logEventSicuro } from './registro';
 
 // Accesso e permessi (§3.3, §8.3, D-38, D-39).
@@ -291,6 +290,7 @@ export class AccessoController {
       righe_pagina: await righePagina(this.db), // §7.15: righe per pagina nelle tabelle
       ingressi: ingressiDi(u.ingressi, u.ruolo, req.livelli ?? {}), // D-88: solo quelle ancora ammesse
       timeout_minuti: timeoutMinuti(),
+      registro_imprevisti: (await statoImprevisti(this.db, u.ruolo)) === 'on', // D-254 §19
     };
   }
 

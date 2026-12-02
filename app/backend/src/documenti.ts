@@ -838,14 +838,14 @@ export function estraiNumeroOrdine(testo: string): string | null {
  *  `in_coda` (tentativi azzerati), chiude `lettura.fallita` e scrive l'evento come la rotta. È la
  *  stessa funzione della rotta `POST /documenti/:id/rileggi`; la usa anche il comando di servizio
  *  `rileggi:mirata` (nessuna logica nuova). */
-export async function rileggiDocumento(db: PrismaClient | Tx, id: bigint, ctx: Contesto = {}): Promise<void> {
-  await db.$transaction(async (tx) => {
+export async function rileggiDocumento(db: PrismaClient | Tx, id: bigint, ctx: Contesto = {}): Promise<{ id: bigint }> {
+  return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${id} FOR UPDATE`;
     const d = await tx.documenti_in_arrivo.findUnique({ where: { id } });
     if (!d) throw new NotFoundException('Documento non trovato');
     if (d.stato !== 'errore' && d.stato !== 'da_controllare') throw new ConflictException('Solo un documento in errore o da controllare si può rileggere');
     await tx.documenti_in_arrivo.update({ where: { id }, data: { stato: 'in_coda', tentativi: 0, errore: null } });
-    await logEvent(tx, {
+    const ev = await logEvent(tx, {
       tipo: 'documento', azione: 'update', entita: 'documento', entita_id: id, esito: 'successo',
       dettaglio: {
         etichetta: d.file_nome, documento_id: String(id), pratica_id: null,
@@ -853,6 +853,7 @@ export async function rileggiDocumento(db: PrismaClient | Tx, id: bigint, ctx: C
       },
     }, ctx);
     await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(id));
+    return { id: ev.id };
   });
 }
 
@@ -1364,7 +1365,7 @@ export class DocumentiController {
         const codiceLetto = testoO('codice_cliente' in testata ? testata.codice_cliente : (campoCodice?.valore_finale ?? campoCodice?.valore_letto));
         if (codiceLetto) await scriviCodiceCliente(tx, mandante_id, BigInt(cid), codiceLetto, ctx);
       }
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
         dettaglio: {
           etichetta: d.file_nome, documento_id: String(did), pratica_id: null,
@@ -1372,7 +1373,7 @@ export class DocumentiController {
           prima: { livello: livelloPrima, note: d.note ?? null }, dopo: { livello: val.livello, note },
         },
       }, ctx);
-      return dettaglioDocumento(tx, did);
+      return { ...(await dettaglioDocumento(tx, did)), registro_id: String(ev.id) };
     });
   }
 
@@ -1381,10 +1382,10 @@ export class DocumentiController {
   @Post(':id/scarta')
   @HttpCode(204)
   @Richiede('provvigioni.modifica')
-  async scarta(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: ScartaDocumento) {
+  async scarta(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: ScartaDocumento, @Res({ passthrough: true }) res: Response) {
     const ctx = contesto(req);
     const did = BigInt(id);
-    await this.db.$transaction(async (tx) => {
+    const ev = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${did} FOR UPDATE`;
       const d = await tx.documenti_in_arrivo.findUnique({ where: { id: did } });
       if (!d) throw new NotFoundException('Documento non trovato');
@@ -1399,7 +1400,7 @@ export class DocumentiController {
         data: { stato: 'scartato', scartato_il: new Date(), scartato_da: ctx.utente_id ?? null, motivo_scarto: b.motivo, nota_scarto: nota },
       });
       // il catalogo §15.2.4 non ha un codice per lo scarto: si usa documento/update (D-72)
-      await logEvent(tx, {
+      const e = await logEvent(tx, {
         tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
         dettaglio: {
           etichetta: d.file_nome, documento_id: String(did), stato: 'scartato', motivo: b.motivo, nota,
@@ -1408,7 +1409,9 @@ export class DocumentiController {
       }, ctx);
       // §7.14.3: l'anomalia della lettura si chiude quando il documento è scartato
       await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(did));
+      return e;
     });
+    res.set('X-Registro-Id', String(ev.id)); // D-254 §19
   }
 
   /** Riprova la lettura (A4-01, §7.9, D-170): da `errore` (servizio sistemato) o da `da_controllare`
@@ -1417,8 +1420,9 @@ export class DocumentiController {
   @Post(':id/rileggi')
   @HttpCode(204)
   @Richiede('provvigioni.modifica')
-  async rileggi(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    await rileggiDocumento(this.db, BigInt(id), contesto(req));
+  async rileggi(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response) {
+    const ev = await rileggiDocumento(this.db, BigInt(id), contesto(req));
+    res.set('X-Registro-Id', String(ev.id)); // D-254 §19: il pannello del motivo apre dopo, con l'evento
   }
 
   /** D-170: ricava il numero d'ordine del fornitore dal testo già letto (`lettura_grezza`), senza
@@ -1829,13 +1833,13 @@ export class DocumentiPraticaController {
         await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${d.arrivo_id} FOR UPDATE`;
         await tx.documenti_in_arrivo.update({ where: { id: d.arrivo_id }, data: { abbinato_pratica_id: nid } });
       }
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'documento', azione: 'move', entita: 'documento', entita_id: d.id, esito: 'successo',
         dettaglio: { etichetta: quale, documento_id: String(d.id), tipo: d.tipo, prima: { pratica_id: String(pid) }, dopo: { pratica_id: String(nid), numero: nuova.numero_ordine } },
       }, ctx);
       const motivo = `${quale} spostato in ${nuova.numero_ordine}`;
       await aggiornaPratica(tx, pid, ctx, motivo);
-      return documentiPratica(await aggiornaPratica(tx, nid, ctx, motivo), tx);
+      return { ...(await documentiPratica(await aggiornaPratica(tx, nid, ctx, motivo), tx)), registro_id: String(ev.id) };
     });
     await archiviaDopo(this.db, arrivo_id); // il file segue il documento
     return r;
@@ -2168,11 +2172,11 @@ export class DocumentiAbbinaController {
       // D-164: fornitore e cliente scelti a mano si imparano per i documenti successivi
       await imparaAlias(tx, BigInt(id), 'mandante', fid, ctx.utente_id);
       if (b.cliente_id) await imparaAlias(tx, BigInt(id), 'cliente', BigInt(b.cliente_id), ctx.utente_id);
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'documento', azione: 'match', entita: 'documento', entita_id: d.id, esito: 'successo',
         dettaglio: { etichetta: `${nomeDi(d.tipo)} ${d.numero}`.trim(), documento_id: String(d.id), arrivo_id: String(id), pratica_id: String(pid), tipo: d.tipo, pratica_nuova: !b.pratica_id },
       }, ctx);
-      return { documento_id: String(d.id), ...(await documentiPratica(await aggiornaPratica(tx, pid, ctx, `${nomeDi(d.tipo)} ${d.numero}`.trim()), tx)) };
+      return { documento_id: String(d.id), registro_id: String(ev.id), ...(await documentiPratica(await aggiornaPratica(tx, pid, ctx, `${nomeDi(d.tipo)} ${d.numero}`.trim()), tx)) };
     });
     await archiviaDopo(this.db, BigInt(id));
     return r;

@@ -13,7 +13,8 @@ import { Nota, Pagina, Pannello } from '@/componenti/Pagina';
 import { PdfEvidenziato } from '@/componenti/PdfEvidenziato';
 import { avviso, Dettagli, Stato, type Variante } from '@/componenti/Piccoli';
 import { Sagoma, useSagome } from '@/componenti/Sagoma';
-import { usePuo } from '@/componenti/Utente';
+import { usePuo, useUtente } from '@/componenti/Utente';
+import { useImprevisti } from '@/componenti/Imprevisti';
 import { api } from '@/lib/api';
 import { documentoFornitore } from '@/lib/entita';
 import { data, euro, euroSegno, pct } from '@/lib/formati';
@@ -89,6 +90,8 @@ const COLONNE_LETTE: Colonna<Letto['righe'][number]>[] = [
 
 export function VistaBollettino({ id }: { id: string }) {
   const puo = usePuo();
+  const io = useUtente();
+  const { chiedi, segnala } = useImprevisti();
   const [d, setD] = useState<Dettaglio | null>(null);
   const [errore, setErrore] = useState('');
   const [finestra, setFinestra] = useState<ReactNode>(null);
@@ -104,7 +107,7 @@ export function VistaBollettino({ id }: { id: string }) {
   useEffect(() => { void carica(); }, [carica]);
 
   const chiudi = () => setFinestra(null);
-  const salvato = (x: Dettaglio, testo: string) => { setD(x); avviso(testo); chiudi(); };
+  const salvato = (x: Dettaglio & { registro_id?: string }, testo: string) => { setD(x); avviso(testo); chiudi(); if (x.registro_id) chiedi(x.registro_id, 'bollettino', id); };
 
   if (!d) {
     return (
@@ -279,9 +282,10 @@ export function VistaBollettino({ id }: { id: string }) {
         onRisposta={(si) => {
           chiudi();
           if (!si) return;
-          void api<Dettaglio>(`bollettini/${bollettinoId}/stato`, { stato }, 'PUT').then((r) => {
+          void api<Dettaglio & { registro_id?: string }>(`bollettini/${bollettinoId}/stato`, { stato }, 'PUT').then((r) => {
             if (!r.ok) { avviso(r.messaggio, true); return; }
             setD(r.dati);
+            if (r.dati.registro_id) chiedi(r.dati.registro_id, 'bollettino', id); // D-254 §19
             avviso(stato === 'verificato' ? 'Bollettino verificato' : 'Bollettino segnato come contestato');
           });
         }} />);
@@ -360,6 +364,7 @@ export function VistaBollettino({ id }: { id: string }) {
         {modificabile && d.azione.tipo === 'verifica' && <button type="button" className="btn" onClick={() => chiudiBollettino('verificato')}>Segna come verificato</button>}
         {modificabile && d.azione.tipo === 'contesta' && <button type="button" className="btn" onClick={() => chiudiBollettino('contestato')}>Segna come contestato</button>}
         {modificabile && d.azione.tipo === 'decidi' && <button type="button" className="btn" disabled>Segna come verificato</button>}
+        {io.registro_imprevisti && <button type="button" className="btn sec" onClick={() => segnala('bollettino', id)}>Segnala imprevisto</button>}
       </span>
     </div>
   );

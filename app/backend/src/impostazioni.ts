@@ -11,14 +11,14 @@ type Db = Prisma.TransactionClient | PrismaClient;
 export interface Campo {
   nome: string;
   etichetta: string;
-  tipo: 'testo' | 'numero' | 'email' | 'password' | 'select';
+  tipo: 'testo' | 'numero' | 'email' | 'password' | 'select' | 'interruttore' | 'ruoli';
   aiuto?: string;
   largo?: boolean;
   min?: number;
   max?: number;
   step?: number;
   decimale?: boolean; // numero con decimali (soglie); gli altri sono interi
-  opzioni?: { value: string; label: string }[]; // select
+  opzioni?: { value: string; label: string }[]; // select, ruoli (le voci ammesse)
   gruppo?: string; // campo mostrato solo quando il modello scelto è questo
   obbligatorio?: boolean; // testo che non può restare vuoto
   opzionale?: boolean; // numero che si può lasciare vuoto (porta)
@@ -107,6 +107,18 @@ const SEZIONI: Sezione[] = [
       { nome: 'eventi_mesi', etichetta: 'Registro eventi (mesi)', tipo: 'numero', min: 12, max: 120, aiuto: 'Poi le righe più vecchie vengono eliminate in automatico.' },
       { nome: 'scartati_giorni', etichetta: 'Documenti scartati (giorni)', tipo: 'numero', min: 1, max: 3650 },
       { nome: 'righe_pagina', etichetta: 'Righe per pagina nelle tabelle', tipo: 'numero', min: 5, max: 200 },
+      { nome: 'imprevisti_mesi', etichetta: 'Registro imprevisti (mesi)', tipo: 'numero', min: 12, max: 120, aiuto: 'I motivi delle correzioni a mano (D-254).' },
+    ],
+  },
+  {
+    chiave: 'imprevisti', titolo: 'Registro imprevisti', sotto: 'raccoglie i motivi delle correzioni a mano per scegliere i casi da affidare a un agente',
+    campi: [
+      { nome: 'attivo', etichetta: 'Raccogli i motivi delle correzioni a mano', tipo: 'interruttore', aiuto: 'Spento: nessun pannello, nessun pulsante, nessuna scrittura (D-254).' },
+      { nome: 'ruoli', etichetta: 'Chiedi il motivo a', tipo: 'ruoli',
+        opzioni: [
+          { value: 'utente', label: 'Utenti' },
+          { value: 'amministratore', label: 'Amministratori' },
+        ], aiuto: 'Il superutente è sempre incluso quando la raccolta è accesa.' },
     ],
   },
 ];
@@ -130,7 +142,8 @@ const INIZIALI: Record<string, Record<string, unknown>> = {
   },
   posta: { server: '', porta: null, utente: '', password: null, mittente: '' },
   integra: { server: '', database: '', utente: '', password: null, schema: 'public', secondi: 60 },
-  conservazione: { eventi_mesi: 36, scartati_giorni: 90, righe_pagina: 25 },
+  conservazione: { eventi_mesi: 36, scartati_giorni: 90, righe_pagina: 25, imprevisti_mesi: 12 },
+  imprevisti: { attivo: false, ruoli: ['utente', 'amministratore'] },
 };
 
 /** Valori iniziali più la riga del database, se c'è. Le password cifrate restano cifrate. */
@@ -263,6 +276,22 @@ export async function applica(db: Db, chiave: string, valori: Record<string, unk
       dopo[c.nome] = 'sostituita';
       continue;
     }
+    if (c.tipo === 'interruttore') {
+      if (v === undefined) continue;
+      nuovo[c.nome] = v === true || v === 'on' || v === 'true' || v === 1;
+      if (!uguali(attuale[c.nome], nuovo[c.nome])) { prima[c.nome] = attuale[c.nome] ?? false; dopo[c.nome] = nuovo[c.nome]; }
+      continue;
+    }
+    if (c.tipo === 'ruoli') {
+      if (v === undefined) continue;
+      const arr = Array.isArray(v) ? v.map((x) => String(x)) : [String(v)];
+      const ammessi = new Set(c.opzioni?.map((o) => o.value) ?? []);
+      for (const r of arr) if (!ammessi.has(r)) throw new BadRequestException(`${c.etichetta}: valore non ammesso.`);
+      const unici = [...new Set(arr)];
+      nuovo[c.nome] = unici;
+      if (!uguali(JSON.stringify(attuale[c.nome] ?? []), JSON.stringify(unici))) { prima[c.nome] = attuale[c.nome] ?? []; dopo[c.nome] = unici; }
+      continue;
+    }
     if (c.tipo === 'numero') {
       if (v === undefined) continue;
       if (v === '' || v === null) {
@@ -338,4 +367,36 @@ export async function sezionePubblica(db: Db, chiave: string) {
         : { ...base, valore: v[c.nome] ?? null };
     }),
   };
+}
+
+// ---- Registro imprevisti (D-254 §19) ----
+
+/** I ruoli di Sistema a cui si chiede il motivo; il superutente è sempre incluso quando è accesa. */
+export const RUOLI_IMPREVISTI = ['utente', 'amministratore'] as const;
+
+/** La raccolta è accesa globalmente: `FEATURE_REGISTRO_IMPREVISTI` (`off` vince su tutto; `on` forza
+ *  l'accensione; non impostata → l'impostazione dell'app, che nei test parte spenta). */
+export async function imprevistiAccesi(db: Db): Promise<boolean> {
+  const env = process.env.FEATURE_REGISTRO_IMPREVISTI;
+  if (env === 'off') return false;
+  if (env === 'on') return true;
+  const v = await valoriSezione(db, 'imprevisti');
+  return v.attivo === true;
+}
+
+/** Il ruolo (di Sistema) a cui si chiede il motivo; il superutente sempre, gli altri da Impostazioni. */
+export function ruoloImprevisti(ruolo: string, ruoli: readonly string[]): boolean {
+  if (ruolo === 'superutente') return true;
+  return ruoli.includes(ruolo);
+}
+
+/** Lo stato della raccolta per un ruolo, in una sola lettura: `off` = spenta (404), `ruolo` = accesa
+ *  ma il ruolo non è abilitato (403), `on` = attiva. */
+export async function statoImprevisti(db: Db, ruolo: string): Promise<'off' | 'ruolo' | 'on'> {
+  const env = process.env.FEATURE_REGISTRO_IMPREVISTI;
+  if (env === 'off') return 'off';
+  const v = await valoriSezione(db, 'imprevisti');
+  if (env !== 'on' && v.attivo !== true) return 'off';
+  const ruoli = Array.isArray(v.ruoli) ? v.ruoli.map(String) : RUOLI_IMPREVISTI;
+  return ruoloImprevisti(ruolo, ruoli) ? 'on' : 'ruolo';
 }

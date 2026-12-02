@@ -5,6 +5,7 @@ import { pct, oggi, DATA_INIZIO_PREDEFINITA } from '@/lib/formati';
 import { Modale } from './Modale';
 import { avviso } from './Piccoli';
 import { SagomaCorpo, useSagome } from './Sagoma';
+import { useImprevisti } from './Imprevisti';
 
 // Finestra di UN solo scaglione (D-168): inserirlo o modificarlo. Le percentuali stanno nella tabella
 // della pagina Fornitori; qui si cambia una riga per volta. Al salvataggio il frontend ricompone
@@ -59,6 +60,7 @@ export interface FormPercentualiProps {
 
 export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione = null, validoDal, sconto = null, scontoFisso = false, onSalvata, onChiudi }: FormPercentualiProps) {
   const id = useId();
+  const { chiedi } = useImprevisti();
   const [percentuali, setPercentuali] = useState<Percentuali | null>(null);
   const [dal, setDal] = useState(scaglione ? scaglione.valido_dal : validoDal ?? oggi());
   const [scontoMin, setScontoMin] = useState(scaglione ? String(scaglione.sconto_min) : sconto != null ? String(sconto) : '');
@@ -109,11 +111,12 @@ export function FormPercentuali({ idFornitore, ragioneSociale, linea, scaglione 
     const i = scaglioni.findIndex((s) => s.sconto_min === nuovo.sconto_min);
     if ((scaglione || !versione) && i >= 0) scaglioni[i] = nuovo; else scaglioni.push(nuovo);
     const r = versione
-      ? await api<Percentuali>('mandanti/' + idFornitore + '/percentuali/' + versione.valido_dal, { scaglioni, linea }, 'PUT')
-      : await api<Percentuali>('mandanti/' + idFornitore + '/percentuali', { valido_dal: dal, scaglioni, linea });
+      ? await api<Percentuali & { registro_id?: string }>('mandanti/' + idFornitore + '/percentuali/' + versione.valido_dal, { scaglioni, linea }, 'PUT')
+      : await api<Percentuali & { registro_id?: string }>('mandanti/' + idFornitore + '/percentuali', { valido_dal: dal, scaglioni, linea });
     setAttesa(false);
     if (!r.ok) { setErrore(r.messaggio); return; }
     avviso(scaglione ? 'Scaglione modificato' : 'Scaglione salvato');
+    if (r.dati.registro_id) chiedi(r.dati.registro_id, 'mandante', idFornitore); // D-254 §19
     onSalvata(r.dati);
   }
 

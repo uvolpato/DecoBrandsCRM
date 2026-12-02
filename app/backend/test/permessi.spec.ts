@@ -22,8 +22,9 @@ const METODO: Record<number, string> = {
 
 // Permessi che possono solo leggere: mai su una rotta che scrive.
 const SOLA_LETTURA = ['consulta', 'esporta'];
-// Uniche rotte che scrivono e vanno bene con il solo 'collegato' (io, esci, cambio password).
-const COLLEGATO_AMMESSO = new Set(['accesso/esci', 'accesso/password', 'accesso/profilo']);
+// Uniche rotte che scrivono e vanno bene con il solo 'collegato' (io, esci, cambio password, e il
+// registro imprevisti D-254 §19: la scrittura è dietro il controllo 404/403 dentro l'handler).
+const COLLEGATO_AMMESSO = new Set(['accesso/esci', 'accesso/password', 'accesso/profilo', 'imprevisti', 'imprevisti/segnala']);
 // Uniche rotte pubbliche ammesse: salute e le tre dell'accesso.
 const PUBBLICHE_AMMESSE = ['salute', 'accesso/entra', 'accesso/dimenticata', 'accesso/reimposta'];
 

@@ -34,18 +34,20 @@ async function pulisci(c, nomi) {
 
 (async () => {
   const comando = process.argv[2], s = process.argv[3];
-  if ((comando !== 'crea' && comando !== 'crea-senza' && comando !== 'togli') || !/^[a-z0-9]+$/.test(s ?? '')) {
-    throw new Error('uso: crea <suffisso> | crea-senza <suffisso> | togli <suffisso> (minuscole e numeri)');
+  if ((comando !== 'crea' && comando !== 'crea2' && comando !== 'crea-senza' && comando !== 'togli') || !/^[a-z0-9]+$/.test(s ?? '')) {
+    throw new Error('uso: crea <suffisso> | crea2 <suffisso> | crea-senza <suffisso> | togli <suffisso> (minuscole e numeri)');
   }
   const c = new Client({ connectionString: process.env.DATABASE_URL.replace(/\?.*$/, '') });
   await c.connect();
   await c.query('BEGIN');
   await c.query("SET LOCAL decobrands.pulizia_registro = 'si'"); // la prova può togliere i suoi eventi (utenti_prova.js)
-  // ogni comando toglie solo il documento che crea; `togli` li toglie tutti e due
-  const nomi = comando === 'togli' ? [`Prova_${s}.pdf`, `Prova-senza_${s}.pdf`]
-    : [comando === 'crea' ? `Prova_${s}.pdf` : `Prova-senza_${s}.pdf`];
+  // ogni comando toglie solo il documento che crea; `togli` li toglie tutti
+  const nomeDoc = comando === 'crea2' ? `Prova2_${s}.pdf` : `Prova_${s}.pdf`;
+  const numeroDoc = comando === 'crea2' ? `PROVA2-${s.toUpperCase()}` : `PROVA-${s.toUpperCase()}`;
+  const nomi = comando === 'togli' ? [`Prova_${s}.pdf`, `Prova2_${s}.pdf`, `Prova-senza_${s}.pdf`]
+    : [comando === 'crea-senza' ? `Prova-senza_${s}.pdf` : nomeDoc];
   const tolti = await pulisci(c, nomi);
-  if (comando === 'crea') {
+  if (comando === 'crea' || comando === 'crea2') {
     // un'agenzia del seed senza pratiche: la proposta resta "nessuno" e non aggiunge controlli articolo
     // D-224: il nome del cliente sta sul soggetto, non più su clienti_versioni
     let { rows: [inter] } = await c.query(`
@@ -71,7 +73,7 @@ async function pulisci(c, nomi) {
     }
     if (!inter) throw new Error('Nessuna agenzia nel seed: carica i dati di prova (npm run db:seed)');
 
-    const numero = `PROVA-${s.toUpperCase()}`, data = '2026-09-15', importo = '250';
+    const numero = numeroDoc, data = '2026-09-15', importo = '250';
     // un codice usato da tutte le pratiche dello stesso cliente e fornitore: dopo la correzione
     // non nasce il controllo "articolo assente dalla pratica proposta"
     const { rows: [comune] } = await c.query(`
@@ -96,7 +98,7 @@ async function pulisci(c, nomi) {
         (origine, file_nome, file_hash, file_percorso, stato, tipo, mandante_id,
          livello, controlli, ricevuto_il, letto_il)
       VALUES ('caricamento', $1, $2, $3, 'da_controllare', 'fattura', $4, 'bassa', $5, now(), now())
-      RETURNING id`, [`Prova_${s}.pdf`, hash, percorso, inter.mandante_id, { falliti: [] }]);
+      RETURNING id`, [nomeDoc, hash, percorso, inter.mandante_id, { falliti: [] }]);
     const campi = {
       tipo: ['fattura', 0.95], numero: [numero, 0.95], data: [data, 0.95],
       codice_cliente: [inter.codice, 0.95], cliente: [inter.cliente, 0.95], importo_totale: [importo, 0.95],

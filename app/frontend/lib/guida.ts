@@ -828,6 +828,7 @@ export const GUIDA: Argomento[] = [
       ['Clic sulla riga', 'Apre il dettaglio in finestra: campi comuni e dettaglio leggibile, con prima e dopo affiancati.'],
       ['Stessa operazione', 'Nel dettaglio: mostra tutte le righe della stessa operazione.'],
       ['Esporta', 'Scarica in CSV le righe filtrate, con le stesse colonne della tabella.'],
+      ['Imprevisti', 'La seconda scheda (quando la raccolta è accesa) elenca i motivi delle correzioni a mano, con conteggi per categoria e per settimana ed esportazione CSV.'],
     ],
     finestre: [
       { nome: 'Dettaglio', da: 'Clic sulla riga', cosa: 'L’evento o l’anomalia per esteso.',
@@ -844,6 +845,7 @@ export const GUIDA: Argomento[] = [
       'Niente si modifica né si elimina dal registro: le correzioni passano dalle normali operazioni, che scrivono nuove righe.',
       'Le informazioni restano 12 mesi, il resto 36; le anomalie aperte non si cancellano mai.',
       'Il riferimento porta alla pagina vera quando il server sa dove andare; altrimenti resta il testo dell’etichetta.',
+      'I motivi degli imprevisti restano `imprevisti_mesi` (12 mesi di default) e si cancellano con la pulizia notturna, prima degli eventi.',
     ],
     modifica: 'Amministratore e superutente.',
   },

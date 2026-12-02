@@ -1214,3 +1214,17 @@ body.in-accesso .principale, body:has(.accesso-scena) .principale { padding: 0; 
 /* §16.4: ?vista=sola — pagina senza cornice (niente barra né guida) aperta in una scheda a parte. */
 body.vista-sola { grid-template-columns: 1fr; }
 body.vista-sola .testa-azioni a[href^="/guida"] { display: none; }
+
+/* ---------- Registro imprevisti (D-254 §19) ---------- */
+.imprevisto-categorie { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.imprevisto-categoria { text-align: left; padding: 9px 12px; border: 1px solid var(--bordo); border-radius: var(--r-piccolo); background: var(--superficie); color: var(--testo); font-size: 13px; cursor: pointer; }
+.imprevisto-categoria:hover:not(.scelto) { border-color: var(--primario); }
+.imprevisto-categoria.scelto { border-color: var(--primario); background: var(--primario-tenue); color: var(--primario); font-weight: 600; }
+@media (max-width: 480px) { .imprevisto-categorie { grid-template-columns: 1fr; } }
+.imprevisti-conteggi { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--bordo-tenue); border-radius: var(--r-medio); font-size: 13px; line-height: 1.5; }
+.imprevisti-conteggi .riga { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; }
+.imprevisti-conteggi .titolo { color: var(--testo-tenue); }
+.imprevisti-conteggi .conteggio-voce { white-space: nowrap; }
+.imprevisti-conteggi .conteggio-voce b { color: var(--testo); font-weight: 600; }
+.imprevisto-ruoli { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.imprevisto-ruoli .campo-casella { margin: 0; }

@@ -6,6 +6,7 @@ import { ClasseBody } from '@/componenti/ClasseBody';
 import { Riservata } from '@/componenti/Pagina';
 import { RegioneAvvisi } from '@/componenti/Piccoli';
 import { UtenteCtx, AggiornaUtenteCtx } from '@/componenti/Utente';
+import { ImprevistiProvider } from '@/componenti/Imprevisti';
 import { api, type Io } from '@/lib/api';
 import { EventiProvider } from '@/lib/eventi';
 
@@ -121,6 +122,7 @@ function GuscioInterno({ children }: { children: ReactNode }) {
   return (
     <UtenteCtx.Provider value={io}>
       <AggiornaUtenteCtx.Provider value={setIo}>
+        <ImprevistiProvider>
         <EventiProvider>
           {/* stile.css: body.sola-lettura mostra la fascia e spegne i pulsanti che modificano (§8.3) */}
           {solaLettura && <ClasseBody classe="sola-lettura" />}
@@ -130,6 +132,7 @@ function GuscioInterno({ children }: { children: ReactNode }) {
             {voce?.permesso ? <Riservata permesso={voce.permesso} titolo={voce.t}>{children}</Riservata> : children}
           </main>
         </EventiProvider>
+        </ImprevistiProvider>
       </AggiornaUtenteCtx.Provider>
     </UtenteCtx.Provider>
   );

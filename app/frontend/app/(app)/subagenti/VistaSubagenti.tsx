@@ -15,6 +15,7 @@ import { avviso, Dettagli, Informazioni, Stato } from '@/componenti/Piccoli';
 import { Sagoma, SagomaCorpo, SagomaElenco, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
 import { usePuo } from '@/componenti/Utente';
+import { useImprevisti } from '@/componenti/Imprevisti';
 import { api } from '@/lib/api';
 import { mandante } from '@/lib/entita';
 import { useMemoria } from '@/lib/memoria';
@@ -66,6 +67,7 @@ const nomePadre = (codice: string | null) => (codice === DIREZIONE ? 'Direzione 
 
 export function VistaSubagenti({ idSel }: { idSel?: string }) {
   const puo = usePuo();
+  const { chiedi } = useImprevisti();
   const router = useRouter();
   const [linea, setLinea] = useLinea();
   const [subagenti, setSubagenti] = useState<Subagente[] | null>(null);
@@ -164,18 +166,20 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
     if (v.pct_personale === '') return 'Indica la percentuale al subagente.';
     if (!v.valido_dal) return 'Indica il giorno da cui vale.';
     if (b.riga) {
-      const r = await api<Eccezione>('eccezioni/' + b.riga.id, { pct_personale: Number(v.pct_personale), valido_dal: v.valido_dal, linea }, 'PUT');
+      const r = await api<Eccezione & { registro_id?: string }>('eccezioni/' + b.riga.id, { pct_personale: Number(v.pct_personale), valido_dal: v.valido_dal, linea }, 'PUT');
       if (!r.ok) return r.messaggio;
       avviso('Eccezione salvata');
+      if (r.dati.registro_id) chiedi(r.dati.registro_id, 'subagente', u.id); // D-254 §19
     } else {
       if (!v.mandante_id) return 'Scegli il mandante dall’elenco.';
       if (!v.sconto) return 'Scegli lo sconto.';
-      const r = await api<Eccezione>('eccezioni', {
+      const r = await api<Eccezione & { registro_id?: string }>('eccezioni', {
         subagente_id: Number(u.id), mandante_id: Number(v.mandante_id), sconto_min: Number(v.sconto),
         pct_personale: Number(v.pct_personale), valido_dal: v.valido_dal, linea,
       });
       if (!r.ok) return r.messaggio;
       avviso('Eccezione aggiunta');
+      if (r.dati.registro_id) chiedi(r.dati.registro_id, 'subagente', u.id); // D-254 §19
     }
     setBozzaEccezione(null);
     await caricaEccezioni(u.id);
@@ -218,9 +222,10 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
         onConferma={async (v) => {
           if (!v.pct_personale) return 'Indica la nuova percentuale.';
           if (!v.dal) return 'Indica il giorno del cambio.';
-          const r = await api('eccezioni/' + e.id + '/cambia', { pct_personale: Number(v.pct_personale), dal: v.dal, linea });
+          const r = await api<{ registro_id?: string }>('eccezioni/' + e.id + '/cambia', { pct_personale: Number(v.pct_personale), dal: v.dal, linea });
           if (!r.ok) return r.messaggio;
           avviso('Percentuale cambiata');
+          if (r.dati?.registro_id && u) chiedi(r.dati.registro_id, 'subagente', u.id); // D-254 §19
           if (u) await caricaEccezioni(u.id);
         }}
       />,
@@ -235,9 +240,10 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
         onChiudi={chiudi}
         onConferma={async (v) => {
           if (!v.al) return 'Indica il giorno.';
-          const r = await api('eccezioni/' + e.id + '/termina', { al: v.al, linea });
+          const r = await api<{ registro_id?: string }>('eccezioni/' + e.id + '/termina', { al: v.al, linea });
           if (!r.ok) return r.messaggio;
           avviso('Eccezione terminata');
+          if (r.dati?.registro_id && u) chiedi(r.dati.registro_id, 'subagente', u.id); // D-254 §19
           if (u) await caricaEccezioni(u.id);
         }}
       />,
@@ -251,6 +257,7 @@ export function VistaSubagenti({ idSel }: { idSel?: string }) {
     const r = await api('eccezioni/' + e.id, undefined, 'DELETE');
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso('Eccezione eliminata');
+    if (r.registro_id && u) chiedi(r.registro_id, 'subagente', u.id); // D-254 §19 (X-Registro-Id)
     if (u) await caricaEccezioni(u.id);
   }
 

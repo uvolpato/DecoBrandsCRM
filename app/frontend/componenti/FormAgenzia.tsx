@@ -11,6 +11,7 @@ import { Conferma, Modale } from './Modale';
 import { avviso } from './Piccoli';
 import { SagomaCorpo, useSagome } from './Sagoma';
 import { usePuo } from './Utente';
+import { useImprevisti } from './Imprevisti';
 
 // Finestra dell'agenzia (interscambio) condivisa fra Clienti e Documenti (F2-A5, D-106): nuovo o
 // modifica, con il fornitore fisso facoltativo (dal documento) e i valori iniziali (codice cliente).
@@ -66,6 +67,7 @@ export interface FormAgenziaProps {
 export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = null, iniziali, bloccati, onSalvata, onChiudi }: FormAgenziaProps) {
   const router = useRouter();
   const resp = usePuo()('dati.condizioni');
+  const { chiedi } = useImprevisti();
   const [fornitori, setFornitori] = useState<Fornitore[] | null>(null);
   const [subagenti, setSubagenti] = useState<Subagente[] | null>(null);
   // sconti in vigore per fornitore (V12) e fornitore scelto (o fisso dal documento): servono all'aiuto
@@ -201,9 +203,10 @@ export function FormAgenzia({ cliente, agenzia = null, linea, fornitoreFisso = n
             if (v.pct_subagente !== undefined) corpo.pct_subagente = v.pct_subagente ? Number(v.pct_subagente) : null;
             if (v.regola_mensile !== undefined) corpo.regola_mensile = v.regola_mensile || null;
           }
-          const r = await api<Agenzia>('clienti/' + cliente.id + (agenzia ? '/agenzie/' + agenzia.id : '/agenzie'), corpo, agenzia ? 'PUT' : undefined);
+          const r = await api<Agenzia & { registro_id?: string }>('clienti/' + cliente.id + (agenzia ? '/agenzie/' + agenzia.id : '/agenzie'), corpo, agenzia ? 'PUT' : undefined);
           if (!r.ok) return r.messaggio;
           avviso(agenzia ? 'Agenzia salvata' : 'Agenzia creata');
+          if (r.dati.registro_id) chiedi(r.dati.registro_id, 'cliente', cliente.id); // D-254 §19
           await onSalvata();
           return undefined;
         }} />

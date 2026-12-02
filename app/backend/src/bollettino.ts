@@ -301,6 +301,7 @@ export class BollettinoController {
 
   private async decidi(req: Request, id: number, quale: (x: Riconciliata) => boolean, d: Decisione) {
     const ctx = contesto(req);
+    let registroId: string | undefined;
     await this.db.$transaction(async (tx) => {
       const { S, b, r } = await blocca(tx, BigInt(id));
       const x = r.righe.find(quale);
@@ -317,7 +318,7 @@ export class BollettinoController {
         // D-201 §19: la decisione su una riga del gruppo si applica a tutte le righe dello stesso documento
         const ids = x.righe.map((r) => r.id).filter((i): i is string => i != null).map((i) => BigInt(i));
         await tx.bollettini_righe.updateMany({ where: { id: { in: ids } }, data: v || { decisione: null, decisione_motivo: null, deciso_da: null, deciso_il: null } });
-        await eventoRiga(tx, S, b, x, BigInt(x.id!), prima, dopo, ctx);
+        registroId = String((await eventoRiga(tx, S, b, x, BigInt(x.id!), prima, dopo, ctx)).id);
         return;
       }
       const chiave = { testata_id: BigInt(id), documento_id: BigInt(x.documento_id!) };
@@ -326,12 +327,14 @@ export class BollettinoController {
       } else {
         await tx.bollettini_attese.upsert({ where: { testata_id_documento_id: chiave }, create: { ...chiave, ...v }, update: v });
       }
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'bollettino', entita_id: BigInt(id), esito: 'successo',
         dettaglio: { etichetta: `${etichetta(S, b)} · ${x.numero} mancante`, bollettino_id: b.id, documento_id: x.documento_id, prima, dopo },
       }, ctx);
+      registroId = String(ev.id);
     });
-    return this.dettaglio(id);
+    const dettaglio = await this.dettaglio(id);
+    return registroId ? { ...dettaglio, registro_id: registroId } : dettaglio;
   }
 
   /** Abbinamento a mano di una riga del fornitore a un documento fiscale dello stesso fornitore (§4.2.10 documento_id, D-34).
@@ -340,6 +343,7 @@ export class BollettinoController {
   @Richiede('provvigioni.modifica')
   async abbina(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('rid', ParseIntPipe) rid: number, @Body() a: Abbina) {
     const ctx = contesto(req);
+    let registroId: string | undefined;
     await this.db.$transaction(async (tx) => {
       const { S, b, r } = await blocca(tx, BigInt(id));
       const riga = await tx.bollettini_righe.findUnique({ where: { id: BigInt(rid) } });
@@ -360,9 +364,10 @@ export class BollettinoController {
       // D-56: E (il nuovo) non manca più, la sua attesa si toglie; D (il vecchio) torna mancante e da decidere
       await tx.bollettini_attese.deleteMany({ where: { testata_id: riga.testata_id, documento_id: { in: [doc.id, ...(x.documento_id ? [BigInt(x.documento_id)] : [])] } } });
       await tx.bollettini_righe.update({ where: { id: riga.id }, data: { documento_id: doc.id, decisione: null, decisione_motivo: null, deciso_da: null, deciso_il: null } });
-      await eventoRiga(tx, S, b, x, riga.id, { documento_id: x.documento_id }, { documento_id: String(doc.id) }, ctx);
+      registroId = String((await eventoRiga(tx, S, b, x, riga.id, { documento_id: x.documento_id }, { documento_id: String(doc.id) }, ctx)).id);
     });
-    return this.dettaglio(id);
+    const dettaglio = await this.dettaglio(id);
+    return registroId ? { ...dettaglio, registro_id: registroId } : dettaglio;
   }
 
   /** Chiusura (§6.2 punto 6, §5.11): verificato se tutte le righe quadrano o sono decise e nessuna è contestata,
@@ -372,6 +377,7 @@ export class BollettinoController {
   @Richiede('provvigioni.modifica')
   async chiudi(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() c: Chiusura) {
     const ctx = contesto(req);
+    let registroId: string | undefined;
     // ponytail: un UPDATE per riga; updateMany per gruppi se i bollettini superano qualche centinaio di righe
     await this.db.$transaction(async (tx) => {
       const { S, b, r } = await blocca(tx, BigInt(id));
@@ -415,15 +421,17 @@ export class BollettinoController {
       await tx.bollettini_testata.update({ where: { id: BigInt(id) }, data: { stato: c.stato, chiuso_il: new Date(), chiuso_da: ctx.utente_id ?? null, note } });
       await eventiIncassi(tx, S, b, r, c.stato, ctx);
       const et = etichetta(S, b);
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'calcolo', azione: 'verify', entita: 'bollettino', entita_id: BigInt(id), esito: 'successo',
         dettaglio: { etichetta: et, bollettino_id: b.id, periodo: { mese: b.mese, anno: b.anno }, importo_riconosciuto: Number(r.riconosciuto), importo_calcolato: Number(r.atteso), differenza_totale: Number(r.differenza) },
       }, ctx);
+      registroId = String(ev.id);
       await logEvent(tx, {
         tipo: 'stato', azione: 'change_state', entita: 'bollettino', entita_id: BigInt(id), esito: 'successo',
         dettaglio: { etichetta: et, prima: { stato: b.stato }, dopo: { stato: c.stato }, motivo: note ?? null },
       }, ctx);
     }, { timeout: 30_000 }); // A3-08
-    return this.dettaglio(id);
+    const dettaglio = await this.dettaglio(id);
+    return registroId ? { ...dettaglio, registro_id: registroId } : dettaglio;
   }
 }

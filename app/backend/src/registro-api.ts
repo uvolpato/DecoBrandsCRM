@@ -9,6 +9,7 @@ import { cella } from './csv';
 import { righePagina } from './impostazioni';
 import { PrismaService } from './prisma.service';
 import { pulisciRegistro } from './registro';
+import { imprevistiMesi, pulisciImprevisti } from './imprevisti';
 
 // Pagina del registro (F5-A2, §7.11, §15.6, D-31): elenco, dettaglio ed esportazione in **sola
 // lettura** (V10). Filtri, conteggi dei segmenti (D-23), ordinamento, pagine e riferimenti alle
@@ -269,6 +270,8 @@ export class PuliziaRegistro {
   @Cron('30 3 * * *')
   async esegui() {
     try {
+      // D-254 §19: gli imprevisti si puliscono prima del registro (la loro FK punta agli eventi)
+      await pulisciImprevisti(this.db, await imprevistiMesi(this.db));
       // §15.7: i mesi degli eventi vengono dalle Impostazioni (conservazione.eventi_mesi)
       const v = await this.db.impostazioni.findUnique({ where: { chiave: 'conservazione' } });
       const eventiMesi = Number((v?.valore as { eventi_mesi?: unknown } | null)?.eventi_mesi);

@@ -70,6 +70,8 @@ export function VistaImpostazioni() {
     const fd = new FormData(ev.currentTarget);
     const valori: Record<string, unknown> = {};
     for (const c of visibili) {
+      if (c.tipo === 'interruttore') { valori[c.nome] = fd.get(c.nome) === 'on'; continue; }
+      if (c.tipo === 'ruoli') { valori[c.nome] = fd.getAll(c.nome).map(String); continue; }
       const v = fd.get(c.nome);
       if (c.tipo === 'password') { const t = String(v ?? '').trim(); if (t) valori[c.nome] = t; }
       else if (c.tipo === 'numero') { const t = String(v ?? '').trim(); valori[c.nome] = t === '' ? '' : Number(t); }
@@ -115,6 +117,23 @@ export function VistaImpostazioni() {
               <Campo key={c.nome} nome={c.nome} etichetta={c.etichetta} tipo="password" completa="new-password" valore=""
                 segnaposto={c.impostata ? '•••••••• impostata · scrivi per sostituirla' : 'non impostata'} aiuto="Lascia vuoto per non cambiarla."
                 disabilitato={soloLettura} />
+            ) : c.tipo === 'interruttore' ? (
+              <Campo key={c.nome} nome={c.nome} etichetta={c.etichetta} tipo="casella" valore={!!c.valore}
+                aiuto={c.aiuto} disabilitato={soloLettura} />
+            ) : c.tipo === 'ruoli' ? (
+              <div key={c.nome} className="campo">
+                <label>{c.etichetta}</label>
+                <div className="imprevisto-ruoli">
+                  {(c.opzioni ?? []).map((o) => (
+                    <label key={o.value} className="campo campo-casella">
+                      <input type="checkbox" name={c.nome} value={o.value}
+                        defaultChecked={(c.valore as string[] | undefined)?.includes(o.value)} disabled={soloLettura} />
+                      <label>{o.label}</label>
+                    </label>
+                  ))}
+                </div>
+                {c.aiuto && <span className="aiuto">{c.aiuto}</span>}
+              </div>
             ) : (
               <Campo key={c.nome} nome={c.nome} etichetta={c.etichetta} tipo={c.tipo as 'testo' | 'numero' | 'email' | 'select'}
                 valore={typeof c.valore === 'number' || typeof c.valore === 'string' ? c.valore : undefined}

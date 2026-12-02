@@ -1,12 +1,12 @@
 import {
-  BadRequestException, Body, applyDecorators, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req,
+  BadRequestException, Body, applyDecorators, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
 import { Prisma, type mandanti, type provvigioni_scaglioni } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Richiede, contesto } from './accesso';
 import { unico } from './clienti';
 import { modificheDi } from './modifiche';
@@ -492,12 +492,12 @@ export class MandantiController {
       await controllaSoglie(tx, f.id, dal, b.scaglioni, linea);
       controllaPct(b.scaglioni); // D-166
       await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni, linea) });
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'scaglione', entita_id: f.id, esito: 'successo', // un evento per versione (§15.2.2)
         dettaglio: { etichetta: `${f.cliente.soggetto?.ragione_sociale ?? ''} · dal ${b.valido_dal}`, mandante_id: String(f.id), linea, valido_dal: b.valido_dal, scaglioni: perEvento(b.scaglioni) },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183: scaglioni/percentuali cambiate → ricalcola gli aperti (i congelati restano)
-      return percentualiFornitore(tx, f.id, linea);
+      return { ...(await percentualiFornitore(tx, f.id, linea)), registro_id: String(ev.id) };
     });
   }
 
@@ -517,7 +517,7 @@ export class MandantiController {
       await controllaOrfane(tx, f.id, dal, b.scaglioni.map((s) => s.sconto_min), (await versioniVicine(tx, f.id, dal, linea)).dopo?.data, linea);
       await tx.provvigioni_scaglioni.deleteMany({ where: { mandante_id: f.id, linea, valido_dal: dal } });
       await tx.provvigioni_scaglioni.createMany({ data: righeScaglioni(f.id, dal, b.scaglioni, linea) });
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'scaglione', entita_id: f.id, esito: 'successo',
         dettaglio: {
           etichetta: `${f.cliente.soggetto?.ragione_sociale ?? ''} · dal ${d}`, mandante_id: String(f.id), linea, valido_dal: d,
@@ -525,7 +525,7 @@ export class MandantiController {
         },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183
-      return percentualiFornitore(tx, f.id, linea);
+      return { ...(await percentualiFornitore(tx, f.id, linea)), registro_id: String(ev.id) };
     });
   }
 
@@ -533,10 +533,10 @@ export class MandantiController {
   @Delete(':id/percentuali/:valido_dal')
   @HttpCode(204)
   @Richiede('dati.condizioni')
-  async eliminaPercentuali(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('valido_dal') d: string, @Query() q: LineaQuery) {
+  async eliminaPercentuali(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Param('valido_dal') d: string, @Query() q: LineaQuery, @Res({ passthrough: true }) res: Response) {
     const dal = giornoDa(d);
     const linea = q.linea ?? LINEA_RAPPRESENTANZA;
-    await this.db.$transaction(async (tx) => {
+    const ev = await this.db.$transaction(async (tx) => {
       const f = await mandanteBloccato(tx, id);
       const righe = await tx.provvigioni_scaglioni.findMany({ where: { mandante_id: f.id, linea, valido_dal: dal }, orderBy: { sconto_min: 'asc' } });
       if (!righe.length) throw new NotFoundException('Versione non trovata');
@@ -547,12 +547,14 @@ export class MandantiController {
       const { prima, dopo } = await versioniVicine(tx, f.id, dal, linea);
       await controllaOrfane(tx, f.id, dal, prima?.soglie ?? [], dopo?.data, linea); // dopo l'eliminazione vale la versione prima
       await tx.provvigioni_scaglioni.deleteMany({ where: { mandante_id: f.id, linea, valido_dal: dal } });
-      await logEvent(tx, {
+      const e = await logEvent(tx, {
         tipo: 'crud', azione: 'delete', entita: 'scaglione', entita_id: f.id, esito: 'successo',
         dettaglio: { etichetta: `${f.cliente.soggetto?.ragione_sociale ?? ''} · dal ${d}`, mandante_id: String(f.id), linea, valido_dal: d, scaglioni: perEvento(righe) },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183
+      return e;
     });
+    res.set('X-Registro-Id', String(ev.id)); // D-254 §19
   }
 }
 
@@ -660,9 +662,9 @@ export class EccezioniController {
         data: { mandante_id: f.id, linea, subagente_id: BigInt(b.subagente_id), sconto_min: b.sconto_min, pct_personale: b.pct_personale, valido_dal: new Date(b.valido_dal) },
         include: conDettagli,
       });
-      await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: perEventoEcc(e) }, contesto(req));
+      const ev = await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: perEventoEcc(e) }, contesto(req));
       await ricalcolaDocumentiAperti(tx, f.id); // D-183: eccezione cambiata → ricalcola gli aperti del fornitore
-      return mappaEccezione(tx, e, linea);
+      return { ...(await mappaEccezione(tx, e, linea)), registro_id: String(ev.id) };
     }), SOVRAPPOSTO);
   }
 
@@ -683,14 +685,14 @@ export class EccezioniController {
         data: { mandante_id: e.mandante_id, linea: e.linea, subagente_id: e.subagente_id, sconto_min: e.sconto_min, pct_personale: b.pct_personale, valido_dal: new Date(b.dal), valido_al: e.valido_al },
         include: conDettagli,
       });
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'eccezione', entita_id: e.id, esito: 'successo',
         dettaglio: { etichetta: etichettaEcc(e), prima: { valido_al: e.valido_al ? iso(e.valido_al) : null }, dopo: { valido_al: b.dal }, nuova_id: String(nuova.id) },
       }, contesto(req));
       await logEvent(tx, { tipo: 'crud', azione: 'create', entita: 'eccezione', entita_id: nuova.id, esito: 'successo', dettaglio: perEventoEcc(nuova) }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.mandante_id); // D-183
       const [c, n] = await mappaEccezioni(tx, [chiusa, nuova], e.linea);
-      return { chiusa: c, nuova: n };
+      return { chiusa: c, nuova: n, registro_id: String(ev.id) };
     }), SOVRAPPOSTO);
   }
 
@@ -708,12 +710,12 @@ export class EccezioniController {
       if (c && (b.al <= c || (prima && prima <= c))) throw new ConflictException(`Il periodo fino al ${c} è chiuso: l'eccezione può smettere di valere solo dopo il ${c}`);
       if (prima === b.al) return mappaEccezione(tx, e, e.linea);
       const dopo = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { valido_al: new Date(b.al) }, include: conDettagli });
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'eccezione', entita_id: e.id, esito: 'successo',
         dettaglio: { etichetta: etichettaEcc(e), prima: { valido_al: prima }, dopo: { valido_al: b.al } },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.mandante_id); // D-183
-      return mappaEccezione(tx, dopo, e.linea);
+      return { ...(await mappaEccezione(tx, dopo, e.linea)), registro_id: String(ev.id) };
     }), SOVRAPPOSTO);
   }
 
@@ -736,24 +738,26 @@ export class EccezioniController {
       if (dal !== iso(e.valido_dal)) { prima.valido_dal = iso(e.valido_dal); dopoDiff.valido_dal = dal; }
       if (!Object.keys(dopoDiff).length) return mappaEccezione(tx, e, e.linea);
       const dopo = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { pct_personale: b.pct_personale, valido_dal: new Date(dal) }, include: conDettagli });
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: { etichetta: etichettaEcc(e), prima, dopo: dopoDiff },
       }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.mandante_id); // D-183
-      return mappaEccezione(tx, dopo, e.linea);
+      return { ...(await mappaEccezione(tx, dopo, e.linea)), registro_id: String(ev.id) };
     }), SOVRAPPOSTO);
   }
 
   @Delete(':id')
   @HttpCode(204)
   @Richiede('dati.condizioni')
-  async elimina(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
-    await this.db.$transaction(async (tx) => {
+  async elimina(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response) {
+    const ev = await this.db.$transaction(async (tx) => {
       const e = await eccezioneBloccata(tx, id);
       await rigaAperta(tx, e);
       await tx.provvigioni_eccezioni.delete({ where: { id: e.id } });
-      await logEvent(tx, { tipo: 'crud', azione: 'delete', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: perEventoEcc(e) }, contesto(req));
+      const evento = await logEvent(tx, { tipo: 'crud', azione: 'delete', entita: 'eccezione', entita_id: e.id, esito: 'successo', dettaglio: perEventoEcc(e) }, contesto(req));
       await ricalcolaDocumentiAperti(tx, e.mandante_id); // D-183
+      return evento;
     });
+    res.set('X-Registro-Id', String(ev.id)); // D-254 §19
   }
 }

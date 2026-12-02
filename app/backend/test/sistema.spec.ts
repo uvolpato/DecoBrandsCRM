@@ -55,7 +55,7 @@ const esecuzione = (servizio: string, quando: Date, esito = 'ok', tipoGiro = 'la
 async function svuotaRegistro() {
   await db.$executeRawUnsafe('ALTER TABLE registro DISABLE TRIGGER USER');
   try {
-    await db.$executeRawUnsafe('TRUNCATE registro RESTART IDENTITY');
+    await db.$executeRawUnsafe('TRUNCATE registro, imprevisti RESTART IDENTITY');
     await db.$executeRawUnsafe('TRUNCATE servizi_esecuzioni RESTART IDENTITY');
   } finally {
     await db.$executeRawUnsafe('ALTER TABLE registro ENABLE TRIGGER USER');

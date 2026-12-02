@@ -16,6 +16,7 @@ export interface Io {
   righe_pagina: number; // §7.15: righe per pagina nelle tabelle
   ingressi: Record<string, string>; // pagina di ingresso per area (D-88), solo quelle ammesse adesso
   timeout_minuti: number;
+  registro_imprevisti: boolean; // D-254 §19: raccolta imprevisti accesa e ruolo abilitato
 }
 
 export interface Risposta<T> {
@@ -23,6 +24,7 @@ export interface Risposta<T> {
   stato: number;
   dati: T;
   messaggio: string; // già pronto da mostrare
+  registro_id?: string; // D-254 §19: l'evento di una correzione, dall'intestazione X-Registro-Id (rotte 204)
 }
 
 const MESSAGGI: Record<number, string> = {
@@ -86,7 +88,8 @@ export async function api<T = unknown>(percorso: string, corpo?: object, metodo?
   // i messaggi del server sono già in italiano; dalla validazione dei DTO arriva una lista: il primo
   const m = dati?.message;
   const testo = typeof m === 'string' ? m : Array.isArray(m) && typeof m[0] === 'string' ? m[0] : '';
-  return { ok: r.ok, stato: r.status, dati: dati as T, messaggio: r.ok ? '' : MESSAGGI[r.status] ?? (testo || MESSAGGI[500]) };
+  const registro_id = r.headers.get('x-registro-id') ?? undefined; // D-254 §19
+  return { ok: r.ok, stato: r.status, dati: dati as T, messaggio: r.ok ? '' : MESSAGGI[r.status] ?? (testo || MESSAGGI[500]), registro_id };
 }
 
 /** POST di un PDF in multipart/form-data (canale comune, §6.5): il file lo controlla il server.

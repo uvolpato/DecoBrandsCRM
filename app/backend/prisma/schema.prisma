@@ -577,6 +577,7 @@ model utenti {
   esecuzioni         servizi_esecuzioni[]
   impostazioni       impostazioni[]
   modifiche          modifiche[]
+  imprevisti         imprevisti[]
 }
 
 /// Livello di un utente in un'area (D-45): lettura < operatore < responsabile; nessuna riga = area chiusa.
@@ -648,6 +649,8 @@ model registro {
   utente utenti? @relation("registro_utente", fields: [utente_id], references: [id], onDelete: SetNull)
   vista  utenti? @relation("registro_visto", fields: [visto_da], references: [id], onDelete: SetNull)
 
+  imprevisto imprevisti?
+
   @@index([ts(sort: Desc)])
   @@index([genere, livello, ts])
   @@index([codice, ts])
@@ -656,6 +659,32 @@ model registro {
   @@index([operazione_id])
   @@index([dettaglio(ops: JsonbPathOps)], type: Gin)
   @@index([visto_da])
+}
+
+/// Registro imprevisti (D-254 §19): i motivi delle correzioni a mano, raccolti per qualche mese
+/// e poi usati per scegliere i casi da affidare a un agente (§18). Append-only: si legge, si
+/// esporta e si pulisce, non si modifica. `registro_id` punta all'evento che ha innescato la
+/// richiesta (o al nuovo evento `imprevisto.segnalato`); SET NULL se la pulizia del registro
+/// passa prima. Solo riferimenti: nessun dato dell'evento ricopiato.
+model imprevisti {
+  id          BigInt    @id @default(autoincrement())
+  registro_id BigInt?   @unique // evento innescante; NULL se l'evento è stato purgato prima
+  utente_id   BigInt    // autore, dal server/sessione (mai dal browser, V12)
+  entita      String    @db.VarChar(50) // oggetto coinvolto (pratica, documento, bollettino, …)
+  entita_id   BigInt?                   // id dell'oggetto (null per una segnalazione generica)
+  categoria   String?   @db.VarChar(40) // null se saltato
+  nota        String?   @db.VarChar(500) // una riga, facoltativa
+  saltato     Boolean   @default(false)
+  sequenza_id BigInt?   // capo della sequenza (raggruppamento 10 min); null se è il capo
+  ts          DateTime  @default(now()) @db.Timestamptz(6) // primo intervento della sequenza
+  ultimo_ts   DateTime  @default(now()) @db.Timestamptz(6) // ultimo intervento collegato
+
+  evento registro? @relation(fields: [registro_id], references: [id], onDelete: SetNull)
+  autore utenti   @relation(fields: [utente_id], references: [id], onDelete: Restrict)
+
+  @@index([utente_id, entita, entita_id, ts])
+  @@index([categoria, ts])
+  @@index([ts])
 }
 
 /// Una riga per sezione; le password sono cifrate e non escono dalle API (§4.2.14).

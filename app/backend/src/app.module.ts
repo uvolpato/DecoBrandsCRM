@@ -26,6 +26,7 @@ import { SollecitiController } from './solleciti';
 import { EventiController, EventiService } from './eventi';
 import { ImpostazioniController } from './impostazioni-api';
 import { PuliziaRegistro, RegistroController } from './registro-api';
+import { ImprevistiController } from './imprevisti';
 import { ScartatiController } from './scartati';
 import { PersoneController, SoggettiController } from './soggetti';
 import { StoricoController } from './storico';
@@ -64,7 +65,7 @@ export function limiti(env = process.env) {
   controllers: [SaluteController, AccessoController, UtentiController, MandantiController, EccezioniController, SubagentiController, ClientiController, SoggettiController, PersoneController, PraticheController, DocumentiController, DocumentiAbbinaController, DocumentiPraticaController, DocumentiFiscaliController, IntegraController,
     BollettiniController, // F3-A1: matrice e caricamento (rotte fisse) prima di GET /bollettini/:id
     BollettinoController, LiquidazioniController, LiquidazioneReportController, LiquidazioneExportController, AnalisiController, IncassiController, OggiController, SollecitiController, EventiController, RegistroController, ImpostazioniController,
-    ScartatiController, SistemaController, StoricoController, AnagraficaIntegraController, VersioneController],
+    ScartatiController, SistemaController, StoricoController, AnagraficaIntegraController, VersioneController, ImprevistiController],
   providers: [
     IntegraService,
     CasellaService,

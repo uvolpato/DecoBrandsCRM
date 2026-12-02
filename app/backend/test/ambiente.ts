@@ -13,4 +13,6 @@ process.env.DOCUMENTI_MAX_MB = '1'; // il limite si prova con un file piccolo
 // D-209: la posta in uscita legge SMTP_* dal .env; le prove non devono usare quello di chi sviluppa
 // (manderebbero email vere): partono dalle Impostazioni, o mettono i SMTP_* da sé nel test.
 for (const k of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM']) delete process.env[k];
+// D-254 §19: il registro imprevisti è spento per default nelle prove; un test lo accende da sé.
+process.env.FEATURE_REGISTRO_IMPREVISTI ??= 'off';
 if (!/decobrands_test/.test(process.env.DATABASE_URL)) throw new Error('Le prove girano solo su decobrands_test');

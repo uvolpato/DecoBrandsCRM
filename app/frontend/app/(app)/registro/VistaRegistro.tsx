@@ -7,10 +7,13 @@ import { Pagina, Pannello, type Azione } from '@/componenti/Pagina';
 import { avviso, Dettagli, quando, Stato, type Variante } from '@/componenti/Piccoli';
 import type { VoceRiepilogo } from '@/componenti/RiepilogoFiltri';
 import { useSagome } from '@/componenti/Sagoma';
+import { Schede } from '@/componenti/Schede';
+import { useUtente } from '@/componenti/Utente';
 import { api } from '@/lib/api';
 import { utente } from '@/lib/entita';
 import { oggi } from '@/lib/formati';
 import { useMemoria } from '@/lib/memoria';
+import { VistaImprevisti } from './VistaImprevisti';
 
 // Pagina del registro (F5-A2, §7.11, §15.6, D-31): elenco in sola lettura, filtro *Stessa
 // operazione*, dettaglio in finestra ed esporta. Filtri, conteggi dei segmenti (D-23), ordinamento,
@@ -61,6 +64,7 @@ const mostra = (v: unknown): string => {
 };
 
 export function VistaRegistro() {
+  const io = useUtente();
   const [valori, setValori] = useMemoria<Valori>('filtri', FILTRI);
   const [operazione, setOperazione] = useState('');
   const [ordine, setOrdine] = useMemoria<{ key: string; dir: 'asc' | 'desc' }>('ordine', { key: 'ts', dir: 'desc' });
@@ -71,6 +75,7 @@ export function VistaRegistro() {
   const [finestra, setFinestra] = useState<ReactNode>(null);
   const sagome = useSagome(caricando && !dati);
   const primaVolta = useRef(true);
+  const [scheda, setScheda] = useMemoria<'eventi' | 'imprevisti'>('vista', 'eventi');
 
   const parametri = () => {
     const p = new URLSearchParams();
@@ -198,25 +203,32 @@ export function VistaRegistro() {
   );
 
   return (
-    <Pagina titolo="Registro" pieno azioni={azioni}
-      sottotitolo="Eventi e anomalie dell’applicazione, in sola lettura. Il riferimento apre la pratica, il documento o il bollettino.">
-      <div className="pila riempi">
-        {filtri}
-        <div className="riempi">
-          {errore && !dati
-            ? <Pannello><div className="vuoto"><b>Registro non caricato</b>{errore}</div></Pannello>
-            : <DataTable righe={dati?.righe ?? []} colonne={colonne} chiave={(r) => r.id}
-                caricando={dati ? caricando : sagome}
-                perPagina={dati?.per_pagina ?? 50}
-                ordine={ordine} onOrdine={(o) => { setOrdine(o); setPagina(0); }}
-                paginaServer={dati ? { pagina: dati.pagina, pagine: dati.pagine, totale: dati.totale } : { pagina: 0, pagine: 1, totale: 0 }}
-                onPagina={setPagina}
-                filtro={JSON.stringify({ valori, operazione })}
-                memoria="registro"
-                onRowClick={(r) => void apri(r.id)}
-                emptyText="Nessun evento" emptyHint="Prova a togliere un filtro o a cambiare il periodo." />}
-        </div>
-      </div>
+    <Pagina titolo="Registro" pieno azioni={scheda === 'eventi' ? azioni : []}
+      sottotitolo="Eventi, anomalie e imprevisti dell’applicazione, in sola lettura. Il riferimento apre la pratica, il documento o il bollettino.">
+      <Schede riempi attiva={scheda} onCambia={(id) => setScheda(id as 'eventi' | 'imprevisti')} schede={[
+        {
+          id: 'eventi', etichetta: 'Eventi e anomalie', contenuto: () => (
+            <div className="pila riempi">
+              {filtri}
+              <div className="riempi">
+                {errore && !dati
+                  ? <Pannello><div className="vuoto"><b>Registro non caricato</b>{errore}</div></Pannello>
+                  : <DataTable righe={dati?.righe ?? []} colonne={colonne} chiave={(r) => r.id}
+                      caricando={dati ? caricando : sagome}
+                      perPagina={dati?.per_pagina ?? 50}
+                      ordine={ordine} onOrdine={(o) => { setOrdine(o); setPagina(0); }}
+                      paginaServer={dati ? { pagina: dati.pagina, pagine: dati.pagine, totale: dati.totale } : { pagina: 0, pagine: 1, totale: 0 }}
+                      onPagina={setPagina}
+                      filtro={JSON.stringify({ valori, operazione })}
+                      memoria="registro"
+                      onRowClick={(r) => void apri(r.id)}
+                      emptyText="Nessun evento" emptyHint="Prova a togliere un filtro o a cambiare il periodo." />}
+              </div>
+            </div>
+          ),
+        },
+        ...(io.registro_imprevisti ? [{ id: 'imprevisti' as const, etichetta: 'Imprevisti', contenuto: () => <VistaImprevisti /> }] : []),
+      ]} />
       {finestra}
     </Pagina>
   );

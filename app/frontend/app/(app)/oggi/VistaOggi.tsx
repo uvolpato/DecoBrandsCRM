@@ -11,7 +11,8 @@ import { avviso, Informazioni } from '@/componenti/Piccoli';
 import { Sagoma, SagomaRiquadri, useSagome } from '@/componenti/Sagoma';
 import { Schede } from '@/componenti/Schede';
 import { SollecitiConferme, SollecitiPagamento } from '@/componenti/Solleciti';
-import { usePuo } from '@/componenti/Utente';
+import { usePuo, useUtente } from '@/componenti/Utente';
+import { useImprevisti } from '@/componenti/Imprevisti';
 import { useAggiorna } from '@/lib/aggiorna';
 import { api } from '@/lib/api';
 import { useEventi } from '@/lib/eventi';
@@ -43,6 +44,8 @@ interface Dati {
 
 export function VistaOggi() {
   const puo = usePuo();
+  const io = useUtente();
+  const { segnala } = useImprevisti();
   const [linea, setLinea] = useLinea();
   const [dati, setDati] = useState<Dati | null>(null);
   const [inAttesa, setInAttesa] = useState<Dati | null>(null);
@@ -114,7 +117,8 @@ export function VistaOggi() {
 
   if (!dati) {
     return (
-      <Pagina titolo="Oggi" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}>
+      <Pagina titolo="Oggi" pieno testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
+        azioni={io.registro_imprevisti ? [{ etichetta: 'Segnala imprevisto', icona: 'avviso', variante: 'sec' as const, onClick: () => segnala('oggi') }] : []}>
         {errore
           ? <Pannello><div className="vuoto"><b>Oggi non caricato</b>{errore} <button type="button" className="btn sec piccolo" onClick={() => { setErrore(''); setTentativo((t) => t + 1); }}>Riprova</button></div></Pannello>
           : sagome && (
@@ -139,7 +143,8 @@ export function VistaOggi() {
 
   const t = dati.trimestre;
   return (
-    <Pagina titolo="Oggi" pieno sottotitolo={dati.sottotitolo} testa={<SelettoreLinea valore={linea} onChange={setLinea} />}>
+    <Pagina titolo="Oggi" pieno sottotitolo={dati.sottotitolo} testa={<SelettoreLinea valore={linea} onChange={setLinea} />}
+      azioni={io.registro_imprevisti ? [{ etichetta: 'Segnala imprevisto', icona: 'avviso', variante: 'sec' as const, onClick: () => segnala('oggi') }] : []}>
       {!dati.lettura_configurata && (
         <div className="avviso-variazioni" role="status" style={{ marginBottom: 12 }}>
           <Icona nome="avviso" />

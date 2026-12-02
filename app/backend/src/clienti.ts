@@ -559,7 +559,7 @@ export class ClientiController {
       });
       // D-227 §19: il codice del fornitore non sta più sull'interscambio (archivio): si scrive dal punto unico
       if (b.codice_cliente_fornitore) await scriviCodiceCliente(tx, BigInt(b.mandante_id!), BigInt(id), b.codice_cliente_fornitore.trim(), contesto(req));
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'create', entita: 'interscambio', entita_id: creato.id, esito: 'successo',
         dettaglio: {
           etichetta: `${cliente.soggetto?.ragione_sociale ?? ''} · ${fornitore.cliente.soggetto?.ragione_sociale ?? ''}`,
@@ -574,7 +574,7 @@ export class ClientiController {
       await ricalcolaDocumentiAperti(tx, creato.mandante_id); // D-183: agenzia nuova → ricalcola gli aperti del fornitore
       const agenzia = mappaAgenzia(creato as never);
       await arricchisciCodici(tx, BigInt(id), [agenzia]); // D-227: il codice nella risposta viene dal punto unico
-      return agenzia;
+      return { ...agenzia, registro_id: String(ev.id) };
     }));
   }
 
@@ -699,7 +699,7 @@ export class ClientiController {
           mandante: { include: { cliente: { include: { soggetto: { select: { ragione_sociale: true } } } } } },
         },
       });
-      await logEvent(tx, {
+      const ev = await logEvent(tx, {
         tipo: 'crud', azione: 'update', entita: 'interscambio', entita_id: prima.id, esito: 'successo',
         dettaglio: {
           etichetta: `${prima.cliente?.soggetto?.ragione_sociale ?? ''} · ${prima.mandante?.cliente?.soggetto?.ragione_sociale ?? ''}`,
@@ -712,7 +712,7 @@ export class ClientiController {
       if (cambiaFornitore) await ricalcolaDocumentiAperti(tx, dopoData.mandante_id); // e quelli del fornitore nuovo
       const agenzia = mappaAgenzia(dopo as never);
       await arricchisciCodici(tx, prima.cliente_id, [agenzia]); // D-227: il codice nella risposta viene dal punto unico
-      return agenzia;
+      return { ...agenzia, registro_id: String(ev.id) };
     }));
   }
 

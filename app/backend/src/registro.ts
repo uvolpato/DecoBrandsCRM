@@ -75,6 +75,10 @@ export const SCHEMI: Record<string, string[]> = {
   'lettura.fallita': ['documento_id', 'errore'],
   // registro stesso (§15.4): un dettaglio che non rispetta lo schema del codice
   'app.dettaglio_non_valido': [],
+  // registro imprevisti (D-254 §19): registrato (motivo), saltato, segnalato a mano
+  'imprevisto.registrato': ['entita', 'categoria'],
+  'imprevisto.saltato': ['entita'],
+  'imprevisto.segnalato': ['entita'],
 };
 
 /** Anomalia del registro (§4.2.11, D-31): una per chiave finché resta aperta; si ripete e si chiude. */

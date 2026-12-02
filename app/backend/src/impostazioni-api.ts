@@ -84,7 +84,7 @@ export class ImpostazioniController {
   @Get()
   @Richiede('sistema.impostazioni')
   async elenco() {
-    const sezioni = await Promise.all((['azienda', 'casella', 'lettura', 'posta', 'integra', 'conservazione'] as const)
+    const sezioni = await Promise.all((['azienda', 'casella', 'lettura', 'posta', 'integra', 'conservazione', 'imprevisti'] as const)
       .map((chiave) => sezionePubblica(this.db, chiave)));
     const ambiente = AMBIENTE.map(({ nome, uso, sezioni: dove, segreto, obbligatorio }) => ({
       nome, uso, sezioni: dove, obbligatorio: !!obbligatorio,

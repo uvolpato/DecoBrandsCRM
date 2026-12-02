@@ -1,4 +1,4 @@
-# Prova della pagina Impostazioni dell'app (F5-A6, §7.15, D-65) con Playwright: sei sezioni,
+# Prova della pagina Impostazioni dell'app (F5-A6, §7.15, D-65) con Playwright: sette sezioni,
 # salvataggio e rilettura, password mai nel DOM né nelle risposte, errore del server per un numero
 # fuori limite, *Prova la connessione* senza 500, 1440 e 768 px.
 # Servono backend e frontend accesi (base: terzo argomento) e gli utenti di prova <s>-ammi, <s>-super
@@ -54,13 +54,13 @@ with sync_playwright() as p:
     ok(not ricariche, 'cambiando sezione non si ricarica GET /api/impostazioni')
     pg.goto(BASE + '/impostazioni/azienda'); pg.wait_for_load_state('networkidle')
 
-    # pagina e sei sezioni, la prima aperta è azienda
+    # pagina e sette sezioni, la prima aperta è azienda
     ok(testo(pg, '.testa h1') == 'Impostazioni', 'titolo della pagina: Impostazioni')
     sez = pg.locator('.selezionabile a')
-    ok(sez.count() == 6, 'sei sezioni nell’elenco')
+    ok(sez.count() == 7, 'sette sezioni nell’elenco')
     ok(sez.first.get_attribute('aria-current') == 'true', 'la sezione aperta è la prima (azienda)')
-    nomi = [sez.nth(i).inner_text() for i in range(6)]
-    ok('Dati dell’azienda' in nomi[0] and 'Conservazione dei dati' in nomi[5], 'sezioni in ordine: azienda … conservazione')
+    nomi = [sez.nth(i).inner_text() for i in range(7)]
+    ok('Dati dell’azienda' in nomi[0] and 'Conservazione dei dati' in nomi[5] and 'Registro imprevisti' in nomi[6], 'sezioni in ordine: azienda … conservazione … imprevisti')
 
     # D-115: casella, posta e Integra le cambia solo il superutente; l’amministratore le vede in sola lettura
     pg.goto(BASE + '/impostazioni/casella'); pg.wait_for_load_state('networkidle')
@@ -101,7 +101,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(USCITA / 'app-impostazioni-1440.png'), full_page=True)
     pg.set_viewport_size({'width': 768, 'height': 1024}); pg.wait_for_timeout(700)
     ok(not sovr(pg), '768 px: nessuno scorrimento orizzontale della pagina')
-    ok(pg.locator('.selezionabile a').count() == 6, '768 px: le sei sezioni restano a sinistra')
+    ok(pg.locator('.selezionabile a').count() == 7, '768 px: le sette sezioni restano a sinistra')
     pg.screenshot(path=str(USCITA / 'app-impostazioni-768.png'), full_page=True)
     pg.close()
 
