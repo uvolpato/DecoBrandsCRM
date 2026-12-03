@@ -26,6 +26,7 @@
     "sconto:medio": "node dist/src/sconto-medio-ricalcola.js",
     "valori:congelati": "node dist/src/valori-congelati-ricalcola.js",
     "rilettura:mirata": "node dist/src/rilettura-mirata.js",
+    "documenti:non-letti": "node dist/src/documenti-non-letti.js",
     "password:provvisoria": "node dist/src/password-provvisoria.js",
     "posta:anteprima": "node dist/src/posta-anteprima.js"
   },

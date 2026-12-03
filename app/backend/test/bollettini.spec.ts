@@ -202,10 +202,11 @@ describe('POST /api/bollettini', () => {
     const t = await db.bollettini_testata.findUniqueOrThrow({ where: { id: BigInt(r.body.id as string) } });
     const d = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: arrivo } });
     expect(d.abbinato_bollettino_id).toBe(t.id);
-    expect(d.stato).toBe('abbinato'); // D-140
-    expect(d.controllato_il).not.toBeNull();
-    // D-140: il file legato al bollettino non entra nei documenti da controllare di Oggi (i 15 del seed)
-    expect((await op.get('/oggi/conteggi').expect(200)).body.documenti).toBe(15);
+    // D-262 §19: un PDF non ancora letto non si abbina in silenzio: resta in coda finché la lettura non finisce
+    expect(d.stato).toBe('in_coda');
+    expect(d.controllato_il).toBeNull();
+    // D-262: il file in coda (non ancora letto) conta fra i documenti da controllare di Oggi (i 15 del seed + questo)
+    expect((await op.get('/oggi/conteggi').expect(200)).body.documenti).toBe(16);
     const evento = await db.registro.findFirstOrThrow({ where: { codice: 'crud.create', entita: 'bollettino', entita_id: t.id } });
     expect(evento.dettaglio).toMatchObject({ file_nome: 'bollettino-ottobre.pdf' });
 
@@ -216,12 +217,12 @@ describe('POST /api/bollettini', () => {
 
     // A3-02: il PDF di un bollettino non si scarta (la pulizia degli scartati lo cancellerebbe)...
     await op.post(`/documenti/${arrivo}/scarta`, { motivo: 'Altro' }).expect(409);
-    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: arrivo } })).stato).toBe('abbinato');
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: arrivo } })).stato).toBe('in_coda');
     // ...e non diventa anche il documento di una pratica
     const p = await db.ordini_fornitore_testata.findFirstOrThrow({ where: { mandante_id: gasper }, select: { id: true } });
     const a = await op.post(`/documenti/${arrivo}/abbina`, { tipo: 'conferma', data: '2026-09-01', pratica_id: Number(p.id) }).expect(409);
-    // D-140: il file ora è `abbinato`, quindi il rifiuto arriva dal controllo di stato, non da quello del bollettino
-    expect(a.body.message).toBe('Il file non è più in coda: è già abbinato, scartato o in lettura');
+    // D-262: il rifiuto arriva dal vincolo del bollettino (il file è in coda, non abbinato)
+    expect(a.body.message).toBe('Il file è il PDF di un bollettino');
     expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: arrivo } })).abbinato_pratica_id).toBeNull();
   });
 
@@ -261,6 +262,8 @@ describe('righe del bollettino dal PDF letto (F7-A7)', () => {
     await db.documenti_in_arrivo.update({
       where: { id: arrivo },
       data: {
+        stato: 'da_controllare', // D-262: letto davvero (salva lo mette da_controllare), altrimenti resta in coda
+        letto_il: new Date('2026-11-02T10:00:00Z'),
         lettura_grezza: { status: 'COMPLETED', extract_result: { tipo: 'bollettino', righe: [
           { numero_fattura: 'F-2026-0921', data_fattura: '2026-08-20', importo: 3980, provvigione: 557.2, quota_pagata: 96.43 },
           { numero_fattura: 'F-2026-0000', data_fattura: '2026-11-05', importo: 500, provvigione: 90 },

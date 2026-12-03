@@ -2,7 +2,8 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Prisma } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { letturaFallita, letturaNonRaggiungibile, prelevaDocumento } from './documenti';
+import { letturaFallita, letturaNonRaggiungibile, prelevaDocumento, copiaRigheFotografia } from './documenti';
+import { importaRigheDalPdf } from './bollettino';
 import { letturaConfig } from './impostazioni';
 import { pulisci } from './integra';
 import { leggiDocumento, LetturaFallita, type Lettura } from './lettore';
@@ -135,7 +136,7 @@ export function prezzoDiListino(campi: { campo: string; valore: string | null }[
 async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, ora = new Date()): Promise<void> {
   await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${id} FOR UPDATE`;
-    const riga = await tx.documenti_in_arrivo.findUnique({ where: { id }, select: { stato: true, file_nome: true } });
+    const riga = await tx.documenti_in_arrivo.findUnique({ where: { id }, select: { stato: true, file_nome: true, abbinato_bollettino_id: true, abbinato_pratica_id: true } });
     if (!riga || riga.stato !== 'in_lettura') return;
     await tx.documenti_campi.deleteMany({ where: { documento_id: id } });
     // 19/11/2026: il modello a volte restituisce il prezzo già scontato; si riporta al listino
@@ -174,18 +175,27 @@ async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, 
         return Prisma.JsonNull;
       }
     })();
+    // D-262 §19: un documento abbinato a un bollettino o a una pratica prima della lettura torna «abbinato»
+    // a lettura finita (non «da controllare»): la lettura era stata messa in coda apposta. Le righe del
+    // bollettino entrano da sole (se ancora aperto), la fotografia della pratica si completa.
+    const abbinato = riga.abbinato_bollettino_id != null || riga.abbinato_pratica_id != null;
     await tx.documenti_in_arrivo.update({
       where: { id },
       data: {
-        stato: 'da_controllare', letto_il: ora, modello: r.modello, errore: null, tentativi: 0,
+        stato: abbinato ? 'abbinato' : 'da_controllare', letto_il: ora, modello: r.modello, errore: null, tentativi: 0,
         lettura_grezza: grezza,
         livello: val.livello, controlli: { falliti: val.controlli } as unknown as Prisma.InputJsonValue,
       },
     });
+    if (riga.abbinato_bollettino_id != null) {
+      await tx.$queryRaw`SELECT id FROM bollettini_testata WHERE id = ${riga.abbinato_bollettino_id} FOR UPDATE`;
+      await importaRigheDalPdf(tx, riga.abbinato_bollettino_id, id);
+    }
+    if (riga.abbinato_pratica_id != null) await copiaRigheFotografia(tx, id);
     // D-164 §19: il cambio di stato è un evento, così la pagina Documenti si aggiorna da sola (SSE)
     await logEvent(tx, {
       tipo: 'documento', azione: 'stato', entita: 'documento', entita_id: id, esito: 'successo',
-      dettaglio: { etichetta: riga.file_nome, documento_id: String(id), prima: { stato: 'in_lettura' }, dopo: { stato: 'da_controllare' } },
+      dettaglio: { etichetta: riga.file_nome, documento_id: String(id), prima: { stato: 'in_lettura' }, dopo: { stato: abbinato ? 'abbinato' : 'da_controllare' } },
     }, {});
   });
 }

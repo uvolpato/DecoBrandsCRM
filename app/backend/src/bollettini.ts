@@ -154,6 +154,7 @@ export class BollettiniController {
         if (!f) throw new NotFoundException('Mandante non trovato');
 
         let file_nome: string | null = null;
+        let letto = false; // D-262 §19: un PDF non ancora letto resta in coda e si legge dopo
         if (arrivo_id) {
           await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${arrivo_id} FOR UPDATE`;
           const d = await tx.documenti_in_arrivo.findUnique({ where: { id: arrivo_id }, select: { file_nome: true, stato: true, abbinato_bollettino_id: true } });
@@ -161,6 +162,9 @@ export class BollettiniController {
           if (d.stato === 'scartato') throw new ConflictException('Il documento è stato scartato: ricaricalo');
           if (d.abbinato_bollettino_id) throw new ConflictException('Il documento è già legato a un altro bollettino');
           file_nome = d.file_nome;
+          // D-262 §19: già letto (o lettura fallita) si abbina subito; in coda o in lettura resta com'è,
+          // la lettura finisce dopo e le righe entrano da sole (lettura.ts salva)
+          letto = d.stato === 'da_controllare' || d.stato === 'errore';
         }
 
         const gia = await tx.bollettini_testata.findUnique({
@@ -172,10 +176,14 @@ export class BollettiniController {
           data: { mandante_id, linea: b.linea ?? LINEA_RAPPRESENTANZA, mese: b.mese, anno: b.anno }, // D-226 §19: predefinito Rappresentanza
         });
         // D-140: il PDF legato al bollettino del suo fornitore e mese è «abbinato», come quello di una pratica:
-        // «da controllare» si conta con lo stato, senza filtri a parte
-        if (arrivo_id) await tx.documenti_in_arrivo.update({ where: { id: arrivo_id }, data: { abbinato_bollettino_id: t.id, stato: 'abbinato', controllato_il: new Date() } });
-        // F7-A7: se il PDF è già stato letto, le sue righe entrano nel bollettino nella stessa transazione
-        if (arrivo_id) await importaRigheDalPdf(tx, t.id, arrivo_id);
+        // «da controllare» si conta con lo stato, senza filtri a parte. D-262 §19: un PDF non ancora letto non si
+        // abbina in silenzio: resta in coda (stato invariato), la lettura finisce dopo e le righe entrano da sole
+        // (lettura.ts salva). Un PDF già letto si abbina subito e le righe si importano nella stessa transazione.
+        if (arrivo_id) {
+          await tx.documenti_in_arrivo.update({ where: { id: arrivo_id }, data: { abbinato_bollettino_id: t.id, ...(letto ? { stato: 'abbinato', controllato_il: new Date() } : {}) } });
+          // F7-A7: se il PDF è già stato letto, le sue righe entrano nel bollettino nella stessa transazione
+          if (letto) await importaRigheDalPdf(tx, t.id, arrivo_id);
+        }
         await logEvent(tx, {
           tipo: 'crud', azione: 'create', entita: 'bollettino', entita_id: t.id, esito: 'successo',
           dettaglio: { etichetta: `${b.mese}/${b.anno} · ${f.fornitore}`, mandante_id: String(mandante_id), mese: b.mese, anno: b.anno, file_nome },

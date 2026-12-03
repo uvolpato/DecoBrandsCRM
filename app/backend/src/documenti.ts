@@ -1962,6 +1962,28 @@ async function richiediAgenzia(tx: Tx, pid: bigint) {
   if (!ag) throw new ConflictException("Il cliente non ha un'agenzia con questo fornitore alla data dell'ordine: aggiungila in Clienti o dal documento");
 }
 
+/** D-262 §19: completa la fotografia della pratica (§4.2.8, D-176) quando il documento è stato abbinato
+ *  prima della lettura e la lettura finisce dopo. Copia le righe lette sul documento della pratica legato al
+ *  file (`arrivo_id`); niente se il file non è legato a un documento, il tipo non ha righe, la fotografia
+ *  c'è già o non ci sono righe lette. */
+export async function copiaRigheFotografia(tx: Tx, arrivoId: bigint): Promise<void> {
+  const doc = await tx.ordini_fornitore_documenti.findFirst({ where: { arrivo_id: arrivoId }, select: { id: true, testata_id: true, tipo: true } });
+  if (!doc) return;
+  const fase = faseDi(doc.tipo as TipoDocumento);
+  if (!fase) return;
+  if (await tx.ordini_fornitore_righe.count({ where: { documento_id: doc.id } })) return; // già fotografato
+  const letto = await lettoDaCampi(tx, arrivoId);
+  if (!letto.righe.length) return;
+  await tx.ordini_fornitore_righe.createMany({
+    data: letto.righe.map((r, i) => ({
+      testata_id: doc.testata_id, documento_id: doc.id, fase, numero_riga: i + 1,
+      codice: r.codice, descrizione: r.descrizione, quantita: r.quantita, prezzo_unitario: r.prezzo,
+      importo: r.importo != null ? r2(r.importo) : (r.quantita != null && r.prezzo != null ? r2(r.quantita * r.prezzo * fattoreSconto(r)) : null),
+      spesa: r.spesa ?? false, // D-183: la riga di spesa si copia come spesa
+    })),
+  });
+}
+
 /** Registra un documento nella pratica già bloccata (D-60 §19): un posto solo per la registrazione a mano e
  *  l'abbinamento di un file in coda. Fattura e nota di credito con le regole di F2-A3 (numero unico, importo, storno);
  *  l'ordine con numero unico per fornitore; gli altri tipi solo tracciati. Evento documento.create. */
@@ -2013,7 +2035,12 @@ async function registra(tx: Tx, fid: bigint, pid: bigint, b: NuovoDocumento, ctx
     if (a.stato !== 'in_coda' && a.stato !== 'da_controllare' && a.stato !== 'errore') throw new ConflictException('Il file non è più in coda: è già abbinato, scartato o in lettura');
     // il PDF di un bollettino resta suo: non diventa anche il documento di una pratica (D-54, D-74)
     if (a.abbinato_bollettino_id) throw new ConflictException('Il file è il PDF di un bollettino');
-    await tx.documenti_in_arrivo.update({ where: { id: arrivo_id }, data: { stato: 'abbinato', tipo: b.tipo, abbinato_pratica_id: pid, controllato_il: new Date(), utente_id: ctx.utente_id ?? a.utente_id } });
+    // D-262 §19: un file già abbinato a una pratica non si riusa (con lo stato in coda il solo controllo
+    // dello stato non basta più: il file resta in coda finché la lettura non finisce)
+    if (a.abbinato_pratica_id) throw new ConflictException('Il file è già abbinato a un\'altra pratica');
+    // D-262 §19: un file non ancora letto non si abbina in silenzio: resta in coda, la lettura finisce dopo
+    // (lettura.ts salva lo chiude «abbinato» e completa la fotografia). Da `da_controllare` o `errore` si abbina.
+    await tx.documenti_in_arrivo.update({ where: { id: arrivo_id }, data: { abbinato_pratica_id: pid, tipo: b.tipo, utente_id: ctx.utente_id ?? a.utente_id, ...(a.stato !== 'in_coda' ? { stato: 'abbinato', controllato_il: new Date() } : {}) } });
     if (a.stato === 'errore') await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(arrivo_id));
   }
   const d = await tx.ordini_fornitore_documenti.create({
@@ -2021,22 +2048,7 @@ async function registra(tx: Tx, fid: bigint, pid: bigint, b: NuovoDocumento, ctx
   });
   // D-176: copia le righe lette del file nella fotografia della pratica (§4.2.8). Senza, il confronto
   // della proposta vede la pratica senza righe e segnala ogni articolo come assente (caso PR102813).
-  if (arrivo_id) {
-    const fase = faseDi(b.tipo);
-    if (fase) {
-      const letto = await lettoDaCampi(tx, arrivo_id);
-      if (letto.righe.length) {
-        await tx.ordini_fornitore_righe.createMany({
-          data: letto.righe.map((r, i) => ({
-            testata_id: pid, documento_id: d.id, fase, numero_riga: i + 1,
-            codice: r.codice, descrizione: r.descrizione, quantita: r.quantita, prezzo_unitario: r.prezzo,
-            importo: r.importo != null ? r2(r.importo) : (r.quantita != null && r.prezzo != null ? r2(r.quantita * r.prezzo * fattoreSconto(r)) : null),
-            spesa: r.spesa ?? false, // D-183: la riga di spesa si copia come spesa
-          })),
-        });
-      }
-    }
-  }
+  if (arrivo_id) await copiaRigheFotografia(tx, arrivo_id);
   // D-174: «sostituisce» — le conferme/proforme precedenti restano in archivio, superate, e non contano
   if (supera.length) await tx.ordini_fornitore_documenti.updateMany({ where: { id: { in: supera } }, data: { superato_da: d.id } });
   await logEvent(tx, { tipo: 'documento', azione: 'create', entita: 'documento', entita_id: d.id, esito: 'successo', dettaglio: { ...perEvento(d), arrivo_id: arrivo_id ? String(arrivo_id) : null, ...(ruolo ? { ruolo, superati: supera.map(String) } : {}) } }, ctx);

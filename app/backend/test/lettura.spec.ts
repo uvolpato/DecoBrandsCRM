@@ -207,6 +207,44 @@ describe('F6-A2 lettura dalla coda', () => {
     expect(riga).toMatchObject({ mandante_id: f.id });
   });
 
+  it('PDF di bollettino abbinato prima della lettura: a lettura finita le righe entrano e torna abbinato (D-262)', async () => {
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gasper GmbH' } } } }, attivo: true } });
+    const b = await db.bollettini_testata.create({ data: { mandante_id: f.id, linea: 'rappresentanza', mese: 11, anno: 2026 } });
+    const d = await inCoda();
+    await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { abbinato_bollettino_id: b.id } });
+    const lettoreBollettino: () => Promise<Lettura> = async () => ({
+      modello: 'finto:1', crediti: null, risultato: { tipo: 'bollettino' },
+      grezza: { status: 'COMPLETED', extract_result: { tipo: 'bollettino', righe: [{ numero_fattura: 'F-2026-0921', data_fattura: '2026-08-20', importo: 3980, provvigione: 557.2 }] } },
+      campi: [campo('tipo', 'bollettino', 0.98)],
+    });
+    expect(await leggiDallaCoda(db, config, lettoreBollettino)).toBe('fatto');
+    const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
+    expect(riga).toMatchObject({ stato: 'abbinato', tipo: 'bollettino' });
+    expect(riga.letto_il).not.toBeNull();
+    const righe = await db.bollettini_righe.findMany({ where: { testata_id: b.id } });
+    expect(righe).toHaveLength(1);
+    expect([righe[0].fattura_numero, Number(righe[0].importo_riconosciuto), righe[0].documento_id]).toEqual(['F-2026-0921', 557.2, null]);
+  });
+
+  it('file abbinato a una pratica prima della lettura: a lettura finita torna abbinato e completa la fotografia (D-262)', async () => {
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gasper GmbH' } } } }, attivo: true } });
+    const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Vivaio Rossi' } } } });
+    const p = await db.ordini_fornitore_testata.create({ data: { mandante_id: f.id, cliente_id: c.id, mandante_ragione_sociale: 'Gasper GmbH', cliente_ragione_sociale: 'Vivaio Rossi', numero_ordine: 'OF/2026/099', data_ordine: new Date('2026-09-01') } });
+    const d = await inCoda();
+    const doc = await db.ordini_fornitore_documenti.create({ data: { testata_id: p.id, tipo: 'ordine', numero: 'AB-1', data: new Date('2026-09-01'), importo: 12.5, arrivo_id: d.id } });
+    await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { abbinato_pratica_id: p.id } });
+    const lettoreRighe: () => Promise<Lettura> = async () => ({
+      modello: 'finto:1', crediti: null, risultato: { tipo: 'ordine' },
+      campi: [campo('tipo', 'ordine', 0.98), campo('righe[0].codice', 'AB-1', 0.9), campo('righe[0].quantita', '1', 0.9), campo('righe[0].prezzo', '12.5', 0.9), campo('righe[0].importo', '12.5', 0.9)],
+    });
+    expect(await leggiDallaCoda(db, config, lettoreRighe)).toBe('fatto');
+    const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
+    expect(riga).toMatchObject({ stato: 'abbinato', tipo: 'ordine' });
+    const fotografia = await db.ordini_fornitore_righe.findMany({ where: { documento_id: doc.id } });
+    expect(fotografia).toHaveLength(1);
+    expect([fotografia[0].codice, Number(fotografia[0].quantita)]).toEqual(['AB-1', 1]);
+  });
+
   it('un campo a 0,5 porta il livello a bassa', async () => {
     const d = await inCoda();
     const r: Lettura = {

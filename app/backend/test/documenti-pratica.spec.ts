@@ -113,7 +113,7 @@ describe('abbinamento a mano (POST /api/documenti/:id/abbina)', () => {
     expect(r.altri).toEqual([expect.objectContaining({ tipo: 'ordine', numero: 'AB 4711/26', file_nome: 'Auftrag 4711.pdf' })]);
     pid = r.pratica.id;
     const x = await arrivo(a.id);
-    expect(x).toMatchObject({ stato: 'abbinato', tipo: 'ordine', abbinato_pratica_id: BigInt(pid) });
+    expect(x).toMatchObject({ stato: 'in_coda', tipo: 'ordine', abbinato_pratica_id: BigInt(pid) }); // D-262: non letto, resta in coda
     const cartella = `pratiche/2026/202609/${numero.replace(/\//g, '-')}`;
     expect(x.file_percorso).toBe(`${cartella}/ordine_AB-4711-26.pdf`);
     expect(existsSync(join(CARTELLA, x.file_percorso))).toBe(true);
@@ -404,7 +404,7 @@ describe('lo stesso file abbinato a due pratiche insieme (V13, D-36)', () => {
     expect(stati).toEqual([201, 409]);
     expect(await db.ordini_fornitore_documenti.count({ where: { arrivo_id: BigInt(a.id) } })).toBe(1);
     const x = await arrivo(a.id);
-    expect(x.stato).toBe('abbinato');
+    expect(x.stato).toBe('in_coda'); // D-262: non letto, resta in coda finché la lettura non finisce
     expect([pratiche[0].id, pratiche[1].id]).toContain(x.abbinato_pratica_id!);
   });
 });

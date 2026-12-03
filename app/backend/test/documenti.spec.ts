@@ -179,7 +179,8 @@ describe('POST /api/documenti/carica (canale comune)', () => {
       fattura = d.id;
       const t = await db.ordini_fornitore_testata.findUniqueOrThrow({ where: { id: pratica.id } });
       expect([t.stato, t.importo.toFixed(2)]).toEqual(['fatturato', '1234.56']);
-      expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: BigInt(arrivo) } })).stato).toBe('abbinato');
+      // D-262 §19: il file non era ancora stato letto: resta in coda, la lettura finisce dopo
+      expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: BigInt(arrivo) } }))).toMatchObject({ stato: 'in_coda', abbinato_pratica_id: pratica.id });
       expect(await eventi('documento.create', BigInt(fattura))).toBe(1);
       expect(await eventi('stato.change_state', pratica.id)).toBe(1);
     });

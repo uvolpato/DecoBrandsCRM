@@ -3356,6 +3356,13 @@ caricamento manuale ──┴─► coda `documenti_in_arrivo` ─► lettura GL
    può ricaricare: torna <code>in_coda</code> sulla stessa riga, con l'evento. Un file si abbina solo se è
    <code>in_coda</code> o <code>da_controllare</code>. La lettura parte dopo il commit.</li>
 </ol>
+<p><em>Perché (D-262):</em> un file <strong>non ancora letto</strong> (<code>letto_il</code> NULL) non si abbina in silenzio: al
+   caricamento di un bollettino o all'abbinamento a mano a una pratica il file <strong>resta in coda</strong>
+   (si scrive solo <code>abbinato_bollettino_id</code>/<code>abbinato_pratica_id</code>) e la lettura finisce dopo; a
+   lettura finita (<code>salva</code> in <code>lettura.ts</code>) il documento torna <code>abbinato</code> e le righe del bollettino
+   entrano da sole (<code>importaRigheDalPdf</code>) o si completa la fotografia della pratica
+   (<code>copiaRigheFotografia</code>). Un documento con <strong>lettura vuota</strong> (letto ma nessun campo) si segnala
+   e si rilegge, e «Dati letti» distingue «Non ancora letto» da «Letto, nessuna riga trovata».</p>
 <p><em>Perché (D-122):</em> lo stesso file di un documento scartato torna in coda solo se lo si ricarica
    a mano (<code>origine = caricamento</code>); se arriva di nuovo dalla casella il giro lo conta fra gli
    ignorati e lo scarto resta. Un promemoria del fornitore con lo stesso PDF non deve riaprire uno
@@ -4425,7 +4432,12 @@ del fornitore è la somma delle sue righe, quindi 0 = 0 per dati mancanti non va
 riconciliazione riuscita. In quel caso lo stato è chiaro (badge <em>Da verificare</em>, azione <em>importa le righe
 dal PDF</em>, differenza «—») e <em>Segna come verificato</em> è spento; il server rifiuta la chiusura con 409 finché
 le righe non ci sono. Così un bollettino vero non si chiude mai a 0,00 € perdendo le provvigioni
-riconosciute.
+riconosciute.</p>
+<p><em>Perché (D-262):</em> «Carica un bollettino» allega un PDF che passa dal canale comune: se il PDF non è
+ancora stato letto, il bollettino si crea lo stesso ma il file <strong>resta in coda</strong> (non «abbinato»): la
+lettura finisce dopo e le righe entrano da sole nel bollettino ancora aperto (<code>importaRigheDalPdf</code>). La
+finestra «Dati letti» distingue <strong>«Non ancora letto»</strong> da <strong>«Letto, nessuna riga trovata»</strong>, così un PDF
+mai letto non sembra «senza righe».
 - <strong>Pagina nell'app (F3-A2):</strong> titolo con fornitore e mese, badge, azione proposta in alto e cerniera.
   Il PDF del bollettino, se c'è, sta affiancato a sinistra (<code>GET /api/documenti/&lt;arrivo&gt;/file</code>); sul
   tablet i due pannelli si impilano e la cerniera si impila (vedi i ritocchi F3-A2b). Le decisioni si prendono in una
@@ -4682,6 +4694,12 @@ utilizzabile con i soli candidati del CRM.</p>
 - <strong>Perché</strong>: in questa schermata si decide cosa fare del documento; le righe servono solo
   se la lettura è incerta. Prima le righe occupavano lo spazio e la proposta finiva sotto,
   fuori dallo schermo. L'avviso esiste perché una scheda chiusa si ignora facilmente.</p>
+<p><strong>Lettura vuota e «Dati letti» (D-262 §19).</strong> Un documento <strong>letto ma senza alcun campo</strong> (il
+PDF non ha prodotto dati: scansione illeggibile, pagina ruotata) mostra nella scheda <em>Righe lette</em>
+l'avviso <strong>«Lettura vuota»</strong> con l'azione <strong>Rileggi il documento</strong> (o <em>Correggi i dati letti</em>): non
+passa per «letto bene». Il PDF di un bollettino non ancora letto, nella finestra «Dati letti» del
+dettaglio bollettino, dice <strong>«Non ancora letto»</strong> e non «Nessuna riga trovata»: i due stati sono
+diversi e vanno distinti.</p>
 <p><strong>Nell'app (F6-A4b).</strong> <strong>Una pagina sola, come il prototipo</strong>: a sinistra <em>Da controllare</em> con
 l'area di caricamento (PDF, foto ed Excel; gli Excel si convertono in PDF, D-250) e l'elenco selezionabile dei
 documenti (tipo e numero, importo, fornitore e ricevuto, livello giallo/rosso); a destra il
@@ -10851,6 +10869,14 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <td>In produzione il bollettino Packara 10/2026 è stato chiuso per errore a 0,00 € senza righe: l'unico rimedio era un <code>UPDATE</code> a mano. Serve una via pulita, uguale per ogni bollettino di ogni mandante e linea.</td>
 <td>Ugo</td>
 <td>§7.7; <code>app/backend/src/bollettino.ts</code> (<code>cancella</code>), <code>app/frontend/app/(app)/bollettini/[id]/VistaBollettino.tsx</code>, <code>app/backend/test/bollettino.spec.ts</code>, <code>app/frontend/lib/guida.ts</code></td>
+</tr>
+<tr>
+<td>D-262</td>
+<td>03/12/2026</td>
+<td><strong>Nessun documento abbinato senza lettura.</strong> Un <code>documenti_in_arrivo</code> non ancora letto (<code>letto_il</code> NULL, <code>tentativi</code> 0) non si abbina in silenzio: al caricamento di un bollettino (<code>POST /api/bollettini</code> con <code>arrivo_id</code>) o all'abbinamento a mano a una pratica (<code>registra</code>, <code>POST /api/documenti/:id/abbina</code>) il file <strong>resta in coda</strong> (<code>stato</code> invariato, si scrive solo <code>abbinato_bollettino_id</code>/<code>abbinato_pratica_id</code>) e la lettura finisce dopo: in <code>salva</code> (<code>lettura.ts</code>) il documento torna <code>abbinato</code> e, per il bollettino, le righe si importano da sole con <code>importaRigheDalPdf</code> (se il bollettino è ancora aperto); per la pratica si completa la fotografia (<code>copiaRigheFotografia</code>). Un documento con <strong>lettura vuota</strong> (letto ma nessun campo) si segnala («Lettura vuota») con l'azione <strong>Rileggi</strong>; «Dati letti» distingue <strong>«Non ancora letto»</strong> da <strong>«Letto, nessuna riga trovata»</strong>. Comando di servizio <strong><code>npm run documenti:non-letti -- [--prova]</code></strong>: elenca i documenti abbinati mai letti e, senza <code>--prova</code>, li rimette in coda (per i casi già successi, non solo il 58).</td>
+<td>Il bollettino Packara 10/2026 è stato verificato a 0,00 € con un PDF mai mandato alla lettura (stato <code>abbinato</code>, <code>letto_il</code> NULL, <code>tentativi</code> 0): «Dati letti» mostrava «Nessuna riga letta» e il bollettino si è chiuso senza dati. Vale per ogni documento e ogni tipo, non solo per il caso.</td>
+<td>Ugo</td>
+<td>§4.2.12, §6.5, §7.7, §7.9; <code>app/backend/src/bollettini.ts</code>, <code>app/backend/src/documenti.ts</code>, <code>app/backend/src/lettura.ts</code>, <code>app/backend/src/documenti-non-letti.ts</code>, <code>app/backend/test/lettura.spec.ts</code>, <code>app/backend/test/bollettini.spec.ts</code>, <code>app/backend/test/documenti-non-letti.spec.ts</code>, <code>app/frontend/app/(app)/bollettini/[id]/VistaBollettino.tsx</code>, <code>app/frontend/app/(app)/documenti/[id]/VistaDocumento.tsx</code>, <code>app/frontend/lib/guida.ts</code></td>
 </tr>
 </tbody>
 </table></div>

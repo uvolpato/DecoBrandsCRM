@@ -912,6 +912,8 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
   }
 
   function righeLette() {
+    // D-262 §19: «lettura vuota» = letto ma nessun campo (il PDF non ha prodotto dati); si segnala e si rilegge.
+    const letturaVuota = doc.letto_il != null && doc.campi.length === 0;
     const colonne: Colonna<Riga>[] = boll ? [
       { key: 'numero_fattura', header: 'Documento', grow: true },
       { key: 'data_fattura', header: 'Data', tipo: 'data' },
@@ -926,15 +928,18 @@ export function VistaDocumento({ id, onFatto, aggiorna }: { id: string; onFatto?
     ];
     return (
       <>
-        <Nota>{incerte.size
-          ? 'Le righe evidenziate hanno valori letti con poca sicurezza: correggili o confermali con Correggi i dati letti.'
-          : 'Righe come lette dal documento. Per cambiarle usa Correggi i dati letti.'}</Nota>
+        {letturaVuota
+          ? <Nota>Lettura vuota: il PDF è stato letto ma non ha prodotto dati leggibili. Usa «Rileggi il documento» oppure correggi i dati a mano.</Nota>
+          : <Nota>{incerte.size
+            ? 'Le righe evidenziate hanno valori letti con poca sicurezza: correggili o confermali con Correggi i dati letti.'
+            : 'Righe come lette dal documento. Per cambiarle usa Correggi i dati letti.'}</Nota>}
         <div className="riempi">
           <DataTable righe={doc.righe} colonne={colonne} chiave={(r) => String(r.i)} compatta
             totali={doc.totali}
             etichettaTotale={boll ? 'Totale provvigioni' : 'Totale documento'}
             rowClass={(r) => incerte.has(r.i) ? 'evidenzia' : ''}
-            emptyText="Nessuna riga letta" emptyHint="Correggi i dati letti per aggiungerle." />
+            emptyText={letturaVuota ? 'Lettura vuota' : 'Nessuna riga letta'}
+            emptyHint={letturaVuota ? 'Il PDF non ha prodotto dati: rileggilo o correggi i dati a mano.' : 'Correggi i dati letti per aggiungerle.'} />
       </div>
     </>
   );

@@ -70,6 +70,7 @@ interface Dettaglio {
 
 /** Quello che il sistema ha letto dal PDF del bollettino (GET /api/documenti/:id), in sola lettura. */
 interface Letto {
+  letto_il: string | null; // D-262: distingue «non ancora letto» da «letto senza righe»
   testata: {
     tipo: string | null; numero: string | null; data: string | null; fornitore: string | null;
     cliente: string | null; mese: number | null; anno: number | null; importo: number | null;
@@ -246,7 +247,8 @@ export function VistaBollettino({ id }: { id: string }) {
               { etichetta: 'Importo', valore: t.importo == null ? '—' : euro(t.importo) },
             ]} />
             <DataTable righe={r.dati.righe} colonne={COLONNE_LETTE} chiave={(x) => String(x.i)} naturale perPagina={false}
-              emptyText="Nessuna riga letta" emptyHint="Il PDF non ha righe di fatture." />
+              emptyText={r.dati.letto_il ? 'Nessuna riga trovata' : 'Non ancora letto'}
+              emptyHint={r.dati.letto_il ? 'Il PDF è stato letto ma non ha righe di fatture.' : 'Il PDF non è ancora stato letto: la lettura partirà a breve, oppure aprilo in Documenti.'} />
           </div>
         </div>
       </Modale>);
