@@ -238,7 +238,7 @@ async function svuotaImport(db: PrismaClient) {
 // ---------- Import ----------
 /** D-158: porta a "da sempre" il valido_dal delle agenzie del vecchio CRM già importate con la data
  *  dell'estratto. Salta chi ha righe successive per la stessa coppia, chi è stato toccato dopo l'import
- *  (l'import non scrive eventi per le singole agenzie) e chi sta in un periodo chiuso o liquidato. */
+ *  (l'import non scrive eventi per le singole agenzie) e chi sta in un trimestre liquidato (D-263). */
 async function correggiDate(tx: Tx) {
   const daCorreggere = await tx.interscambio.findMany({
     where: { valido_dal: DAL },
@@ -268,7 +268,7 @@ async function correggiDate(tx: Tx) {
     const k = `${a.cliente_id}:${a.mandante_id}`;
     if ((perCoppia.get(k) ?? 0) > 1) continue; // righe successive per la stessa coppia
     if (toccate.has(String(a.id))) continue; // modificata dopo l'import
-    if (await ultima(a.mandante_id)) continue; // periodo chiuso o liquidazione
+    if (await ultima(a.mandante_id)) continue; // trimestre liquidato (D-263: il bollettino non chiude per data)
     await tx.interscambio.update({ where: { id: a.id }, data: { valido_dal: DAL_SEMPRE } });
     corrette++;
   }

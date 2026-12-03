@@ -65,11 +65,11 @@ describe('linea nei calcoli (P3, D-226)', () => {
     expect(SD.scaglioni.map((s) => s.pct_agente.toString())).toEqual(['9']);
   });
 
-  it('ultimaChiusura vale per linea: un bollettino chiuso in Rappresentanza non chiude la Distribuzione', async () => {
+  it('ultimaChiusura: un bollettino chiuso non chiude nessuna linea (D-263)', async () => {
     await db.bollettini_testata.create({
       data: { mandante_id: f, linea: 'rappresentanza', anno: 2026, mese: 5, stato: 'verificato', chiuso_il: new Date('2026-05-15'), chiuso_da: uid },
     });
-    expect(await ultimaChiusura(db, f, 'rappresentanza')).toBe('2026-05-31');
+    expect(await ultimaChiusura(db, f, 'rappresentanza')).toBeNull();
     expect(await ultimaChiusura(db, f, 'distribuzione')).toBeNull();
   });
 

@@ -635,15 +635,15 @@ describe('agenzia nel periodo chiuso (D-114)', () => {
   };
 
   beforeAll(async () => {
-    const chiuso = await db.bollettini_testata.findFirst({ where: { chiuso_il: { not: null } }, orderBy: { chiuso_il: 'desc' } });
-    if (!chiuso) throw new Error('seed senza bollettini chiusi');
-    fornitoreChiuso = String(chiuso.mandante_id);
-    chiusura = (await ultimaChiusura(db, chiuso.mandante_id))!;
+    // D-263 §19: la chiusura per data viene solo dalla liquidazione (il bollettino non chiude più)
+    fornitoreChiuso = String((await db.mandanti.findFirst({ orderBy: { id: 'asc' } }))!.id);
+    chiusura = (await ultimaChiusura(db, BigInt(fornitoreChiuso)))!;
+    if (!chiusura) throw new Error('seed senza liquidazioni chiuse');
     const c = await db.clienti.create({ data: { soggetto: { create: {   natura: 'azienda'   } } } });
     clienteChiuso = String(c.id);
     // agenzia nata prima della chiusura, scritta direttamente in banca dati (via API sarebbe 409)
     const ag = await db.interscambio.create({
-      data: { cliente_id: c.id, subagente_id: BigInt(subagenteId), mandante_id: chiuso.mandante_id, sconto: 5, valido_dal: new Date('2026-01-01') },
+      data: { cliente_id: c.id, subagente_id: BigInt(subagenteId), mandante_id: BigInt(fornitoreChiuso), sconto: 5, valido_dal: new Date('2026-01-01') },
     });
     agenziaChiusaId = String(ag.id);
     creati.push(ag.id);

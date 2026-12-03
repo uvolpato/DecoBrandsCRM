@@ -244,8 +244,8 @@ describe('documento mancante, abbinamento e chiusura (Gasper agosto, fatturato)'
     expect(await db.bollettini_righe.count({ where: { testata_id: id, OR: [{ importo_calcolato: { not: null } }, { documento_id: { not: null }, tipo_riga: 'storno' }] } })).toBe(0);
   });
 
-  it('verificato: congela e abbina le righe, eventi, il mese diventa periodo chiuso (D-51)', async () => {
-    expect(await ultimaChiusura(db, gasper)).toBe('2026-07-31');
+  it('verificato: congela e abbina le righe, eventi; il bollettino non chiude il periodo (D-263)', async () => {
+    expect(await ultimaChiusura(db, gasper)).toBe('2026-06-30'); // la chiusura per data è solo la liquidazione
     const prima = (await op.get(url())).body;
     const b = (await op.put(`${url()}/stato`, { stato: 'verificato', note: 'ok' }).expect(200)).body;
     expect([b.stato, b.badge, b.modificabile, b.chiuso_da, b.note, b.azione.tipo]).toEqual(['verificato', 'verificato', false, 'Prova op-boll', 'ok', 'chiuso']);
@@ -260,9 +260,8 @@ describe('documento mancante, abbinamento e chiusura (Gasper agosto, fatturato)'
     const evStorno = await db.registro.findFirst({ where: { codice: 'stato.change_state', entita: 'documento', entita_id: await documento('F-2026-0822') } });
     expect(evStorno?.dettaglio).toMatchObject({ tipo_riga: 'storno', bollettino_id: String(id), dopo: { stato_incasso: 'insoluta' } });
     expect((await attese()).map((x) => x.documento_id)).toEqual([await documento('F-2026-0933')]);
-    expect(await ultimaChiusura(db, gasper)).toBe('2026-08-31');
-    // nuove percentuali dentro il mese chiuso: 409
-    await dati.post(`/mandanti/${gasper}/percentuali`, { valido_dal: '2026-08-15', scaglioni: [{ sconto_min: 0, pct_agente: 10, pct_subagente: 5 }] }).expect(409);
+    // D-263: il bollettino verificato non estende la chiusura del mandante (resta la liquidazione del seed)
+    expect(await ultimaChiusura(db, gasper)).toBe('2026-06-30');
   });
 
   it('bollettino chiuso: decisioni, abbinamenti e nuova chiusura 409; la riconciliazione resta uguale', async () => {
@@ -314,7 +313,7 @@ describe('contestazione (Ing\'s agosto)', () => {
     expect([b.stato, b.azione.tipo]).toEqual(['contestato', 'chiuso']);
     // D-119 §19: il contestato non aspetta un bollettino rettificato, ma le correzioni nel bollettino del mese dopo
     expect(b.azione.testo).toBe('Bollettino contestato: le correzioni del fornitore arrivano nel bollettino di settembre 2026.');
-    expect(await ultimaChiusura(db, await fornitore('Ing'))).toBe('2026-08-31');
+    expect(await ultimaChiusura(db, await fornitore('Ing'))).toBe('2026-06-30'); // D-263: il contestato non chiude il periodo
   });
 
   it('dopo le scritture il caricamento parziale resta uguale al completo', async () => {
@@ -436,14 +435,14 @@ describe('cancellazione del bollettino (D-261)', () => {
     expect((ev!.dettaglio as { importo_riconosciuto: number }).importo_riconosciuto).toBe(50);
   });
 
-  it('verificato: si cancella e la chiusura del mandante torna indietro da sola (ultimaChiusura)', async () => {
+  it('verificato e poi cancellato: la chiusura per data non cambia (D-263)', async () => {
     const { id } = await crea(11);
     await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'Z-2026-11', importo_riconosciuto: 50, decisione: 'accettato', deciso_il: new Date() } });
     const prima = await ultimaChiusura(db, gasper);
     await ammi.put(`/bollettini/${id}/stato`, { stato: 'verificato' }).expect(200);
-    expect(await ultimaChiusura(db, gasper)).toBe('2026-11-30');
+    expect(await ultimaChiusura(db, gasper)).toBe(prima); // il bollettino non conta nella chiusura per data
     await ammi.del(`/bollettini/${id}`, { motivo: 'chiuso per errore' }).expect(204);
-    expect(await ultimaChiusura(db, gasper)).toBe(prima); // è calcolata dai bollettini rimasti
+    expect(await ultimaChiusura(db, gasper)).toBe(prima);
   });
 
   it('contestato: si cancella', async () => {

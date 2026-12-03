@@ -383,7 +383,7 @@ export function VistaMandanti({ idSel }: { idSel?: string }) {
                     <li><b>Margine Decobrands</b>: la differenza fra le due.</li>
                     <li><b>Clienti</b>: i clienti seguiti con quello sconto.</li>
                     <li><b>Come vale una soglia</b>: ogni soglia vale da quello sconto in su, fino alla successiva (come nel vecchio CRM). Con «solo sconti esatti» lo sconto deve coincidere con una soglia.</li>
-                    <li><b>Date di validità e chiusure</b>: i documenti si calcolano con le percentuali in vigore alla loro data. Un nuovo scaglione, una sua modifica o un’eccezione valgono da una data dopo l’ultima chiusura (bollettino verificato o contestato, trimestre liquidato): prima il server rifiuta.</li>
+                    <li><b>Date di validità e chiusure</b>: i documenti si calcolano con le percentuali in vigore alla loro data. Un nuovo scaglione, una sua modifica o un’eccezione valgono da una data dopo l’ultimo trimestre liquidato (D-263): prima il server rifiuta. Il bollettino verificato congela solo i documenti delle sue righe.</li>
                   </ul>
                 </Informazioni>,
                 contenuto: () => (

@@ -114,3 +114,21 @@ Jest su `decobrands_test_m1` (`DATABASE_URL_TEST` = `DATABASE_URL` di `app/backe
   `SELECT … FOR UPDATE` già usato altrove.
 - **Resta aperto:** la prova browser e2e (da girare a pacchetti n1/r1/v1 conclusi, stessa albero) e la prova di
   rotazione in produzione (chiave LlamaCloud non leggibile qui).
+
+## Correzioni 1 — righe solo in un bollettino aperto
+
+- **Regola:** il controllo dello stato sta in un punto solo, dentro `importaRigheDalPdf` (`app/backend/src/bollettino.ts`):
+  se il bollettino non è `da_verificare` (verificato o contestato) torna 0 e non scrive righe. Vale per tutte le
+  chiamate: caricamento bollettino, lettura finita (`salva`), rotta «Importa le righe». La rotta ha già il suo 409
+  da `blocca()`: restata com'è. Commento `// D-262 §19`. Nessuna migrazione.
+- **Effetto:** un documento abbinato a un bollettino chiuso resta abbinato e letto; il bollettino conserva le sue
+  righe (o «Nessuna riga letta») e si rifà con «Cancella il bollettino» (r1).
+- **Prova:** `test/lettura.spec.ts`, nuovo test «PDF abbinato a un bollettino verificato: a lettura finita nessuna
+  riga importata» (bollettino `verificato` con `chiuso_il`/`chiuso_da`, lettura con una riga → 0 righe, stato
+  `verificato` invariato, documento `abbinato` e `letto_il` valorizzato).
+- **Esiti:** `lettura.spec.ts` + `bollettini.spec.ts` **40 test verdi, 0 KO** su `decobrands_test_m1`;
+  `tsc --noEmit -p tsconfig.build.json` pulito. **`bollettino.spec.ts` ha 4 KO già presenti** dalla modifica *c1* in
+  corso su `motore/dati.ts` (`ultimaChiusura` ora legge solo le liquidazioni, D-263): sono le asserzioni su
+  `ultimaChiusura` dei bollettini, non toccate da questa correzione e da aggiornare in c1.
+- **Documentazione:** frase aggiunta alla riga **D-262** di §19; rigenerate `prototipo-crm/specifica.html` e
+  `preventivo.html`.

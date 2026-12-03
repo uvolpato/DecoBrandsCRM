@@ -161,22 +161,21 @@ describe('modifica regole', () => {
   });
 });
 
-describe('tipo di provvigione fisso dopo la prima chiusura (D-121)', () => {
-  it('con una chiusura: cambio del tipo 409, giorni_incasso 200', async () => {
+describe('tipo di provvigione fisso dopo la prima liquidazione (D-121, D-263)', () => {
+  it('con una liquidazione: cambio del tipo 409, giorni_incasso 200', async () => {
     const a = await entra('ammi-forn');
-    const chiuso = await db.bollettini_testata.findFirstOrThrow({ where: { chiuso_il: { not: null } }, orderBy: { chiuso_il: 'desc' } });
-    const id = String(chiuso.mandante_id);
+    const id = String((await db.mandanti.findFirstOrThrow()).id); // la liquidazione del seed chiude tutti i mandanti (D-263)
     const prima = (await a.get('/mandanti/' + id).expect(200)).body;
     const nuovo = prima.tipo_provvigione === 'fatturato' ? 'maturato' : 'fatturato';
     const r = await a.put('/mandanti/' + id, { tipo_provvigione: nuovo }).expect(409);
-    expect(r.body.message).toBe('Il tipo di provvigione non si cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)');
+    expect(r.body.message).toBe('Il tipo di provvigione non si cambia dopo la prima liquidazione');
     // giorni_incasso resta libero
     const giorni = prima.giorni_incasso === 60 ? 90 : 60;
     await a.put('/mandanti/' + id, { giorni_incasso: giorni }).expect(200);
     await a.put('/mandanti/' + id, { giorni_incasso: prima.giorni_incasso }).expect(200);
   });
 
-  it('senza chiusure: cambio del tipo 200', async () => {
+  it('senza liquidazioni: cambio del tipo 200', async () => {
     const a = await entra('ammi-forn');
     const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: {    natura: 'azienda'    } } } }} });
     // le liquidazioni valgono per tutti i fornitori: si tolgono per avere ultimaChiusura null

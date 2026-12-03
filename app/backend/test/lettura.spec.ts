@@ -226,6 +226,25 @@ describe('F6-A2 lettura dalla coda', () => {
     expect([righe[0].fattura_numero, Number(righe[0].importo_riconosciuto), righe[0].documento_id]).toEqual(['F-2026-0921', 557.2, null]);
   });
 
+  it('PDF abbinato a un bollettino verificato: a lettura finita nessuna riga importata (D-262)', async () => {
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gasper GmbH' } } } }, attivo: true } });
+    const nuovo = await db.utenti.create({ data: { username: 'chiuso-l1', email: 'chiuso-l1@prova-crm.test', nome: 'Chiuso', ruolo: 'amministratore', password_hash: 'prova' } });
+    const b = await db.bollettini_testata.create({ data: { mandante_id: f.id, linea: 'rappresentanza', mese: 11, anno: 2026, stato: 'verificato', chiuso_il: new Date(), chiuso_da: nuovo.id } });
+    const d = await inCoda();
+    await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { abbinato_bollettino_id: b.id } });
+    const lettoreBollettino: () => Promise<Lettura> = async () => ({
+      modello: 'finto:1', crediti: null, risultato: { tipo: 'bollettino' },
+      grezza: { status: 'COMPLETED', extract_result: { tipo: 'bollettino', righe: [{ numero_fattura: 'F-2026-0921', data_fattura: '2026-08-20', importo: 3980, provvigione: 557.2 }] } },
+      campi: [campo('tipo', 'bollettino', 0.98)],
+    });
+    expect(await leggiDallaCoda(db, config, lettoreBollettino)).toBe('fatto');
+    const riga = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
+    expect(riga).toMatchObject({ stato: 'abbinato', tipo: 'bollettino' });
+    expect(riga.letto_il).not.toBeNull();
+    expect(await db.bollettini_righe.count({ where: { testata_id: b.id } })).toBe(0);
+    expect((await db.bollettini_testata.findUniqueOrThrow({ where: { id: b.id } })).stato).toBe('verificato');
+  });
+
   it('file abbinato a una pratica prima della lettura: a lettura finita torna abbinato e completa la fotografia (D-262)', async () => {
     const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gasper GmbH' } } } }, attivo: true } });
     const c = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Vivaio Rossi' } } } });

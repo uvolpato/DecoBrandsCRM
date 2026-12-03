@@ -394,10 +394,10 @@ export class MandantiController {
       if (Object.keys(dopoDiff).length === 0) {
         return { ...mappaMandante(prima as never, prima.cliente.codice ?? null) }; // D-228 §19
       }
-      // D-121 §19: il tipo di provvigione non cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)
+      // D-121 §19: il tipo di provvigione non cambia dopo la prima chiusura; D-263: la chiusura è solo la liquidazione
       // D-226 §19: tipo_provvigione è del fornitore, vale ogni linea
       if (dopoDiff.tipo_provvigione !== undefined && await ultimaChiusura(tx, prima.id, null)) {
-        throw new ConflictException('Il tipo di provvigione non si cambia dopo la prima chiusura (bollettino verificato o trimestre liquidato)');
+        throw new ConflictException('Il tipo di provvigione non si cambia dopo la prima liquidazione');
       }
       const dopo = await tx.mandanti.update({ where: { id: BigInt(id) }, data: aggiornamenti, include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_paese: true, piva_numero: true, paese: true } } } } } });
       await logEvent(tx, {

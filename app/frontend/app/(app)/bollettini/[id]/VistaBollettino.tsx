@@ -285,8 +285,8 @@ export function VistaBollettino({ id }: { id: string }) {
   function chiudiBollettino(stato: 'verificato' | 'contestato') {
     setFinestra(
       <ConfermaGrave titolo={stato === 'verificato' ? 'Segnare il bollettino come verificato?' : 'Segnare il bollettino come contestato?'}
-        punti={['Il mese diventa chiuso.', 'Le percentuali e i documenti di quel mese non si cambiano più.']}
-        etichettaCasella="Ho capito: il mese si chiude e non si cambia più"
+        punti={['I documenti delle sue righe si congelano e non si cambiano più.', 'Percentuali, agenzie ed eccezioni restano modificabili: la chiusura per data è solo la liquidazione (D-263).']}
+        etichettaCasella="Ho capito: il bollettino si chiude e i documenti si congelano"
         etichetta={stato === 'verificato' ? 'Segna come verificato' : 'Segna come contestato'}
         onRisposta={(si) => {
           chiudi();

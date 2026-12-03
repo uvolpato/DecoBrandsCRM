@@ -14,7 +14,7 @@ import { svuota } from './svuota';
 import { seed } from '../prisma/seed';
 
 // F1-A5: percentuali con data di validità ed eccezioni personali (§4.2.2, §4.2.3, §5.11, D-25, D-26, D-51).
-// Seed: ultima chiusura di Gries = 31/08/2026 (bollettino di agosto verificato), liquidazioni fino al 2° trimestre 2026.
+// Seed: liquidazioni fino al 2° trimestre 2026 → ultima chiusura di ogni mandante = 30/06/2026 (D-263: i bollettini non chiudono più).
 
 let app: NestExpressApplication;
 let db: PrismaService;
@@ -91,29 +91,26 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('ultima chiusura (D-51)', () => {
-  it('bollettino verificato più recente della liquidazione: fine del suo mese', async () => {
-    expect(await ultimaChiusura(db, BigInt(gries))).toBe('2026-08-31'); // agosto verificato
-    expect(await ultimaChiusura(db, await idFornitore('Gasper'))).toBe('2026-07-31'); // luglio verificato, agosto no
+describe('ultima chiusura = solo liquidazione (D-263)', () => {
+  it('il bollettino verificato non conta: la chiusura è la fine dell\'ultimo trimestre liquidato', async () => {
+    expect(await ultimaChiusura(db, BigInt(gries))).toBe('2026-06-30'); // agosto verificato, ma non chiude più
+    expect(await ultimaChiusura(db, await idFornitore('Gasper'))).toBe('2026-06-30'); // luglio verificato
+    expect(await ultimaChiusura(db, await idFornitore('Ing'))).toBe('2026-06-30'); // senza bollettini verificati
   });
 
-  it('anche un bollettino contestato chiude il suo mese', async () => {
+  it('anche un bollettino contestato non cambia la chiusura', async () => {
     const gasper = await idFornitore('Gasper');
     await expect(db.$transaction(async (tx) => {
       const chi = (await tx.bollettini_testata.findFirstOrThrow({ where: { chiuso_da: { not: null } } })).chiuso_da;
       await tx.bollettini_testata.updateMany({ where: { mandante_id: gasper, anno: 2026, mese: 8 }, data: { stato: 'contestato', chiuso_il: new Date(), chiuso_da: chi } });
-      expect(await ultimaChiusura(tx, gasper)).toBe('2026-08-31');
+      expect(await ultimaChiusura(tx, gasper)).toBe('2026-06-30');
       throw new Error('annulla');
     })).rejects.toThrow('annulla');
   });
 
-  it('senza bollettini verificati: fine dell\'ultimo trimestre liquidato', async () => {
-    expect(await ultimaChiusura(db, await idFornitore('Ing'))).toBe('2026-06-30');
-  });
-
-  it('niente di chiuso: null', async () => {
+  it('niente di chiuso: null anche con bollettini verificati', async () => {
     const ings = await idFornitore('Ing');
-    // si tolgono le liquidazioni in una transazione annullata
+    // si tolgono le liquidazioni in una transazione annullata; i bollettini restano e non contano
     await expect(db.$transaction(async (tx) => {
       await tx.$executeRaw`UPDATE ordini_fornitore_documenti SET liquidazione_id = NULL`;
       await tx.$executeRaw`UPDATE bollettini_righe SET liquidazione_id = NULL`;
@@ -135,7 +132,7 @@ describe('percentuali datate', () => {
     expect(scaglioneDi(r, '2025-01-01', 1).eccezioni)
       .toEqual([expect.objectContaining({ subagente_id: bastasin, pct_personale: 3, valido_dal: '2025-01-01', valido_al: null })]);
     expect(r.body.versioni[0].scaglioni[0]).toHaveProperty('dal_fornitore', 18); // D-166: solo la % di Decobrands (non più 18 + 10)
-    expect(r.body.versioni[0].modificabile).toBe(false); // D-51: 2025 è prima dell'ultima chiusura (2026-08-31)
+    expect(r.body.versioni[0].modificabile).toBe(false); // D-263: 2025 è prima della liquidazione (2026-06-30)
   });
 
   it('operatore e lettura: 403 sulla scrittura', async () => {
@@ -159,9 +156,9 @@ describe('percentuali datate', () => {
     await resp.post('/mandanti/999999/percentuali', { valido_dal: '2026-10-01', scaglioni: GRIES_NUOVE }).expect(404);
   });
 
-  it('data nel periodo chiuso: 409', async () => {
-    const r = await resp.post(p(), { valido_dal: '2026-08-31', scaglioni: GRIES_NUOVE }).expect(409);
-    expect(r.body.message).toMatch(/fino al 31\/08\/2026/);
+  it('data nel periodo chiuso (liquidazione): 409', async () => {
+    const r = await resp.post(p(), { valido_dal: '2026-06-30', scaglioni: GRIES_NUOVE }).expect(409);
+    expect(r.body.message).toMatch(/fino al 30\/06\/2026/);
     await resp.post(p(), { valido_dal: '2026-03-01', scaglioni: GRIES_NUOVE }).expect(409);
   });
 
@@ -216,7 +213,7 @@ describe('percentuali datate', () => {
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.update', entita: 'scaglione', entita_id: BigInt(gries) }, orderBy: { id: 'desc' } });
     expect(ev.dettaglio).toMatchObject({ valido_dal: '2026-12-01', dopo: { scaglioni: expect.arrayContaining([{ sconto_min: 0, pct_agente: 21, pct_subagente: 11 }]) } });
     const c = await resp.put(p() + '/2025-01-01', { scaglioni: GRIES_NUOVE }).expect(409);
-    expect(c.body.message).toBe('Le percentuali dal 01/01/2025 sono già usate in un periodo chiuso (fino al 31/08/2026): crea una versione nuova da una data successiva');
+    expect(c.body.message).toBe('Le percentuali dal 01/01/2025 sono già usate in un periodo chiuso (fino al 30/06/2026): crea una versione nuova da una data successiva');
     await resp.put(p() + '/2026-12-01', { scaglioni: GRIES_NUOVE.slice(1) }).expect(400); // manca lo sconto 0
     await resp.put(p() + '/2026-12-01', { valido_dal: '2026-12-02', scaglioni: GRIES_NUOVE }).expect(400); // la data sta nella rotta
     await resp.put(p() + '/2026-11-15', { scaglioni: GRIES_NUOVE }).expect(404);
@@ -327,9 +324,9 @@ describe('eccezioni personali (D-51)', () => {
     await lett.get('/eccezioni').expect(400); // serve un filtro
   });
 
-  it('inizio nel periodo chiuso: 409', async () => {
-    const r = await resp.post('/eccezioni', { ...corpo(), valido_dal: '2026-08-15' }).expect(409);
-    expect(r.body.message).toMatch(/fino al 2026-08-31/);
+  it('inizio nel periodo chiuso (liquidazione): 409', async () => {
+    const r = await resp.post('/eccezioni', { ...corpo(), valido_dal: '2026-06-15' }).expect(409);
+    expect(r.body.message).toMatch(/fino al 2026-06-30/);
   });
 
   it('inserisce con periodo aperto e scrive l\'evento', async () => {
@@ -357,7 +354,7 @@ describe('eccezioni personali (D-51)', () => {
 
   it('riga già usata nel periodo chiuso: PUT e DELETE 409', async () => {
     const r = await resp.put('/eccezioni/' + eccSeed, { pct_personale: 4 }).expect(409);
-    expect(r.body.message).toMatch(/già usata in un periodo chiuso \(fino al 2026-08-31\)/);
+    expect(r.body.message).toMatch(/già usata in un periodo chiuso \(fino al 2026-06-30\)/);
     await resp.del('/eccezioni/' + eccSeed).expect(409);
   });
 
@@ -366,11 +363,11 @@ describe('eccezioni personali (D-51)', () => {
     await resp.put('/eccezioni/' + id, { pct_personale: 4.25 }).expect(200).expect((r) => expect(r.body.pct_personale).toBe(4.25));
     const ev = await db.registro.findFirstOrThrow({ where: { codice: 'crud.update', entita: 'eccezione', entita_id: BigInt(id) } });
     expect(ev.dettaglio).toMatchObject({ prima: { pct_personale: 9.5 }, dopo: { pct_personale: 4.25 } });
-    await resp.put('/eccezioni/' + id, { pct_personale: 4.25, valido_dal: '2026-08-01' }).expect(409);
+    await resp.put('/eccezioni/' + id, { pct_personale: 4.25, valido_dal: '2026-06-01' }).expect(409);
   });
 
   it('cambio di %: dal nel chiuso 409, prima dell\'inizio 400, operatore 403', async () => {
-    await resp.post(`/eccezioni/${eccSeed}/cambia`, { pct_personale: 4, dal: '2026-08-01' }).expect(409);
+    await resp.post(`/eccezioni/${eccSeed}/cambia`, { pct_personale: 4, dal: '2026-06-01' }).expect(409);
     await resp.post(`/eccezioni/${eccSeed}/cambia`, { pct_personale: 4, dal: '2024-12-01' }).expect(400);
     await resp.post(`/eccezioni/${eccSeed}/cambia`, { pct_personale: 3, dal: '2026-10-01' }).expect(400); // stessa %
     await oper.post(`/eccezioni/${eccSeed}/cambia`, { pct_personale: 4, dal: '2026-10-01' }).expect(403);
@@ -391,8 +388,8 @@ describe('eccezioni personali (D-51)', () => {
   });
 
   it('termina (al escluso): fine nel chiuso 409, non dopo l\'inizio 400, allungare sopra la riga dopo 409', async () => {
-    await resp.post(`/eccezioni/${eccSeed}/termina`, { al: '2026-08-15' }).expect(409);
-    await resp.post(`/eccezioni/${eccSeed}/termina`, { al: '2026-08-31' }).expect(409); // l'ultimo giorno chiuso deve restare
+    await resp.post(`/eccezioni/${eccSeed}/termina`, { al: '2026-06-15' }).expect(409);
+    await resp.post(`/eccezioni/${eccSeed}/termina`, { al: '2026-06-30' }).expect(409); // l'ultimo giorno liquidato deve restare
     await resp.post(`/eccezioni/${eccSeed}/termina`, { al: '2026-10-15' }).expect(409); // si sovrappone al cambio
     await resp.post(`/eccezioni/${id}/termina`, { al: '2026-10-01' }).expect(400);
     await oper.post(`/eccezioni/${id}/termina`, { al: '2027-01-01' }).expect(403);

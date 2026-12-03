@@ -123,9 +123,12 @@ async function blocca(tx: Tx, id: bigint) {
  *  dal database. Gira dentro la transazione di chi chiama, con la testata già bloccata (V13). */
 export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId: bigint): Promise<number> {
   if (await tx.bollettini_righe.count({ where: { testata_id: bollettinoId } })) return 0;
-  const t = await tx.bollettini_testata.findUnique({ where: { id: bollettinoId }, select: { mandante_id: true, mese: true, anno: true } });
+  const t = await tx.bollettini_testata.findUnique({ where: { id: bollettinoId }, select: { mandante_id: true, mese: true, anno: true, stato: true } });
   const d = await tx.documenti_in_arrivo.findUnique({ where: { id: arrivoId }, select: { lettura_grezza: true } });
   if (!t || !d) return 0;
+  // D-262 §19: un bollettino chiuso (verificato o contestato) non cambia in silenzio: niente righe, il documento
+  // resta abbinato e letto e il bollettino si rifà con «Cancella il bollettino»
+  if (t.stato !== 'da_verificare') return 0;
   const lette = (d.lettura_grezza as { extract_result?: { righe?: unknown } } | null)?.extract_result?.righe;
   if (!Array.isArray(lette)) return 0;
   const entro = new Date(Date.UTC(t.anno, t.mese, 0)).toISOString().slice(0, 10); // fine del mese del bollettino
@@ -393,7 +396,9 @@ export class BollettinoController {
 
   /** Chiusura (§6.2 punto 6, §5.11): verificato se tutte le righe quadrano o sono decise e nessuna è contestata,
    *  contestato se ce n'è almeno una contestata. Congela % e importo calcolati e abbina le righe ai documenti per id
-   *  (D-34); da qui il mese è periodo chiuso (D-51, ultimaChiusura). Riapertura: la spec non la prevede. */
+   *  (D-34); da qui i documenti delle sue righe sono congelati (D-183) e la pagina resta in sola lettura.
+   *  D-263 §19: il bollettino NON chiude il periodo del mandante (la chiusura per data è solo la liquidazione).
+   *  Riapertura: la spec non la prevede. */
   @Put(':id/stato')
   @Richiede('provvigioni.modifica')
   async chiudi(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() c: Chiusura) {
@@ -461,8 +466,8 @@ export class BollettinoController {
   /** Cancellazione del bollettino (D-261 §19): in ogni stato, purché nessuna riga sia in una liquidazione
    *  chiusa (il subagente l'ha già incassata). Solo amministratore e superutente. In una transazione (V13):
    *  cancella righe, attese e testata; i documenti arrivati (PDF) tornano «da controllare» (staccati, non
-   *  cancellati: si riabbinano o si sostituiscono); un evento nel registro. Il periodo chiuso del mandante
-   *  (ultimaChiusura, D-51) torna indietro da solo: è calcolato dai bollettini rimasti. */
+   *  cancellati: si riabbinano o si sostituiscono); un evento nel registro. D-263: la chiusura per data del
+   *  mandante (ultimaChiusura, solo liquidazione) non dipende dal bollettino, quindi non cambia cancellandolo. */
   @Delete(':id')
   @HttpCode(204)
   @Richiede('provvigioni.modifica')

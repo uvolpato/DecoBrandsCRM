@@ -643,7 +643,8 @@ riga del database (V12).
 e provvigione e margine non si mescolano (D-222).
 <em>Perché (D-226, Ugo 26/11/2026):</em> il tipo di provvigione (sul fatturato / sul maturato) è del
 fornitore e vale per tutte e due le linee: lo decide il contratto con il fornitore, non la linea;
-il blocco dopo la prima chiusura (D-121) guarda le chiusure di ogni linea.</p>
+il blocco dopo la prima chiusura (D-121) guarda le liquidazioni di ogni linea (D-263: il bollettino
+verificato non chiude più per data).</p>
 </blockquote>
 <h3 id="sec-4-2-1">4.2.1 <code>fornitori</code></h3>
 <p><strong>Identità</strong> del fornitore (D-46, §4.6) con le regole del CRM: giorni di attesa conferma e
@@ -830,9 +831,9 @@ tutti gli scaglioni del fornitore con la data indicata; le versioni precedenti r
 calcolano i documenti di prima. <strong>Perché</strong> (D-25): le condizioni cambiano dal periodo in cui
 vengono riviste e i documenti precedenti vanno riletti con le percentuali di allora, anche
 quelli non ancora in un bollettino verificato e nell'Analisi dei periodi passati.</p>
-<p><strong>Da una data in poi, mai nel periodo chiuso</strong> (D-51): la nuova versione deve valere <strong>dopo
-l'ultima chiusura</strong> del fornitore (la più recente fra la fine del mese dell'ultimo bollettino
-<em>chiuso</em>, verificato o contestato, del fornitore e la fine dell'ultimo trimestre <em>liquidato</em>), non per forza dopo
+<p><strong>Da una data in poi, mai nel periodo chiuso</strong> (D-51, modificata da D-263): la nuova versione deve valere <strong>dopo
+l'ultima chiusura</strong> del fornitore (la fine dell'ultimo trimestre <em>liquidato</em>, per linea — D-263: il bollettino
+verificato congela solo i documenti delle sue righe, non chiude più per data), non per forza dopo
 l'ultima versione: può cadere fra due versioni. Una data già usata da una versione → 400
 (si usa la correzione). Una versione si <strong>corregge</strong> (<code>PUT</code>, sostituisce le sue righe) o si
 <strong>elimina</strong> (<code>DELETE</code>, non se è l'unica) solo se il suo <code>valido_dal</code> è dopo l'ultima chiusura;
@@ -842,10 +843,13 @@ precede, anche quando se ne infila una fra due: la nuova contiene le soglie dell
 la successiva contiene quelle della nuova, altrimenti 400 (il motore sceglie la versione per
 soglia). Una correzione o un'eliminazione che toglierebbe la soglia a un'eccezione personale
 valida in quel periodo → 409 <em>"Ci sono eccezioni personali sullo sconto X %: …"</em>. L'ultima chiusura la calcola una
-funzione sola, <code>ultimaChiusura(db, fornitore_id)</code>, che riusano bollettini e liquidazioni.
-<em>Perché (D-51):</em> i soldi già chiusi (bollettini verificati, trimestri pagati) non devono
-cambiare, mentre dove una correzione non ha ancora effetto deve essere libera; niente regola
-"solo dopo l'ultima versione", che obbligava a casi strani con le versioni future.</p>
+funzione sola, <code>ultimaChiusura(db, fornitore_id, linea)</code>, che legge solo le liquidazioni (D-263).
+<em>Perché (D-51, modificata da D-263):</em> i soldi già chiusi (trimestri liquidati e pagati ai
+subagenti) non devono cambiare, mentre dove una correzione non ha ancora effetto deve essere
+libera; niente regola "solo dopo l'ultima versione", che obbligava a casi strani con le versioni
+future. Il bollettino verificato non chiude più il mandante (D-263): congela solo i documenti
+delle sue righe; i documenti pregressi non chiusi restano aperti e verranno provvigionati quando
+il fornitore li riconosce.</p>
 <p>Esempio reale (fornitore Gries):</p>
 <div class="table-wrap"><table class="table table-sm table-bordered align-middle mb-2">
 <thead class="table-light">
@@ -1129,7 +1133,7 @@ presso un fornitore e con quale sconto.</p>
 </table></div>
 <p>Un documento va al subagente il cui periodo contiene la <strong>data dell'ordine</strong> della pratica (D-146); scaglioni ed eccezioni restano alla data del documento. Quando il cliente passa a un altro subagente si chiude il periodo (<code>valido_al</code>) e se ne apre uno nuovo dallo stesso giorno.</p>
 <p><em>Perché (D-35):</em> con il solo flag <code>attivo</code> si sapeva chi segue il cliente oggi, non chi lo seguiva alla data della fattura: un cambio di subagente avrebbe spostato al nuovo anche le provvigioni passate. Le FK sono RESTRICT perché la storia delle agenzie non deve sparire con il subagente o il fornitore (si disattivano). Anche <code>sconti.interscambio_id</code> è <code>ON DELETE RESTRICT</code> (D-139): un'agenzia con sconti storici non si elimina, si chiude con <code>valido_al</code>, così i calcoli del passato restano rifacibili.</p>
-<p><em>Perché (D-114):</em> un'agenzia con <code>valido_dal</code> ≤ ultima chiusura del fornitore non si cambia nei campi che spostano i soldi (subagente, fornitore, sconto, %, regola, <code>valido_dal</code>) e non si elimina (409 «chiudi l'agenzia e aprine una nuova da una data successiva»): l'agenzia decide subagente e sconto di ogni documento alla sua data (D-35), quindi cambiarla sul posto sposterebbe le provvigioni di trimestri liquidati e manderebbe gli storni al subagente sbagliato (A2-01, A3-01). La fine (<code>valido_al</code>) si sposta solo dopo la chiusura. Il blocco del fornitore <code>FOR UPDATE</code> serializza il cambio con la chiusura in corso (D-51, V13).</p>
+<p><em>Perché (D-114, modificata da D-263):</em> un'agenzia con <code>valido_dal</code> ≤ ultima liquidazione del fornitore non si cambia nei campi che spostano i soldi (subagente, fornitore, sconto, %, regola, <code>valido_dal</code>) e non si elimina (409 «chiudi l'agenzia e aprine una nuova da una data successiva»): l'agenzia decide subagente e sconto di ogni documento alla sua data (D-35), quindi cambiarla sul posto sposterebbe le provvigioni di trimestri liquidati e manderebbe gli storni al subagente sbagliato (A2-01, A3-01). La fine (<code>valido_al</code>) si sposta solo dopo la liquidazione. Il blocco del fornitore <code>FOR UPDATE</code> serializza il cambio con la chiusura in corso (D-51, V13). D-263: il bollettino verificato non blocca più l'agenzia — congela solo i documenti delle sue righe.</p>
 <p><em>Perché (D-146):</em> il motore prende l'agenzia (subagente e sconto) alla <strong>data dell'ordine</strong>: il documento entra nella pratica per l'agenzia valida all'ordine (D-137), quindi anche la provvigione segue quella stessa agenzia. Presa alla data del documento, una fattura arrivata dopo la chiusura dell'agenzia varrebbe 0 € in silenzio. Restano alla data del documento solo scaglione ed eccezione, perché le percentuali possono cambiare nel frattempo (D-51).</p>
 <p><em>Perché (D-205):</em> un'agenzia può non avere un subagente (caso vero: «Nuova agenzia per Linea V Di Dilillo Veronica» presso ARTE, codice 45289): <code>subagente_id</code> diventa NULL ammesso. Senza subagente <code>pct_subagente</code> e <code>regola_mensile</code> non hanno senso e il server li rifiuta (400) se arrivano valorizzati; nel motore la quota del subagente è 0 e il documento non genera righe in liquidazione ai subagenti (Decobrands prende la sua <code>pct_agente</code>, margine intero); in Analisi il documento compare sotto la voce «Senza subagente». Il subagente si aggiunge dopo, con una modifica datata come oggi.</p>
 <h3 id="sec-4-2-7">4.2.7 <code>ordini_fornitore_testata</code></h3>
@@ -3019,8 +3023,8 @@ che paga ai subagenti: maturato→maturato, fatturato→fatturato.</p>
 <p>Le regole di dettaglio (stati della fattura, solleciti, effetto sui subagenti) sono in §5.14.</p>
 <p><em>Perché (D-121):</em> il tipo di provvigione è una regola strutturale dei soldi, non un dettaglio
 dell'anagrafica: decide come si ricalcolano dal vivo i mesi già chiusi (Analisi, Report
-subagenti). Si sceglie solo finché il fornitore non ha una chiusura (bollettino verificato o
-trimestre liquidato); dopo, il server risponde 409. <code>giorno_bollettino</code> e <code>giorni_incasso</code>
+subagenti). Si sceglie solo finché il fornitore non ha una liquidazione (D-263: il bollettino
+verificato non basta più); dopo, il server risponde 409. <code>giorno_bollettino</code> e <code>giorni_incasso</code>
 restano liberi perché toccano solo solleciti e scadenze.</p>
 <h3 id="sec-5-6">5.6 Cadenze</h3>
 <ul>
@@ -3089,8 +3093,8 @@ vanno rilette con le percentuali di allora. Implementazione:
 - ogni versione delle percentuali ha la sua data (<code>provvigioni_scaglioni.valido_dal</code>): ogni
   documento si calcola con la versione in vigore alla <strong>sua data</strong> (D-25);
 - una versione nuova, una correzione o un'eccezione valgono <strong>da una data in poi</strong>, e la data
-  deve essere <strong>dopo l'ultima chiusura</strong> del fornitore (fine mese dell'ultimo bollettino
-  chiuso, verificato o contestato, o fine dell'ultimo trimestre liquidato, la più recente): prima, 409. Una versione
+  deve essere <strong>dopo l'ultima chiusura</strong> del fornitore (fine dell'ultimo trimestre liquidato,
+  per linea — D-263: il bollettino verificato non chiude per data): prima, 409. Una versione
   può cadere fra due esistenti; le eccezioni hanno un periodo proprio e non si copiano (§4.2.2,
   §4.2.3). <strong>Perché</strong> (D-51): i soldi chiusi non cambiano; dove una correzione non ha ancora
   effetto resta libera; niente copie né casi strani con le versioni future;
@@ -4414,8 +4418,9 @@ vuole subito completare la scheda (scaglioni, agenzie), non cercare la riga nell
     non coincide (un documento sta su una sola riga dello stesso tipo);</li>
 <li><em>Segna come verificato</em> quando tutte le righe quadrano o sono decise e nessuna è contestata,
     <em>Segna come contestato</em> quando almeno una è contestata; la chiusura congela % e importi calcolati
-    (§5.11) e chiude il mese (D-51): da lì righe, decisioni e percentuali del mese non cambiano. La
-    riapertura del prototipo non c'è nell'app.</li>
+    (§5.11): da lì righe e decisioni non cambiano e i documenti delle sue righe sono congelati (D-183).
+    Il mese del mandante <strong>non</strong> si chiude (D-263): percentuali, agenzie ed eccezioni restano
+    modificabili, la chiusura per data è solo la liquidazione. La riapertura del prototipo non c'è nell'app.</li>
 <li><strong>Perché</strong> (D-56): la decisione su un documento che il fornitore non ha scritto deve restare nello
     storico come le altre (D-49), ma non è una riga del fornitore: sta in <code>bollettini_attese</code> (§4.2.10.1)
     e non conta come riconosciuta.</li>
@@ -9225,8 +9230,8 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <tr>
 <td>D-51</td>
 <td>02/11/2026</td>
-<td><strong>Un cambio vale da una data in poi, e la data non può cadere in un periodo chiuso.</strong> Ultima chiusura del fornitore = la più recente fra la fine del mese dell'ultimo bollettino chiuso (verificato o contestato, <code>chiuso_il</code> valorizzato) e la fine dell'ultimo trimestre liquidato (<code>ultimaChiusura</code>). Percentuali: versione nuova da una data dopo l'ultima chiusura (anche fra due esistenti, con le soglie della precedente e tutte presenti nella successiva); correzione ed eliminazione solo dopo l'ultima chiusura e senza lasciare eccezioni senza soglia. Eccezioni personali staccate dalle versioni: (fornitore, subagente, sconto, %, <code>valido_dal</code>, <code>valido_al</code> escluso come <code>interscambio</code>) con EXCLUDE sui periodi; cambio di % da una data, fine, correzione ed eliminazione solo dopo l'ultima chiusura; niente copie. Permesso <code>dati.condizioni</code>. Ogni scrittura blocca la riga del fornitore. <strong>Regola per F3/F4:</strong> la verifica (o contestazione) di un bollettino e la chiusura di un trimestre bloccano la stessa riga del fornitore (<code>SELECT … FOR UPDATE</code> su <code>fornitori</code>, per ogni fornitore toccato), altrimenti una correzione contemporanea passa prima della chiusura</td>
-<td>Niente copie delle eccezioni né casi strani con le versioni future; i soldi chiusi (bollettini verificati, trimestri pagati) non cambiano; le correzioni restano libere dove non hanno ancora effetto</td>
+<td><strong>Un cambio vale da una data in poi, e la data non può cadere in un periodo chiuso.</strong> <em>(modificata da D-263)</em> Ultima chiusura del fornitore = la fine dell'ultimo trimestre liquidato (<code>ultimaChiusura</code>): il bollettino chiuso (verificato o contestato) non conta più, congela solo i documenti delle sue righe. Percentuali: versione nuova da una data dopo l'ultima chiusura (anche fra due esistenti, con le soglie della precedente e tutte presenti nella successiva); correzione ed eliminazione solo dopo l'ultima chiusura e senza lasciare eccezioni senza soglia. Eccezioni personali staccate dalle versioni: (fornitore, subagente, sconto, %, <code>valido_dal</code>, <code>valido_al</code> escluso come <code>interscambio</code>) con EXCLUDE sui periodi; cambio di % da una data, fine, correzione ed eliminazione solo dopo l'ultima chiusura; niente copie. Permesso <code>dati.condizioni</code>. Ogni scrittura blocca la riga del fornitore. <strong>Regola per F3/F4:</strong> la verifica (o contestazione) di un bollettino e la chiusura di un trimestre bloccano la stessa riga del fornitore (<code>SELECT … FOR UPDATE</code> su <code>fornitori</code>, per ogni fornitore toccato), altrimenti una correzione contemporanea passa prima della chiusura</td>
+<td>Niente copie delle eccezioni né casi strani con le versioni future; i soldi chiusi (trimestri liquidati e pagati ai subagenti) non cambiano; le correzioni restano libere dove non hanno ancora effetto</td>
 <td>Ugo</td>
 <td>§4.2.2, §4.2.3, §5.2, §5.11, §7.4, §7.5, §10, §15.2.2</td>
 </tr>
@@ -9817,7 +9822,7 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <tr>
 <td>D-114</td>
 <td>08/11/2026</td>
-<td><strong>Agenzie bloccate nel periodo chiuso (D-51 esteso a <code>interscambio</code>).</strong> Creazione, eliminazione e modifica di subagente, fornitore, sconto, % dell'agenzia, regola mensile o <code>valido_dal</code> di un'agenzia con <code>valido_dal</code> ≤ ultima chiusura del fornitore → 409 «chiudi l'agenzia e aprine una nuova da una data successiva»; <code>valido_al</code> si sposta solo dopo la chiusura; la riga del fornitore si blocca <code>FOR UPDATE</code> nella stessa transazione.</td>
+<td><strong>Agenzie bloccate nel periodo chiuso (D-51 esteso a <code>interscambio</code>).</strong> <em>(modificata da D-263)</em> Creazione, eliminazione e modifica di subagente, fornitore, sconto, % dell'agenzia, regola mensile o <code>valido_dal</code> di un'agenzia con <code>valido_dal</code> ≤ ultima liquidazione del fornitore → 409 «chiudi l'agenzia e aprine una nuova da una data successiva»; <code>valido_al</code> si sposta solo dopo la liquidazione; la riga del fornitore si blocca <code>FOR UPDATE</code> nella stessa transazione. Il bollettino verificato non blocca l'agenzia.</td>
 <td>L'agenzia decide subagente, sconto e percentuale di ogni documento alla sua data (D-35): cambiarla sul posto spostava provvigioni di trimestri liquidati e mandava gli storni al subagente sbagliato (collaudo A2-01, A3-01).</td>
 <td>Ugo (collaudo 08/11/2026, U1)</td>
 <td>§4.2.6, §7.6; <code>clienti.ts</code>, <code>fornitori.ts</code></td>
@@ -10865,7 +10870,7 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <tr>
 <td>D-261</td>
 <td>03/12/2026</td>
-<td><strong>Un bollettino si può cancellare e ricaricare, in ogni stato, salvo righe già in una liquidazione chiusa.</strong> <code>DELETE /api/bollettini/:id</code> con <code>{ motivo }</code> obbligatorio, solo amministratore e superutente (come le altre operazioni gravi: <code>@Richiede('provvigioni.modifica')</code> più il controllo del ruolo). In <strong>una</strong> transazione (V13, <code>SELECT … FOR UPDATE</code> su mandante e testata, ordine di <code>blocca</code>) cancella righe, attese e testata; i documenti arrivati (<code>documenti_in_arrivo.abbinato_bollettino_id</code>) <strong>non</strong> si cancellano: tornano <code>da_controllare</code> (staccati, il PDF si riabbina o si sostituisce); l'anomalia «pratica annullata» (D-207) si chiude con lui; un evento <code>crud.delete</code> porta motivo, mandante, mese, anno, linea, stato precedente, numero righe, totale riconosciuto e quanti documenti sono stati scongelati. I <strong>documenti congelati da questo bollettino</strong> alla verifica (<code>congelato_il</code>, D-183) si <strong>scongelano</strong> nella stessa transazione — tornano liberi e il <code>calcolo</code> si ricalcola alla prossima verifica — <strong>tranne</strong> quelli già in una liquidazione chiusa (<code>liquidazione_id</code>) o congelati anche da un altro bollettino chiuso, che restano congelati. Il periodo chiuso del mandante (<code>ultimaChiusura</code>, D-51) torna indietro da solo (è calcolato dai bollettini rimasti); la cache del motore (D-253) si invalida da sola con l'evento. <strong>Blocco 409</strong> se una riga ha <code>liquidazione_id</code> (già pagata al subagente): dice quale liquidazione (trimestre, linea) va gestita prima. Dopo la cancellazione si ricarica il PDF dal flusso normale (Documenti → abbinamento al bollettino del mese, che si ricrea) e si importano le righe: il controllo dei doppioni su <code>file_hash</code> non ostacola perché il documento non si cancella.</td>
+<td><strong>Un bollettino si può cancellare e ricaricare, in ogni stato, salvo righe già in una liquidazione chiusa.</strong> <code>DELETE /api/bollettini/:id</code> con <code>{ motivo }</code> obbligatorio, solo amministratore e superutente (come le altre operazioni gravi: <code>@Richiede('provvigioni.modifica')</code> più il controllo del ruolo). In <strong>una</strong> transazione (V13, <code>SELECT … FOR UPDATE</code> su mandante e testata, ordine di <code>blocca</code>) cancella righe, attese e testata; i documenti arrivati (<code>documenti_in_arrivo.abbinato_bollettino_id</code>) <strong>non</strong> si cancellano: tornano <code>da_controllare</code> (staccati, il PDF si riabbina o si sostituisce); l'anomalia «pratica annullata» (D-207) si chiude con lui; un evento <code>crud.delete</code> porta motivo, mandante, mese, anno, linea, stato precedente, numero righe, totale riconosciuto e quanti documenti sono stati scongelati. I <strong>documenti congelati da questo bollettino</strong> alla verifica (<code>congelato_il</code>, D-183) si <strong>scongelano</strong> nella stessa transazione — tornano liberi e il <code>calcolo</code> si ricalcola alla prossima verifica — <strong>tranne</strong> quelli già in una liquidazione chiusa (<code>liquidazione_id</code>) o congelati anche da un altro bollettino chiuso, che restano congelati. La chiusura per data del mandante (<code>ultimaChiusura</code>, solo liquidazione) non dipende dal bollettino e non cambia cancellandolo (D-263); la cache del motore (D-253) si invalida da sola con l'evento. <strong>Blocco 409</strong> se una riga ha <code>liquidazione_id</code> (già pagata al subagente): dice quale liquidazione (trimestre, linea) va gestita prima. Dopo la cancellazione si ricarica il PDF dal flusso normale (Documenti → abbinamento al bollettino del mese, che si ricrea) e si importano le righe: il controllo dei doppioni su <code>file_hash</code> non ostacola perché il documento non si cancella.</td>
 <td>In produzione il bollettino Packara 10/2026 è stato chiuso per errore a 0,00 € senza righe: l'unico rimedio era un <code>UPDATE</code> a mano. Serve una via pulita, uguale per ogni bollettino di ogni mandante e linea.</td>
 <td>Ugo</td>
 <td>§7.7; <code>app/backend/src/bollettino.ts</code> (<code>cancella</code>), <code>app/frontend/app/(app)/bollettini/[id]/VistaBollettino.tsx</code>, <code>app/backend/test/bollettino.spec.ts</code>, <code>app/frontend/lib/guida.ts</code></td>
@@ -10873,10 +10878,18 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <tr>
 <td>D-262</td>
 <td>03/12/2026</td>
-<td><strong>Nessun documento abbinato senza lettura.</strong> Un <code>documenti_in_arrivo</code> non ancora letto (<code>letto_il</code> NULL, <code>tentativi</code> 0) non si abbina in silenzio: al caricamento di un bollettino (<code>POST /api/bollettini</code> con <code>arrivo_id</code>) o all'abbinamento a mano a una pratica (<code>registra</code>, <code>POST /api/documenti/:id/abbina</code>) il file <strong>resta in coda</strong> (<code>stato</code> invariato, si scrive solo <code>abbinato_bollettino_id</code>/<code>abbinato_pratica_id</code>) e la lettura finisce dopo: in <code>salva</code> (<code>lettura.ts</code>) il documento torna <code>abbinato</code> e, per il bollettino, le righe si importano da sole con <code>importaRigheDalPdf</code> (se il bollettino è ancora aperto); per la pratica si completa la fotografia (<code>copiaRigheFotografia</code>). Un documento con <strong>lettura vuota</strong> (letto ma nessun campo) si segnala («Lettura vuota») con l'azione <strong>Rileggi</strong>; «Dati letti» distingue <strong>«Non ancora letto»</strong> da <strong>«Letto, nessuna riga trovata»</strong>. Comando di servizio <strong><code>npm run documenti:non-letti -- [--prova]</code></strong>: elenca i documenti abbinati mai letti e, senza <code>--prova</code>, li rimette in coda (per i casi già successi, non solo il 58).</td>
+<td><strong>Nessun documento abbinato senza lettura.</strong> Un <code>documenti_in_arrivo</code> non ancora letto (<code>letto_il</code> NULL, <code>tentativi</code> 0) non si abbina in silenzio: al caricamento di un bollettino (<code>POST /api/bollettini</code> con <code>arrivo_id</code>) o all'abbinamento a mano a una pratica (<code>registra</code>, <code>POST /api/documenti/:id/abbina</code>) il file <strong>resta in coda</strong> (<code>stato</code> invariato, si scrive solo <code>abbinato_bollettino_id</code>/<code>abbinato_pratica_id</code>) e la lettura finisce dopo: in <code>salva</code> (<code>lettura.ts</code>) il documento torna <code>abbinato</code> e, per il bollettino, le righe si importano da sole con <code>importaRigheDalPdf</code> (se il bollettino è ancora aperto); per la pratica si completa la fotografia (<code>copiaRigheFotografia</code>). Il controllo dello stato sta dentro <code>importaRigheDalPdf</code> (punto unico per tutte le chiamate): un bollettino chiuso (verificato o contestato) non riceve righe in silenzio — il documento resta abbinato e letto, il bollettino mostra «Nessuna riga letta» e si rifà con «Cancella il bollettino». Un documento con <strong>lettura vuota</strong> (letto ma nessun campo) si segnala («Lettura vuota») con l'azione <strong>Rileggi</strong>; «Dati letti» distingue <strong>«Non ancora letto»</strong> da <strong>«Letto, nessuna riga trovata»</strong>. Comando di servizio <strong><code>npm run documenti:non-letti -- [--prova]</code></strong>: elenca i documenti abbinati mai letti e, senza <code>--prova</code>, li rimette in coda (per i casi già successi, non solo il 58).</td>
 <td>Il bollettino Packara 10/2026 è stato verificato a 0,00 € con un PDF mai mandato alla lettura (stato <code>abbinato</code>, <code>letto_il</code> NULL, <code>tentativi</code> 0): «Dati letti» mostrava «Nessuna riga letta» e il bollettino si è chiuso senza dati. Vale per ogni documento e ogni tipo, non solo per il caso.</td>
 <td>Ugo</td>
 <td>§4.2.12, §6.5, §7.7, §7.9; <code>app/backend/src/bollettini.ts</code>, <code>app/backend/src/documenti.ts</code>, <code>app/backend/src/lettura.ts</code>, <code>app/backend/src/documenti-non-letti.ts</code>, <code>app/backend/test/lettura.spec.ts</code>, <code>app/backend/test/bollettini.spec.ts</code>, <code>app/backend/test/documenti-non-letti.spec.ts</code>, <code>app/frontend/app/(app)/bollettini/[id]/VistaBollettino.tsx</code>, <code>app/frontend/app/(app)/documenti/[id]/VistaDocumento.tsx</code>, <code>app/frontend/lib/guida.ts</code></td>
+</tr>
+<tr>
+<td>D-263</td>
+<td>03/12/2026</td>
+<td><strong>Il bollettino chiude solo le provvigioni delle fatture che provvigionano; la chiusura per data resta solo per le liquidazioni.</strong> Un bollettino verificato congela solo i documenti delle sue righe (D-183), <strong>non</strong> fissa più una data di chiusura del mandante: <code>ultimaChiusura</code> legge solo le liquidazioni (per linea), non più i bollettini. Percentuali, scaglioni, eccezioni e agenzie si possono cambiare anche con una data dentro un mese di bollettino verificato (i documenti congelati restano fermi, gli aperti si ricalcolano); il tipo di provvigione non si cambia solo dopo la prima liquidazione. Resta la chiusura per data solo alla <strong>liquidazione ai subagenti</strong> (trimestre): lì i soldi sono pagati e agenzie o percentuali cambiate all'indietro manderebbero storni al subagente sbagliato (D-114). I documenti congelati (da bollettino o liquidazione) restano intoccabili in ogni caso.</td>
+<td>Un bollettino verificato chiudeva tutto il mandante fino alla fine del mese: Packara 10/2026 verificato ⇒ tutto Packara chiuso fino al 31/10/2026 ⇒ «Nuova agenzia» dal 01/01/2020 rifiutata e, sul maturato, le fatture vecchie non ancora pagate restavano bloccate. Il bollettino deve vincolare solo ciò che provvige: gli ordini pregressi non chiusi restano negli avvisi e si provvigionano quando il fornitore riconosce le provvigioni (o vanno in contestazione), senza toccare i subagenti.</td>
+<td>Ugo</td>
+<td>§4.2.2, §4.2.6, §5.5, §5.11, §7.4, §7.6, §7.7; <code>app/backend/src/motore/dati.ts</code> (<code>ultimaChiusura</code>), <code>app/backend/src/mandanti.ts</code>, <code>app/backend/src/bollettino.ts</code>, <code>app/backend/test/chiusura-solo-liquidazioni.spec.ts</code>, <code>app/frontend/lib/guida.ts</code></td>
 </tr>
 </tbody>
 </table></div>

@@ -605,6 +605,11 @@ articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per al
   - **Output:** un documento in arrivo non ancora letto (`letto_il` NULL, `tentativi` 0) non si abbina in silenzio: in `bollettini.ts` (carica bollettino) e in `documenti.ts` `registra` (abbinamento a mano) il file **resta in coda** (si scrive solo `abbinato_bollettino_id`/`abbinato_pratica_id`); in `lettura.ts` `salva`, a lettura finita, il documento torna `abbinato`, le righe del bollettino si importano da sole (`importaRigheDalPdf`) e la fotografia della pratica si completa (`copiaRigheFotografia`). Lettura vuota (letto ma nessun campo) segnalata con «Lettura vuota» e azione Rileggi; «Dati letti» distingue «Non ancora letto» da «Letto, nessuna riga trovata». Comando di servizio `npm run documenti:non-letti -- [--prova]` per i casi già successi. Prove jest: `lettura.spec.ts`, `bollettini.spec.ts`, `documenti.spec.ts`, `documenti-pratica.spec.ts`, nuovo `documenti-non-letti.spec.ts`; suite esistenti 0 KO.
   - **Ore:** 8 h — **da approvare** (backend 3 h, frontend 1 h, prove jest 2,5 h, documentazione 1,5 h).
 
+#### F7-A44 · Il bollettino chiude solo le sue fatture; per data chiudono solo le liquidazioni (D-263) — 6 h — **da approvare**
+  - **Riferimenti:** §4.2.2, §4.2.6, §5.5, §5.11, §7.4, §7.6, §7.7, D-263 (modifica D-51, D-114)
+  - **Output:** `ultimaChiusura` (`dati.ts`) legge solo le liquidazioni (per linea), non più i bollettini; usi ricontrollati (`mandanti.ts` percentuali/eccezioni/tipo di provvigione, `clienti.ts` agenzie, `bollettino.ts` commenti) e messaggi aggiornati («dopo la prima liquidazione» al posto di «bollettino verificato o trimestre liquidato»); guida e testi dell'interfaccia aggiornati (il bollettino verificato congela i documenti ma non chiude il mandante). Prove jest: nuovo `chiusura-solo-liquidazioni.spec.ts` (bollettino verificato senza liquidazione → agenzia/percentuali/eccezione ammesse da una data passata), suite esistenti aggiornate dove codificavano la vecchia regola (percentuali, bollettino, clienti, linee-p3/p5b, mandanti-controller) — 0 KO.
+  - **Ore:** 6 h — **da approvare** (backend 1 h, frontend/testi 1 h, prove jest 3 h, documentazione 1 h).
+
 
 ---
 
