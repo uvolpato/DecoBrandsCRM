@@ -369,7 +369,7 @@ export const GUIDA: Argomento[] = [
       ['Dati letti', 'Apre quello che il sistema ha letto dal PDF del bollettino. Se il PDF non è ancora stato letto dice «Non ancora letto» (la lettura partirà a breve); se è stato letto ma non ha righe di fatture dice «Nessuna riga trovata». Per correggere i dati si apre il documento in Documenti.'],
       ['Quota pagata', 'Sulla riga, a sinistra: la quota pagata letta dal bollettino (es. «% bezahlt»), solo se il mandante la porta; vuota = 100 %.'],
       ['Segnala imprevisto', 'In testata del bollettino aperto, solo quando il registro imprevisti è acceso: un problema che non porta a una modifica.'],
-      ['Cancella il bollettino', 'Solo amministratore e superutente, in ogni stato: elimina il bollettino (righe e decisioni) per ricaricarlo. Il PDF torna fra i documenti da controllare, il periodo del mandante si riapre e i documenti congelati da questo bollettino tornano liberi (il calcolo si rifà alla prossima verifica); restano congelati quelli già in una liquidazione o congelati da un altro bollettino.'],
+      ['Cancella il bollettino', 'Solo amministratore e superutente, in ogni stato: elimina il bollettino (righe e decisioni) per ricaricarlo. Il PDF torna fra i documenti da controllare e i documenti congelati da questo bollettino tornano liberi (il calcolo si rifà alla prossima verifica); restano congelati quelli già in una liquidazione o congelati da un altro bollettino.'],
     ],
     finestre: [
       { nome: 'Accetta · Contesta · Attendi', da: 'pulsanti sulla riga', cosa: 'Registra la decisione sulla riga.',

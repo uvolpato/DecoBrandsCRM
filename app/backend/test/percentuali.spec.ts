@@ -326,7 +326,7 @@ describe('eccezioni personali (D-51)', () => {
 
   it('inizio nel periodo chiuso (liquidazione): 409', async () => {
     const r = await resp.post('/eccezioni', { ...corpo(), valido_dal: '2026-06-15' }).expect(409);
-    expect(r.body.message).toMatch(/fino al 2026-06-30/);
+    expect(r.body.message).toMatch(/fino al 30\/06\/2026/);
   });
 
   it('inserisce con periodo aperto e scrive l\'evento', async () => {
@@ -354,7 +354,7 @@ describe('eccezioni personali (D-51)', () => {
 
   it('riga già usata nel periodo chiuso: PUT e DELETE 409', async () => {
     const r = await resp.put('/eccezioni/' + eccSeed, { pct_personale: 4 }).expect(409);
-    expect(r.body.message).toMatch(/già usata in un periodo chiuso \(fino al 2026-06-30\)/);
+    expect(r.body.message).toMatch(/già usata in un periodo chiuso \(fino al 30\/06\/2026\)/);
     await resp.del('/eccezioni/' + eccSeed).expect(409);
   });
 

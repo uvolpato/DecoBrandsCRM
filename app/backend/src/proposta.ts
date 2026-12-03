@@ -23,20 +23,28 @@ const num = (v: string | null): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 /** Importo letto (D-257 §19, corr. 1): si prende in valore assoluto — il segno lo decide il server dal
- *  tipo (nota di credito negativa, gli altri ≥ 0). Accetta i formati dell'estratto conto/distinta:
- *  `-1.061,87`, `1.061,87-`, `(1.061,87)`, `−1.061,87` (meno tipografico), `€ -1.061,87`. */
-export const importoLetto = (v: string | null): number | null => {
-  if (v == null) return null;
-  let t = String(v).trim();
+ *  tipo (nota di credito negativa, gli altri ≥ 0); con `conSegno` resta quello letto (bollettino: storni
+ *  negativi). Accetta i formati dell'estratto conto/distinta: `-1.061,87`, `1.061,87-`, `(1.061,87)`,
+ *  `−1.061,87` (meno tipografico), `€ -1.061,87`. Il punto senza virgola è delle migliaia solo a gruppi
+ *  di 3 (`1.234` → 1234), altrimenti decimale (`1.23`, `1.2`). */
+export const importoLetto = (v: unknown, { conSegno = false }: { conSegno?: boolean } = {}): number | null => {
+  if (typeof v === 'number') return Number.isFinite(v) ? (conSegno ? v : Math.abs(v)) : null;
+  if (typeof v !== 'string') return null;
+  let t = v.trim();
   if (t === '') return null;
-  // parentesi contabile, simbolo €, spazi e meno tipografico U+2212; poi via il segno in testa o in coda
-  t = t.replace(/[()€\s\u00a0]/g, '').replace(/−/g, '-').replace(/^[+-]/, '').replace(/[+-]$/, '');
+  // parentesi contabile = negativo; €, spazi (anche non separabili U+00A0) e meno tipografico U+2212 si tolgono
+  let negativo = t.includes('(') || t.includes(')');
+  t = t.replace(/[()€\s\u00a0]/g, '').replace(/−/g, '-');
+  if (/^-/.test(t) || /-$/.test(t)) negativo = true;
+  t = t.replace(/^[+-]/, '').replace(/[+-]$/, '');
   if (t === '') return null;
-  // separatore decimale: virgola e punto insieme → il punto è delle migliaia (1.061,87 → 1061.87)
-  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.');
-  else if (t.includes(',')) t = t.replace(',', '.');
+  // separatore decimale: virgola e punto insieme → il punto è delle migliaia (1.061,87 → 1061.87);
+  // solo virgola → decimale; solo punto → migliaia se «1.234», decimale se «1.23»/«1.2»
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+  if (!Number.isFinite(n)) return null;
+  return conSegno && negativo ? -Math.abs(n) : Math.abs(n);
 };
 const dataValida = (v: string | null): string | null => {
   if (v == null) return null;

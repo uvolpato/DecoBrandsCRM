@@ -9,7 +9,7 @@ import { Richiede, contesto, permessiDi } from './accesso';
 import { ForbiddenException } from '@nestjs/common';
 import { modificheDi } from './modifiche';
 import { giornoRoma, nomeAgente, type Linea, LINEE, LINEA_RAPPRESENTANZA } from './motore/dati';
-import { dopoChiusura, controllaQuotaSubagente } from './mandanti';
+import { dopoChiusura, controllaQuotaSubagente, ggmmaaaa } from './mandanti';
 import { PrismaService } from './prisma.service';
 import { ricalcolaDocumentiAperti } from './pratiche';
 import { normalizzaNome } from './proposta';
@@ -81,10 +81,10 @@ function iso(d: Date | null | undefined): string | null {
 }
 
 // D-114 §19: l'agenzia non si cambia né si elimina nel periodo chiuso del fornitore (D-51 esteso a interscambio)
-const agenziaChiusa = (c: string) => `Il periodo fino al ${c} è chiuso: chiudi l'agenzia e aprine una nuova da una data successiva`;
-const agenziaFinisce = (c: string) => `Il periodo fino al ${c} è chiuso: l'agenzia può smettere di valere solo dopo il ${c}`;
+const agenziaChiusa = (c: string) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: chiudi l'agenzia e aprine una nuova da una data successiva`;
+const agenziaFinisce = (c: string) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: l'agenzia può smettere di valere solo dopo il ${ggmmaaaa(c)}`;
 // D-114 §19: per una agenzia nuova non c'è niente da chiudere: si sposta «Valido dal» dopo la chiusura
-const agenziaNuovaChiusa = (c: string) => `Il periodo fino al ${c} è chiuso: imposta «Valido dal» a una data successiva`;
+const agenziaNuovaChiusa = (c: string) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: imposta «Valido dal» a una data successiva`;
 
 /** D-114 §19, V13: blocca i fornitori in ordine stabile (evita deadlock fra modifiche incrociate) prima di
  *  leggere la chiusura, così un cambio di agenzia non passa fra le letture di una chiusura in corso. */

@@ -108,6 +108,34 @@ describe('D-257 corr. 1 — importo letto in valore assoluto, segno per tipo dal
     for (const [v, atteso] of casi) expect(importoLetto(v)).toBe(atteso);
   });
 
+  it('importoLetto con conSegno conserva il segno (storni negativi del bollettino)', () => {
+    const casi: Array<[string, number | null]> = [
+      ['-1.061,87', -1061.87],
+      ['1.061,87-', -1061.87],
+      ['(1.061,87)', -1061.87],
+      ['−1.061,87', -1061.87],
+      ['€ -1.061,87', -1061.87],
+      ['1.061,87', 1061.87],
+      ['+1.061,87', 1061.87],
+    ];
+    for (const [v, atteso] of casi) expect(importoLetto(v, { conSegno: true })).toBe(atteso);
+    expect(importoLetto(-1061.87, { conSegno: true })).toBe(-1061.87); // numero: resta col segno
+    expect(importoLetto(-1061.87)).toBe(1061.87); // numero: in valore assoluto senza conSegno
+  });
+
+  it('importoLetto: il punto senza virgola è migliaia solo a gruppi di 3 (1.234 → 1234, 1.23 → 1.23)', () => {
+    const casi: Array<[string, number | null]> = [
+      ['1.234', 1234],
+      ['12.345', 12345],
+      ['1.234.567', 1234567],
+      ['1.23', 1.23],
+      ['1.2', 1.2],
+      ['1234.56', 1234.56],
+      ['1.2345', 1.2345],
+    ];
+    for (const [v, atteso] of casi) expect(importoLetto(v)).toBe(atteso);
+  });
+
   const FORMATI: Array<[string, number]> = [
     ['-1.061,87', 1061.87],
     ['1.061,87-', 1061.87],

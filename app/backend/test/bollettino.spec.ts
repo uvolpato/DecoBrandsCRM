@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
@@ -357,6 +358,29 @@ describe('importa righe dal PDF (F7-A7) e bollettino senza righe (D-258)', () =>
     await op.post(`/bollettini/${id}/righe/importa`).expect(200);
     await op.post(`/bollettini/${id}/righe/importa`).expect(409);
   });
+
+  it('D-259: numero con più fatture di clienti diversi → riga sconosciuta, mai un cliente a caso', async () => {
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Fornitore Ambigui' } } } }, attivo: true } });
+    const cA = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Alfa' } } } });
+    const cB = await db.clienti.create({ data: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Cliente Beta' } } } });
+    const pratica = (cliente: bigint, ordine: string) => db.ordini_fornitore_testata.create({ data: {
+      mandante_id: f.id, cliente_id: cliente, numero_ordine: ordine, data_ordine: new Date('2026-01-01'),
+      mandante_ragione_sociale: 'Fornitore Ambigui', cliente_ragione_sociale: 'Cliente',
+    } });
+    // due fatture con lo stesso numero normalizzato (12-345 e 123/45 → 12345) ma clienti diversi
+    await db.ordini_fornitore_documenti.create({ data: { testata_id: (await pratica(cA.id, 'OF/2026/9101')).id, tipo: 'fattura', numero: '12-345', data: new Date('2026-04-15'), importo: 500 } });
+    await db.ordini_fornitore_documenti.create({ data: { testata_id: (await pratica(cB.id, 'OF/2026/9102')).id, tipo: 'fattura', numero: '123/45', data: new Date('2026-04-15'), importo: 500 } });
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: f.id, mese: 5, anno: 2026 } })).id;
+    await db.documenti_in_arrivo.create({ data: {
+      origine: 'caricamento', file_nome: 'bollettino-ambiguo.pdf', file_hash: String(id).padStart(64, '0'), file_percorso: 'in_arrivo/2026/20260501/bollettino-ambiguo.pdf',
+      stato: 'da_controllare', tipo: 'bollettino', mandante_id: f.id, abbinato_bollettino_id: id,
+      lettura_grezza: { extract_result: { righe: [{ numero_fattura: '12345', importo: 500, provvigione: 100 }] } },
+    } });
+    const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
+    const riga = b.righe.find((x: any) => x.numero === '12345');
+    expect(riga.documento_id).toBeNull();
+    expect(riga.categoria).toBe('sconosciuta');
+  });
 });
 
 describe('due chiusure insieme (V13, D-36)', () => {
@@ -399,11 +423,11 @@ describe('cancellazione del bollettino (D-261)', () => {
   });
 
   const crea = (mese: number) => db.bollettini_testata.create({ data: { mandante_id: gasper, mese, anno: 2026 } });
-  const arrivo = (id: bigint, righe: unknown[] = []) => db.documenti_in_arrivo.create({ data: {
+  const arrivo = (id: bigint, righe: any[] = []) => db.documenti_in_arrivo.create({ data: {
     origine: 'caricamento', file_nome: 'bollettino-' + id + '.pdf', file_hash: 'c' + String(id).padStart(63, '0'),
     file_percorso: 'in_arrivo/2026/20261001/bollettino-' + id + '.pdf', stato: 'abbinato', tipo: 'bollettino',
     mandante_id: gasper, abbinato_bollettino_id: id,
-    lettura_grezza: righe.length ? { extract_result: { righe } } : null,
+    lettura_grezza: righe.length ? { extract_result: { righe } } : Prisma.JsonNull,
   } });
 
   it('permessi: operatore, lettore e responsabile dati 403; motivo mancante o vuoto 400; inesistente 404', async () => {

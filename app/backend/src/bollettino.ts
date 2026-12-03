@@ -7,6 +7,7 @@ import { type Dati, type Linea, LINEE, caricaDatiBollettino, fiscale, iso } from
 import { anomaliaProvvigione, descrizioneAnomalia, r2, riconcilia, statoIncasso } from './motore/motore';
 import { congelaDocumenti } from './pratiche';
 import { PrismaService } from './prisma.service';
+import { importoLetto } from './proposta';
 import { type Contesto, apriAnomalia, chiudiAnomalia, logEvent } from './registro';
 
 // Dettaglio del bollettino e riconciliazione "a cerniera" (F3-A2, §6.2, §7.7, §8.1): righe del fornitore
@@ -132,14 +133,6 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
   const lette = (d.lettura_grezza as { extract_result?: { righe?: unknown } } | null)?.extract_result?.righe;
   if (!Array.isArray(lette)) return 0;
   const entro = new Date(Date.UTC(t.anno, t.mese, 0)).toISOString().slice(0, 10); // fine del mese del bollettino
-  const numeroLetto = (v: unknown) => {
-    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-    if (typeof v !== 'string') return null;
-    const s = v.trim();
-    // 1234.56 e 1234,56; con la virgola decimale i punti sono migliaia (1.234,56 → 1234.56)
-    const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s);
-    return Number.isFinite(n) ? n : null;
-  };
   // D-259 §19: il numero letto dal PDF può differire da quello salvato (spazi, punti, barre, maiuscole):
   // si confronta normalizzato, solo lettere e cifre, su tutte le fatture del mandante.
   const normalizzaNumero = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, '');
@@ -152,18 +145,35 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
   for (const x of lette as Record<string, unknown>[]) {
     const numero = typeof x.numero_fattura === 'string' ? x.numero_fattura.trim() : '';
     const dataF = typeof x.data_fattura === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.data_fattura.trim()) ? x.data_fattura.trim() : null;
-    const imponibile = numeroLetto(x.importo), provvigione = numeroLetto(x.provvigione), quota = numeroLetto(x.quota_pagata);
-    // documento del fornitore: numero esatto, poi normalizzato (D-259 §19); con più candidati quello con
-    // la stessa data, poi con lo stesso importo, altrimenti il più recente entro la fine del mese
-    // (limite superiore, nessun limite inferiore sul mese: la fattura può essere di mesi prima).
+    // D-257 corr. 1: un solo parser; col segno conservato, perché nel bollettino uno storno è negativo
+    const imponibile = importoLetto(x.importo, { conSegno: true }), provvigione = importoLetto(x.provvigione, { conSegno: true }), quota = importoLetto(x.quota_pagata);
+    // documento del fornitore: numero esatto, poi normalizzato (D-259 §19); si disambigua per data, poi
+    // importo, poi «il più recente entro il mese» (nessun limite inferiore: la fattura può essere di mesi
+    // prima). Se i candidati che restano sono di clienti diversi non si sceglie in silenzio: la riga resta
+    // «sconosciuta» (documento_id null, da decidere) invece di atterrare sul cliente sbagliato.
     const esatti = numero ? fatture.filter((c) => c.numero === numero) : [];
     const norm = normalizzaNumero(numero);
     const candidati = esatti.length ? esatti : (numero ? fatture.filter((c) => normalizzaNumero(c.numero) === norm) : []);
-    const doc = candidati.length === 1 ? candidati[0]
-      : candidati.find((c) => dataF && iso(c.data) === dataF)
-        ?? candidati.find((c) => imponibile != null && Math.abs(Number(c.importo) - imponibile) < 0.005)
-        ?? candidati.find((c) => iso(c.data) <= entro)
-        ?? null;
+    let doc: (typeof candidati)[number] | null = null;
+    if (candidati.length === 1) {
+      doc = candidati[0];
+    } else {
+      let restanti = candidati;
+      if (dataF) {
+        const perData = candidati.filter((c) => iso(c.data) === dataF);
+        if (perData.length === 1) doc = perData[0];
+        else if (perData.length > 1) restanti = perData;
+      }
+      if (!doc && imponibile != null) {
+        const perImporto = restanti.filter((c) => Math.abs(Number(c.importo) - imponibile) < 0.005);
+        if (perImporto.length === 1) doc = perImporto[0];
+        else if (perImporto.length > 1) restanti = perImporto;
+      }
+      if (!doc) {
+        const clienti = new Set(restanti.map((c) => (c.testata.cliente_id ? String(c.testata.cliente_id) : '')));
+        if (clienti.size <= 1) doc = restanti.find((c) => iso(c.data) <= entro) ?? null;
+      }
+    }
     dati.push({
       testata_id: bollettinoId, tipo_riga: 'provvigione',
       fattura_numero: numero, fattura_data: dataF ? new Date(dataF) : null,

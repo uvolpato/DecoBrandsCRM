@@ -132,12 +132,29 @@ export function prezzoDiListino(campi: { campo: string; valore: string | null }[
 
 /** Salvataggio dopo la lettura, in una transazione (V13): la riga si blocca e, se non è più
  *  `in_lettura`, non si scrive niente (un'altra richiesta l'ha già presa). F6-A3: dopo i campi,
- *  fornitore dal nome letto, livello e controlli (stessa transazione). */
+ *  fornitore dal nome letto, livello e controlli (stessa transazione). V13 ordine dei blocchi
+ *  (mandante → bollettini_testata → documenti_in_arrivo, come cancella/blocca): l'abbinamento si
+ *  legge senza lock, la testata (se c'è) si blocca prima del documento; dopo il blocco si ricontrolla
+ *  che sia ancora `in_lettura` e che l'abbinamento non sia cambiato nel frattempo (se è cambiato,
+ *  bollettino creato o cancellato durante la lettura, si rifà da capo). */
 async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, ora = new Date()): Promise<void> {
-  await db.$transaction(async (tx) => {
+  for (let giri = 0; giri < 3; giri++) {
+    if (await salvaTransazione(db, id, r, soglie, ora)) return;
+  }
+}
+
+async function salvaTransazione(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, ora: Date): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const prima = await tx.documenti_in_arrivo.findUnique({ where: { id }, select: { abbinato_bollettino_id: true } });
+    if (prima?.abbinato_bollettino_id != null) {
+      const t = await tx.bollettini_testata.findUnique({ where: { id: prima.abbinato_bollettino_id }, select: { mandante_id: true } });
+      if (t) await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${t.mandante_id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM bollettini_testata WHERE id = ${prima.abbinato_bollettino_id} FOR UPDATE`;
+    }
     await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${id} FOR UPDATE`;
     const riga = await tx.documenti_in_arrivo.findUnique({ where: { id }, select: { stato: true, file_nome: true, abbinato_bollettino_id: true, abbinato_pratica_id: true } });
-    if (!riga || riga.stato !== 'in_lettura') return;
+    if (!riga || riga.stato !== 'in_lettura') return true;
+    if (riga.abbinato_bollettino_id !== (prima?.abbinato_bollettino_id ?? null)) return false; // abbinato nel frattempo: rifai
     await tx.documenti_campi.deleteMany({ where: { documento_id: id } });
     // 19/11/2026: il modello a volte restituisce il prezzo già scontato; si riporta al listino
     prezzoDiListino(r.campi);
@@ -188,7 +205,6 @@ async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, 
       },
     });
     if (riga.abbinato_bollettino_id != null) {
-      await tx.$queryRaw`SELECT id FROM bollettini_testata WHERE id = ${riga.abbinato_bollettino_id} FOR UPDATE`;
       await importaRigheDalPdf(tx, riga.abbinato_bollettino_id, id);
     }
     if (riga.abbinato_pratica_id != null) await copiaRigheFotografia(tx, id);
@@ -197,6 +213,7 @@ async function salva(db: PrismaService, id: bigint, r: Lettura, soglie: Soglie, 
       tipo: 'documento', azione: 'stato', entita: 'documento', entita_id: id, esito: 'successo',
       dettaglio: { etichetta: riga.file_nome, documento_id: String(id), prima: { stato: 'in_lettura' }, dopo: { stato: abbinato ? 'abbinato' : 'da_controllare' } },
     }, {});
+    return true;
   });
 }
 

@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { ClientiController } from '../src/clienti';
 import { configura } from '../src/main';
+import { ggmmaaaa } from '../src/mandanti';
 import { ultimaChiusura } from '../src/motore/dati';
 import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
@@ -653,6 +654,7 @@ describe('agenzia nel periodo chiuso (D-114)', () => {
     const a = await entra('ammi-cli');
     const e = await a.put('/clienti/' + clienteChiuso + '/agenzie/' + agenziaChiusaId, { sconto: 10 }).expect(409);
     expect(e.body.message).toContain('chiudi l\'agenzia');
+    expect(e.body.message).toContain(ggmmaaaa(chiusura)); // gg/mm/aaaa, mai ISO
   });
 
   it('eliminazione nel periodo chiuso: 409', async () => {

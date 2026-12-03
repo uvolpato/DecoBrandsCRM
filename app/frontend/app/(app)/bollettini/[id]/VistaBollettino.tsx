@@ -307,11 +307,11 @@ export function VistaBollettino({ id }: { id: string }) {
         testo={<>
           Il bollettino, le sue righe e le decisioni vengono eliminati. Il PDF torna fra i documenti da
           controllare, per riabbinarlo o sostituirlo.
-          {statoBollettino !== 'da_verificare' && <> Il mese di {nomeMese} {annoBollettino} del mandante torna aperto.</>}
+          {statoBollettino !== 'da_verificare' && <> I documenti congelati da questo bollettino tornano liberi.</>}
         </>}
         conferma="Cancella il bollettino"
         pericolo
-        casella="Ho capito: righe e decisioni si perdono e il periodo si riapre"
+        casella="Ho capito: righe e decisioni si perdono e i documenti congelati tornano liberi"
         campi={[{ nome: 'motivo', etichetta: 'Motivo', aiuto: 'Obbligatorio: resterà nel registro.' }]}
         onChiudi={chiudi}
         onConferma={async (v) => {

@@ -146,7 +146,7 @@ function giornoDa(d: string) {
 }
 
 /** 'aaaa-mm-gg' → 'gg/mm/aaaa' per i messaggi rivolti a chi usa l'app (D-168). */
-const ggmmaaaa = (d: string) => { const [a, m, g] = d.split('-'); return g + '/' + m + '/' + a; };
+export const ggmmaaaa = (d: string) => { const [a, m, g] = d.split('-'); return g + '/' + m + '/' + a; };
 
 /** D-51 §19: un cambio vale da una data in poi e la data non cade in un periodo chiuso; 409 altrimenti. */
 export async function dopoChiusura(tx: Db, fid: bigint, data: string, testo: (chiusura: string) => string, linea: string = LINEA_RAPPRESENTANZA) {
@@ -623,7 +623,7 @@ async function eccezioneBloccata(tx: Db, id: number) {
 /** Correzione o eliminazione libere solo se tutta la riga vale dopo l'ultima chiusura (D-51). */
 async function rigaAperta(tx: Db, e: EccezioneCompleta) {
   await dopoChiusura(tx, e.mandante_id, iso(e.valido_dal), (c) =>
-    `L'eccezione dal ${iso(e.valido_dal)} è già usata in un periodo chiuso (fino al ${c}): cambia la percentuale o termina l'eccezione da una data successiva`, e.linea);
+    `L'eccezione dal ${ggmmaaaa(iso(e.valido_dal))} è già usata in un periodo chiuso (fino al ${ggmmaaaa(c)}): cambia la percentuale o termina l'eccezione da una data successiva`, e.linea);
 }
 
 /** Eccezioni personali dei subagenti: per fornitore × sconto, con periodo (D-51). Si scrivono dalla scheda del subagente. */
@@ -655,7 +655,7 @@ export class EccezioniController {
       const f = await mandanteBloccato(tx, b.mandante_id);
       const linea = b.linea ?? LINEA_RAPPRESENTANZA;
       if (!(await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } }))) throw new NotFoundException('Subagente non trovato');
-      await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`, linea);
+      await dopoChiusura(tx, f.id, b.valido_dal, (c) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: l'eccezione deve valere da una data successiva`, linea);
       await controllaSconto(tx, f.id, b.sconto_min, b.valido_dal, linea);
       await controllaQuotaSubagente(tx, f.id, b.sconto_min, b.valido_dal, b.pct_personale, linea); // D-166
       const e = await tx.provvigioni_eccezioni.create({
@@ -678,7 +678,7 @@ export class EccezioniController {
       if (b.dal <= iso(e.valido_dal)) throw new BadRequestException(`Il cambio deve valere dopo il ${iso(e.valido_dal)}`);
       if (e.valido_al && b.dal >= iso(e.valido_al)) throw new BadRequestException(`L'eccezione non vale più dal ${iso(e.valido_al)}: il cambio cade fuori dal suo periodo`);
       if (Number(e.pct_personale) === b.pct_personale) throw new BadRequestException('La percentuale è già questa');
-      await dopoChiusura(tx, e.mandante_id, b.dal, (c) => `Il periodo fino al ${c} è chiuso: il cambio deve valere da una data successiva`, e.linea);
+      await dopoChiusura(tx, e.mandante_id, b.dal, (c) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: il cambio deve valere da una data successiva`, e.linea);
       await controllaQuotaSubagente(tx, e.mandante_id, Number(e.sconto_min), b.dal, b.pct_personale, e.linea); // D-166
       const chiusa = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { valido_al: new Date(b.dal) }, include: conDettagli }); // valido_al escluso
       const nuova = await tx.provvigioni_eccezioni.create({
@@ -707,7 +707,7 @@ export class EccezioniController {
       const prima = e.valido_al ? iso(e.valido_al) : null;
       if (b.al <= iso(e.valido_dal)) throw new BadRequestException(`L'eccezione comincia il ${iso(e.valido_dal)}: la fine viene dopo`);
       const c = await ultimaChiusura(tx, e.mandante_id, e.linea);
-      if (c && (b.al <= c || (prima && prima <= c))) throw new ConflictException(`Il periodo fino al ${c} è chiuso: l'eccezione può smettere di valere solo dopo il ${c}`);
+      if (c && (b.al <= c || (prima && prima <= c))) throw new ConflictException(`Il periodo fino al ${ggmmaaaa(c)} è chiuso: l'eccezione può smettere di valere solo dopo il ${ggmmaaaa(c)}`);
       if (prima === b.al) return mappaEccezione(tx, e, e.linea);
       const dopo = await tx.provvigioni_eccezioni.update({ where: { id: e.id }, data: { valido_al: new Date(b.al) }, include: conDettagli });
       const ev = await logEvent(tx, {
@@ -730,7 +730,7 @@ export class EccezioniController {
       const dal = b.valido_dal ?? iso(e.valido_dal);
       await controllaQuotaSubagente(tx, e.mandante_id, Number(e.sconto_min), dal, b.pct_personale, e.linea); // D-166
       if (b.valido_dal !== undefined) {
-        await dopoChiusura(tx, e.mandante_id, dal, (c) => `Il periodo fino al ${c} è chiuso: l'eccezione deve valere da una data successiva`, e.linea);
+        await dopoChiusura(tx, e.mandante_id, dal, (c) => `Il periodo fino al ${ggmmaaaa(c)} è chiuso: l'eccezione deve valere da una data successiva`, e.linea);
         await controllaSconto(tx, e.mandante_id, Number(e.sconto_min), dal, e.linea);
       }
       const prima: Record<string, unknown> = {}, dopoDiff: Record<string, unknown> = {};

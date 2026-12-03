@@ -6,10 +6,12 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configura } from '../src/main';
 import { giroLettura, leggiDallaCoda, lettureSimultanee, prezzoDiListino, PROMPT_DOCUMENTO, SCHEMA_DOCUMENTO } from '../src/lettura';
 import { leggiDocumento, LetturaFallita, type CampoLetto, type Lettura } from '../src/lettore';
+import { cifra } from '../src/password';
 import { PrismaService } from '../src/prisma.service';
 import { svuota } from './svuota';
 
@@ -313,6 +315,41 @@ describe('F6-A2 lettura dalla coda', () => {
       .toMatchObject({ stato: 'in_coda', tentativi: 0 });
     expect(await db.registro.count({ where: { codice: 'lettura.non_raggiungibile', stato: 'aperta' } })).toBe(1);
     expect(await db.registro.count({ where: { codice: 'lettura.fallita' } })).toBe(0);
+  });
+
+  it('cancella e salva insieme (V13 ordine dei blocchi): nessun 40P01, esito coerente', async () => {
+    // un amministratore per la cancellazione del bollettino
+    await db.utenti.create({ data: {
+      username: 'ammi-lett', email: 'ammi-lett@prova-lettura.it', nome: 'Amministratore', ruolo: 'amministratore',
+      aree: { create: [{ area: 'provvigioni', livello: 'responsabile' }] },
+      password_hash: await cifra('password-di-prova'), deve_cambiare_password: false,
+    } });
+    const agente = request.agent(app.getHttpServer());
+    const csrf = (await agente.post('/api/accesso/entra').send({ utente: 'ammi-lett', password: 'password-di-prova' }).expect(200)).body.csrf as string;
+
+    const f = await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Gasper GmbH' } } } }, attivo: true } });
+    const b = await db.bollettini_testata.create({ data: { mandante_id: f.id, linea: 'rappresentanza', mese: 11, anno: 2026 } });
+    const d = await inCoda();
+    await db.documenti_in_arrivo.update({ where: { id: d.id }, data: { abbinato_bollettino_id: b.id } });
+    const lettoreBollettino: () => Promise<Lettura> = async () => ({
+      modello: 'finto:1', crediti: null, risultato: { tipo: 'bollettino' },
+      grezza: { status: 'COMPLETED', extract_result: { tipo: 'bollettino', righe: [{ numero_fattura: 'F-2026-0921', data_fattura: '2026-08-20', importo: 3980, provvigione: 557.2 }] } },
+      campi: [campo('tipo', 'bollettino', 0.98)],
+    });
+    // due transazioni insieme: la lettura (salva) e la cancellazione del bollettino (che blocca testata e documento)
+    const esiti = await Promise.allSettled([
+      leggiDallaCoda(db, config, lettoreBollettino),
+      agente.delete(`/api/bollettini/${b.id}`).set('x-csrf-token', csrf).send({ motivo: 'concorrenza' }),
+    ]);
+    // nessun deadlock (40P01): la cancellazione riesce (204), la lettura non va in errore
+    expect(esiti[0].status).toBe('fulfilled');
+    const del = esiti[1] as PromiseFulfilledResult<{ status: number }>;
+    expect(del.status).toBe('fulfilled');
+    expect(del.value.status).toBe(204);
+    // esito coerente: bollettino cancellato e documento tornato «da controllare» (mai rimasto in_lettura)
+    expect(await db.bollettini_testata.findUnique({ where: { id: b.id } })).toBeNull();
+    const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: d.id } });
+    expect([dopo.stato, dopo.abbinato_bollettino_id]).toEqual(['da_controllare', null]);
   });
 });
 
