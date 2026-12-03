@@ -6,7 +6,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, link, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -373,6 +373,42 @@ class FiltroDettaglio {
 class ScartaDocumento {
   @IsIn(MOTIVI_SCARTO as unknown as string[]) motivo!: string;
   @IsOptional() @IsString() @MaxLength(2000) nota?: string;
+}
+
+/** D-255 §19: scarto multiplo da Documenti. Id unici e interi, massimo 200 per richiesta. */
+class ScartaMultipli {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ArrayUnique() @IsInt({ each: true }) @Type(() => Number) ids!: number[];
+  @IsIn(MOTIVI_SCARTO as unknown as string[]) motivo!: string;
+  @IsOptional() @IsString() @MaxLength(2000) nota?: string;
+}
+
+/** Scarto di un documento (V13, D-36): controllo dello stato e scrittura dentro la stessa
+ *  transazione; motivo e nota valgono per tutti. Riutilizzata dallo scarto singolo e da quello
+ *  multiplo (D-255 §19): un documento non più nello stato giusto ferma tutto con 409. */
+async function scartaArrivo(tx: Tx, did: bigint, motivo: string, nota: string | null, ctx: Contesto) {
+  await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${did} FOR UPDATE`;
+  const d = await tx.documenti_in_arrivo.findUnique({ where: { id: did } });
+  if (!d) throw new NotFoundException('Documento non trovato');
+  if (!['da_controllare', 'errore', 'in_coda'].includes(d.stato)) {
+    throw new ConflictException(`Il documento ${d.file_nome} è già abbinato, scartato o in lettura`);
+  }
+  // il PDF di un bollettino non si scarta: la pulizia degli scartati cancellerebbe il suo file (D-74)
+  if (d.abbinato_bollettino_id) throw new ConflictException(`Il documento ${d.file_nome} è il PDF di un bollettino`);
+  await tx.documenti_in_arrivo.update({
+    where: { id: did },
+    data: { stato: 'scartato', scartato_il: new Date(), scartato_da: ctx.utente_id ?? null, motivo_scarto: motivo, nota_scarto: nota },
+  });
+  // il catalogo §15.2.4 non ha un codice per lo scarto: si usa documento/update (D-72)
+  const e = await logEvent(tx, {
+    tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
+    dettaglio: {
+      etichetta: d.file_nome, documento_id: String(did), stato: 'scartato', motivo, nota,
+      pratica_id: null, prima: { stato: d.stato }, dopo: { stato: 'scartato' },
+    },
+  }, ctx);
+  // §7.14.3: l'anomalia della lettura si chiude quando il documento è scartato
+  await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(did));
+  return e;
 }
 
 /** D-204: sostituzione di un ordine/conferma/proforma già registrato con la versione aggiornata. */
@@ -1384,34 +1420,22 @@ export class DocumentiController {
   @Richiede('provvigioni.modifica')
   async scarta(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: ScartaDocumento, @Res({ passthrough: true }) res: Response) {
     const ctx = contesto(req);
-    const did = BigInt(id);
-    const ev = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM documenti_in_arrivo WHERE id = ${did} FOR UPDATE`;
-      const d = await tx.documenti_in_arrivo.findUnique({ where: { id: did } });
-      if (!d) throw new NotFoundException('Documento non trovato');
-      if (!['da_controllare', 'errore', 'in_coda'].includes(d.stato)) {
-        throw new ConflictException('Il documento è già abbinato, scartato o in lettura');
-      }
-      // il PDF di un bollettino non si scarta: la pulizia degli scartati cancellerebbe il suo file (D-74)
-      if (d.abbinato_bollettino_id) throw new ConflictException('Il file è il PDF di un bollettino');
-      const nota = b.nota?.trim() || null;
-      await tx.documenti_in_arrivo.update({
-        where: { id: did },
-        data: { stato: 'scartato', scartato_il: new Date(), scartato_da: ctx.utente_id ?? null, motivo_scarto: b.motivo, nota_scarto: nota },
-      });
-      // il catalogo §15.2.4 non ha un codice per lo scarto: si usa documento/update (D-72)
-      const e = await logEvent(tx, {
-        tipo: 'documento', azione: 'update', entita: 'documento', entita_id: did, esito: 'successo',
-        dettaglio: {
-          etichetta: d.file_nome, documento_id: String(did), stato: 'scartato', motivo: b.motivo, nota,
-          pratica_id: null, prima: { stato: d.stato }, dopo: { stato: 'scartato' },
-        },
-      }, ctx);
-      // §7.14.3: l'anomalia della lettura si chiude quando il documento è scartato
-      await chiudiAnomalia(tx, 'lettura', 'lettura.fallita', String(did));
-      return e;
-    });
+    const ev = await this.db.$transaction((tx) => scartaArrivo(tx, BigInt(id), b.motivo, b.nota?.trim() || null, ctx));
     res.set('X-Registro-Id', String(ev.id)); // D-254 §19
+  }
+
+  /** Scarto multiplo (D-255 §19): tutti o niente, un evento per documento. Dopo lo scarto non c'è il
+   *  pannello imprevisti: il motivo dello scarto è già stato chiesto (D-255). */
+  @Post('scarta')
+  @HttpCode(204)
+  @Richiede('provvigioni.modifica')
+  async scartaMultipli(@Req() req: Request, @Body() b: ScartaMultipli) {
+    const ctx = contesto(req);
+    const nota = b.nota?.trim() || null;
+    await this.db.$transaction(async (tx) => {
+      // D-255 §19: id crescenti prima del FOR UPDATE, così due operazioni multiple non si bloccano a vicenda (deadlock)
+      for (const id of [...b.ids].sort((a, b) => a - b)) await scartaArrivo(tx, BigInt(id), b.motivo, nota, ctx);
+    });
   }
 
   /** Riprova la lettura (A4-01, §7.9, D-170): da `errore` (servizio sistemato) o da `da_controllare`

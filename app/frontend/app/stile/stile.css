@@ -313,6 +313,18 @@ button.kpi[aria-pressed="true"] { background: var(--primario-tenue); outline: 2p
 .selezionabile .r1 > span:last-child { white-space: nowrap; }
 .selezionabile .r2 { display: block; color: var(--testo-tenue); font-size: 13px; margin-top: 2px; }
 .selezionabile .r3 { display: block; margin-top: 6px; }
+
+/* D-255 §19: selezione multipla in Documenti e Scartati */
+.selezionabile li.con-casella { display: flex; align-items: flex-start; }
+.selezionabile li.con-casella .sel-casella { margin: 14px 2px 0 12px; }
+.selezionabile li.con-casella a { flex: 1 1 auto; min-width: 0; }
+.selezionabile .sel-casella, .dt .dt-sel input, .seleziona-tutti input { width: 16px; height: 16px; accent-color: var(--primario); cursor: pointer; flex: none; }
+.dt .dt-sel { width: 38px; padding-left: 14px; padding-right: 0; }
+.dt .dt-sel input { display: block; margin: 0 auto; }
+.seleziona-tutti { display: flex; align-items: center; gap: 8px; padding: 4px 14px 6px; background: var(--superficie); font-size: 13px; font-weight: 600; color: var(--testo-intest); cursor: pointer; flex: none; }
+.barra-selezionati { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; margin-bottom: 10px; background: var(--primario-tenue); border: 1px solid var(--primario-chiaro); border-radius: var(--r-piccolo); }
+.pila > .barra-selezionati { margin-bottom: 0; } /* nella pila lo spazio lo dà il gap */
+.barra-selezionati-n { font-weight: 600; font-size: 13px; color: var(--testo); }
 .scelta { border: 1px solid var(--bordo); border-radius: var(--r-medio); padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center; }
 .scelta + .scelta { margin-top: 10px; }
 .scelte { container-type: inline-size; }

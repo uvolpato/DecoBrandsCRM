@@ -94,17 +94,38 @@ export function GruppiDaFare({ gruppi, vuoto, filtro }: { gruppi: GruppoDaFare[]
   );
 }
 
-/** Colonna sinistra di una vista a due pannelli: la voce aperta è evidenziata. */
-export function ElencoSelezionabile({ voci, selezionata }: { voci: { id: string | number; href: string; titolo: string; valore?: string; sotto?: string; stato?: ReactNode }[]; selezionata?: string | number }) {
+/** Colonna sinistra di una vista a due pannelli: la voce aperta è evidenziata. Con `selezione` ogni
+ *  voce ha una casella (il clic sulla casella non apre il documento) e sopra l'elenco c'è
+ *  «Seleziona tutti» (sfondo pieno, non sticky) sui documenti visibili (D-255 §19). */
+export function ElencoSelezionabile({ voci, selezionata, selezione }: {
+  voci: { id: string | number; href: string; titolo: string; valore?: string; sotto?: string; stato?: ReactNode }[];
+  selezionata?: string | number;
+  selezione?: { scelti: string[]; onCambia: (scelti: string[]) => void };
+}) {
+  const scelti = selezione ? new Set(selezione.scelti) : null;
+  const tutti = !!scelti && voci.length > 0 && voci.every((v) => scelti.has(String(v.id)));
+  const cambia = (id: string | number) => {
+    const s = String(id);
+    selezione!.onCambia(scelti!.has(s) ? selezione!.scelti.filter((x) => x !== s) : [...selezione!.scelti, s]);
+  };
   return (
-    <ul className="selezionabile">
-      {voci.map((v) => (
-        <li key={v.id}>
-          <Link href={v.href} className={v.id === selezionata ? 'attivo' : undefined} aria-current={v.id === selezionata ? 'true' : undefined}>
-            <span className="r1"><span>{v.titolo}</span><span>{v.valore ?? ''}</span></span><span className="r2">{v.sotto ?? ''}</span>{v.stato && <span className="r3">{v.stato}</span>}
-          </Link>
-        </li>))}
-    </ul>
+    <>
+      {selezione && (
+        <label className="seleziona-tutti" title="Seleziona tutti i documenti visibili">
+          <input type="checkbox" checked={tutti} onChange={() => selezione!.onCambia(tutti ? [] : voci.map((v) => String(v.id)))} aria-label="Seleziona tutti i documenti visibili" />
+          <span>Seleziona tutti</span>
+        </label>
+      )}
+      <ul className="selezionabile">
+        {voci.map((v) => (
+          <li key={v.id} className={selezione ? 'con-casella' : undefined}>
+            {selezione && <input type="checkbox" className="sel-casella" checked={scelti!.has(String(v.id))} onChange={() => cambia(v.id)} aria-label={'Seleziona ' + v.titolo} />}
+            <Link href={v.href} className={v.id === selezionata ? 'attivo' : undefined} aria-current={v.id === selezionata ? 'true' : undefined}>
+              <span className="r1"><span>{v.titolo}</span><span>{v.valore ?? ''}</span></span><span className="r2">{v.sotto ?? ''}</span>{v.stato && <span className="r3">{v.stato}</span>}
+            </Link>
+          </li>))}
+      </ul>
+    </>
   );
 }
 

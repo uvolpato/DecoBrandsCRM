@@ -1,6 +1,6 @@
 # Piano di lavoro — CRM Decobrands (fasi e attività parallele)
 
-**Versione:** 2.30 — **02/12/2026:** **D-254 (registro imprevisti abilitabile)** come attività **F7-A36**, 36 h **da approvare**; raccolta facoltativa dei motivi delle correzioni a mano (pannello «Perché questa modifica?», pulsante «Segnala imprevisto», scheda «Imprevisti» nel Registro), accensione con `FEATURE_REGISTRO_IMPREVISTI` + Impostazioni, niente AI in questa fase. — **Versione:** 2.29 — **02/12/2026:** **D-252 e D-253 (niente ricarica a metà lavoro + cache dei dati del motore)** in §10.3 come attività **F7-A35** (cache, 9 h) **da approvare**; **D-252** (le correzioni frontend) sta dentro **F7-A33** senza ore nuove. — **Versione:** 2.28 — **02/12/2026:** **D-250 (ordini in Excel: conversione in PDF al caricamento, modifica D-60)** come attività **F7-A34**, 6 h **da approvare**; dentro la stessa attività anche le correzioni dei difetti visti in a6 (`prepara.sh` con `cygpath -w`, `app_subagenti.py` su «Mandanti»). — **Versione:** 2.27 — **02/12/2026:** **F7-A32 (6 h) e F7-A33 (8 h) approvate da Ugo il 02/12/2026**; dentro F7-A33, senza ore nuove, la correzione **D-249** («Torna a …» è l'indietro vero, §7.12 della spec). — **Versione:** 2.26 — **01/12/2026:** **D-248 (chi ha caricato, «Solo i miei», aggiornamento dal vivo)** in §10.3/§11 come attività **F7-A33**, 8 h **da approvare**. — **Versione:** 2.25 — **01/12/2026:** **D-247 (note su documento e pratica)** in §10.3/§11 come attività **F7-A32**, 6 h **da approvare**; documentate anche **D-246** (data «Valide dal» sempre modificabile; lettore che non esce a coda vuota) e il **non-negativo dell'importo** (D-60). — **Versione:** 2.24 — **30/11/2026:** **M1 fatto (D-243)**: M1a migrazione, M1b backend, M1c frontend e M1d prove chiuse il 30/11/2026; aperti il PDF di `app_analisi` (serve LibreOffice sulla macchina di collaudo) e il riallineamento di `storico.ts` a `interscambio_storico.fornitore_id`. — **Versione:** 2.23 — **30/11/2026:** **D-243 rivista da Ugo (tabella `mandanti`, migrazione diretta, pagina «Mandanti») e ore M1 approvate**; **nuova D-244 (copia locale da Integra di articoli, vendite e acquisti)**: pacchetto **D1** in §10.4, ore **da approvare**. — **Versione:** 2.22 — **30/11/2026:** **Rappresentanza: i mandanti sono clienti di Integra** (D-243, Ugo 30/11): pacchetto **M1** in §10.3, ~22 h **da approvare**. — **Versione:** 2.21 — **26/11/2026:** **P7 fatto** (codice valido e ricerca guidata, D-227/D-229); **ore di P7, P8 e P5 approvate da Ugo il 26/11/2026** (§10.3). — **Versione:** 2.20 — **26/11/2026:** **ore di S1 e F1 approvate da Ugo il 26/11/2026** (§10.3), insieme alle **D-208…D-218** ora stimate e approvate (preventivo V31 e V49); **PD1 fatto**: viste `integra_v_articoli` e `integra_v_giacenze` applicate su `decobrands_db` il 26/11/2026 (§10.4). — **Versione:** 2.19 — **25/11/2026:** **solo i fornitori abilitati entrano nella gestione delle agenzie** (D-236): pacchetto `f1-fornitori-abilitati` in §10.3, 6 h **da approvare**. — **Versione:** 2.18 — **25/11/2026:** **il codice del fornitore per sede e le sedi pure fuori dall'elenco dei Soggetti** (D-234, D-235): pacchetto **S1** in §10.3, ore **da approvare**. — **Versione:** 2.17 — **25/11/2026:** **Distribuzione: pacchetti PD1…PD6** (§10.4) con ore **da approvare**, dalle decisioni di Ugo D-231…D-233 (si fa adesso, pallino verde/rosso e alias/kit alla conferma dell'associazione, giacenze dalla vista di Integra). — **Versione:** 2.16 — **25/11/2026:** documentazione delle linee (D-226) dopo P3/P4 e aggiunta delle attività **P5a** (linea dove manca: solleciti, bollettino di dettaglio, «sede di …») e **P5d** (documentazione), 6 h **approvate da Ugo il 25/11/2026**. — **Versione:** 2.15 — **24/11/2026:** correzioni 2 all'anagrafica come Integra: il codice del fornitore sta sul **soggetto** ed è ereditato dal cliente (D-227 riscritta), **ricerca guidata del cliente** (D-229), **allineamento ogni minuto + notturno con storico per campo** (D-230); §10.3 aggiornato, ore **da approvare**. — **Versione:** 2.14 — **24/11/2026:** documentazione di D-223…D-228 (anagrafica come Integra e linee): sezione §10.3, pacchetti e ore **da approvare**. — **Versione:** 2.13 — **20/11/2026:** documentazione di D-217 (preavviso di aggiornamento nel deploy): attività F7-A31, ore **da approvare**. — **Versione:** 2.12 — **20/11/2026:** documentazione di D-216 (una sola sessione per utente e uscita automatica al timeout): attività F7-A30, ore **da approvare**. — **Versione:** 2.11 — **17/11/2026:** documentazione dell'onda del 17/11 (D-206, D-207): attività F7-A29 (elimina e annulla la pratica), ore **da approvare**. — **Versione:** 2.10 — **17/11/2026:** documentazione dell'onda del 17/11 (D-205): attività F7-A28 (agenzia senza subagente, la provvigione è tutta di Decobrands), ore **da approvare**. — **Versione:** 2.9 — **17/11/2026:** documentazione dell'onda del 17/11 (D-204): attività F7-A27 (sostituzione di ordine/conferma/proforma aggiornati e falso avviso sul codice cliente), ore **da approvare**. — **Versione:** 2.8 — **16/11/2026:** documentazione dell'onda del 16/11 (D-200): attività F7-A24 (scaglioni esatti), ore **da approvare**. — **Versione:** 2.7 — **16/11/2026:** documentazione dell'onda del 16/11 (D-199): attività F7-A23 (raggruppamento per lo scaglione), ore **da approvare**. — **Versione:** 2.6 — **16/11/2026:** documentazione dell'onda del 16/11 (D-197, D-198): attività F7-A21 (righe della nota di credito) e F7-A22 (apertura della pratica dalla ricerca), ore **da approvare**. — **Versione:** 2.5 — **16/11/2026:** registro del §19 completato per D-153…D-176 (onda del 14/11 e precedenti); allineati i riferimenti stantii di F7-A13 (D-178 → D-179; sconto di riga e importo calcolato restano senza numero di registro) e F7-A14 (tendina nella finestra di ricerca, non segmenti). — **Versione:** 2.4 — **16/11/2026:** documentazione dell'onda del 15/11 (D-177…D-196): attività F7-A16…F7-A20 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore/Oggi/email/Liquidazioni), ore **da approvare**. — **Versione:** 2.3 — **15/11/2026:** preventivo 0.2.7: attività F7-A8…F7-A14 per le variazioni V19…V25 (45 h **da approvare**) e F7-A15 per il collaudo delle onde 0–2 (V18, ore da definire). — **Versione:** 2.2 — **13/11/2026:** documentazione dell'onda 1 del collaudo (D-114…D-132, D-144…D-149); le attività delle correzioni sono in F7-A5 (10 h **da approvare**), F7-A6 (4 h **da approvare**) e F7-A7 (Righe dei bollettini dal PDF, 12 h **da approvare**). Le ore del piano approvate il 04/11/2026 restano tali. — versione 2.1 — **12/11/2026:** documentazione dell'onda 0 del collaudo (D-139…D-143) e attività delle correzioni, ore **da approvare**. — versione 2.0 — **04/11/2026:** tutte le ore segnate «da approvare» in questo piano sono **approvate da Ugo**: F4-A4 (2 h), F4-A6 (4 h), F4-A3 (+3 h), F1-A6 (4 h), la correzione D-62 di F3-A3 (1 h) e le attività già consegnate (F0-A3, F0-A4, F0-A7, F0-A8, F1-A4, F1-A7, F2-A1, F2-A4, F3-A3 nonché le pagine di F5/F6 ancora da fare). — versione 1.9 · **03/11/2026:** F2-A4 documenti della pratica per ogni fornitore, 8 h **da approvare** (D-60) · versione 1.8 · **Data:** 19/10/2026 (CRM staccato dalla Gestione Ordini, accesso con Microsoft 365 o link via email, registro unico, viste di Integra dal database ponte: F0-A3, F0-A8, F5-A2, F5-A5 con ore da approvare; spec D-29…D-32) · versione 1.7 (regola V12: tutto sul backend) · versione 1.6 (F1-A6 regole del subagente, da approvare) · versione 1.5 (F1-A5 percentuali datate ed eccezioni, approvate; riferimento alla checklist §1.1) · versione 1.4 (prototipo ufficiale `prototipo-alternativo/`, D-24: checklist §1.1 e file sorgente delle attività riscritti) · versione 1.3 del 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato alla fase successiva)
+**Versione:** 2.32 — **03/12/2026:** **D-256 (ore del lavoro già fatto approvate da Ugo)**: approvate le ore di tutte le attività F7-A0…F7-A37, dei pacchetti P0–P4 dell'anagrafica come Integra (§10.3) e di **PD1** (§10.4) già consegnati; restano **da approvare** §10.2 (ciclo con Integra), la Distribuzione PD2–PD6 (§10.4) e **D1** (D-244, non toccata). — **Versione:** 2.31 — **03/12/2026:** **D-255 (selezione multipla in Documenti e Scartati)** come attività **F7-A37**, 8 h **da approvare**. — **Versione:** 2.30 — **02/12/2026:** **D-254 (registro imprevisti abilitabile)** come attività **F7-A36**, 36 h **da approvare**; raccolta facoltativa dei motivi delle correzioni a mano (pannello «Perché questa modifica?», pulsante «Segnala imprevisto», scheda «Imprevisti» nel Registro), accensione con `FEATURE_REGISTRO_IMPREVISTI` + Impostazioni, niente AI in questa fase. — **Versione:** 2.29 — **02/12/2026:** **D-252 e D-253 (niente ricarica a metà lavoro + cache dei dati del motore)** in §10.3 come attività **F7-A35** (cache, 9 h) **da approvare**; **D-252** (le correzioni frontend) sta dentro **F7-A33** senza ore nuove. — **Versione:** 2.28 — **02/12/2026:** **D-250 (ordini in Excel: conversione in PDF al caricamento, modifica D-60)** come attività **F7-A34**, 6 h **da approvare**; dentro la stessa attività anche le correzioni dei difetti visti in a6 (`prepara.sh` con `cygpath -w`, `app_subagenti.py` su «Mandanti»). — **Versione:** 2.27 — **02/12/2026:** **F7-A32 (6 h) e F7-A33 (8 h) approvate da Ugo il 02/12/2026**; dentro F7-A33, senza ore nuove, la correzione **D-249** («Torna a …» è l'indietro vero, §7.12 della spec). — **Versione:** 2.26 — **01/12/2026:** **D-248 (chi ha caricato, «Solo i miei», aggiornamento dal vivo)** in §10.3/§11 come attività **F7-A33**, 8 h **da approvare**. — **Versione:** 2.25 — **01/12/2026:** **D-247 (note su documento e pratica)** in §10.3/§11 come attività **F7-A32**, 6 h **da approvare**; documentate anche **D-246** (data «Valide dal» sempre modificabile; lettore che non esce a coda vuota) e il **non-negativo dell'importo** (D-60). — **Versione:** 2.24 — **30/11/2026:** **M1 fatto (D-243)**: M1a migrazione, M1b backend, M1c frontend e M1d prove chiuse il 30/11/2026; aperti il PDF di `app_analisi` (serve LibreOffice sulla macchina di collaudo) e il riallineamento di `storico.ts` a `interscambio_storico.fornitore_id`. — **Versione:** 2.23 — **30/11/2026:** **D-243 rivista da Ugo (tabella `mandanti`, migrazione diretta, pagina «Mandanti») e ore M1 approvate**; **nuova D-244 (copia locale da Integra di articoli, vendite e acquisti)**: pacchetto **D1** in §10.4, ore **da approvare**. — **Versione:** 2.22 — **30/11/2026:** **Rappresentanza: i mandanti sono clienti di Integra** (D-243, Ugo 30/11): pacchetto **M1** in §10.3, ~22 h **da approvare**. — **Versione:** 2.21 — **26/11/2026:** **P7 fatto** (codice valido e ricerca guidata, D-227/D-229); **ore di P7, P8 e P5 approvate da Ugo il 26/11/2026** (§10.3). — **Versione:** 2.20 — **26/11/2026:** **ore di S1 e F1 approvate da Ugo il 26/11/2026** (§10.3), insieme alle **D-208…D-218** ora stimate e approvate (preventivo V31 e V49); **PD1 fatto**: viste `integra_v_articoli` e `integra_v_giacenze` applicate su `decobrands_db` il 26/11/2026 (§10.4). — **Versione:** 2.19 — **25/11/2026:** **solo i fornitori abilitati entrano nella gestione delle agenzie** (D-236): pacchetto `f1-fornitori-abilitati` in §10.3, 6 h **da approvare**. — **Versione:** 2.18 — **25/11/2026:** **il codice del fornitore per sede e le sedi pure fuori dall'elenco dei Soggetti** (D-234, D-235): pacchetto **S1** in §10.3, ore **da approvare**. — **Versione:** 2.17 — **25/11/2026:** **Distribuzione: pacchetti PD1…PD6** (§10.4) con ore **da approvare**, dalle decisioni di Ugo D-231…D-233 (si fa adesso, pallino verde/rosso e alias/kit alla conferma dell'associazione, giacenze dalla vista di Integra). — **Versione:** 2.16 — **25/11/2026:** documentazione delle linee (D-226) dopo P3/P4 e aggiunta delle attività **P5a** (linea dove manca: solleciti, bollettino di dettaglio, «sede di …») e **P5d** (documentazione), 6 h **approvate da Ugo il 25/11/2026**. — **Versione:** 2.15 — **24/11/2026:** correzioni 2 all'anagrafica come Integra: il codice del fornitore sta sul **soggetto** ed è ereditato dal cliente (D-227 riscritta), **ricerca guidata del cliente** (D-229), **allineamento ogni minuto + notturno con storico per campo** (D-230); §10.3 aggiornato, ore **da approvare**. — **Versione:** 2.14 — **24/11/2026:** documentazione di D-223…D-228 (anagrafica come Integra e linee): sezione §10.3, pacchetti e ore **da approvare**. — **Versione:** 2.13 — **20/11/2026:** documentazione di D-217 (preavviso di aggiornamento nel deploy): attività F7-A31, ore **da approvare**. — **Versione:** 2.12 — **20/11/2026:** documentazione di D-216 (una sola sessione per utente e uscita automatica al timeout): attività F7-A30, ore **da approvare**. — **Versione:** 2.11 — **17/11/2026:** documentazione dell'onda del 17/11 (D-206, D-207): attività F7-A29 (elimina e annulla la pratica), ore **da approvare**. — **Versione:** 2.10 — **17/11/2026:** documentazione dell'onda del 17/11 (D-205): attività F7-A28 (agenzia senza subagente, la provvigione è tutta di Decobrands), ore **da approvare**. — **Versione:** 2.9 — **17/11/2026:** documentazione dell'onda del 17/11 (D-204): attività F7-A27 (sostituzione di ordine/conferma/proforma aggiornati e falso avviso sul codice cliente), ore **da approvare**. — **Versione:** 2.8 — **16/11/2026:** documentazione dell'onda del 16/11 (D-200): attività F7-A24 (scaglioni esatti), ore **da approvare**. — **Versione:** 2.7 — **16/11/2026:** documentazione dell'onda del 16/11 (D-199): attività F7-A23 (raggruppamento per lo scaglione), ore **da approvare**. — **Versione:** 2.6 — **16/11/2026:** documentazione dell'onda del 16/11 (D-197, D-198): attività F7-A21 (righe della nota di credito) e F7-A22 (apertura della pratica dalla ricerca), ore **da approvare**. — **Versione:** 2.5 — **16/11/2026:** registro del §19 completato per D-153…D-176 (onda del 14/11 e precedenti); allineati i riferimenti stantii di F7-A13 (D-178 → D-179; sconto di riga e importo calcolato restano senza numero di registro) e F7-A14 (tendina nella finestra di ricerca, non segmenti). — **Versione:** 2.4 — **16/11/2026:** documentazione dell'onda del 15/11 (D-177…D-196): attività F7-A16…F7-A20 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore/Oggi/email/Liquidazioni), ore **da approvare**. — **Versione:** 2.3 — **15/11/2026:** preventivo 0.2.7: attività F7-A8…F7-A14 per le variazioni V19…V25 (45 h **da approvare**) e F7-A15 per il collaudo delle onde 0–2 (V18, ore da definire). — **Versione:** 2.2 — **13/11/2026:** documentazione dell'onda 1 del collaudo (D-114…D-132, D-144…D-149); le attività delle correzioni sono in F7-A5 (10 h **da approvare**), F7-A6 (4 h **da approvare**) e F7-A7 (Righe dei bollettini dal PDF, 12 h **da approvare**). Le ore del piano approvate il 04/11/2026 restano tali. — versione 2.1 — **12/11/2026:** documentazione dell'onda 0 del collaudo (D-139…D-143) e attività delle correzioni, ore **da approvare**. — versione 2.0 — **04/11/2026:** tutte le ore segnate «da approvare» in questo piano sono **approvate da Ugo**: F4-A4 (2 h), F4-A6 (4 h), F4-A3 (+3 h), F1-A6 (4 h), la correzione D-62 di F3-A3 (1 h) e le attività già consegnate (F0-A3, F0-A4, F0-A7, F0-A8, F1-A4, F1-A7, F2-A1, F2-A4, F3-A3 nonché le pagine di F5/F6 ancora da fare). — versione 1.9 · **03/11/2026:** F2-A4 documenti della pratica per ogni fornitore, 8 h **da approvare** (D-60) · versione 1.8 · **Data:** 19/10/2026 (CRM staccato dalla Gestione Ordini, accesso con Microsoft 365 o link via email, registro unico, viste di Integra dal database ponte: F0-A3, F0-A8, F5-A2, F5-A5 con ore da approvare; spec D-29…D-32) · versione 1.7 (regola V12: tutto sul backend) · versione 1.6 (F1-A6 regole del subagente, da approvare) · versione 1.5 (F1-A5 percentuali datate ed eccezioni, approvate; riferimento alla checklist §1.1) · versione 1.4 (prototipo ufficiale `prototipo-alternativo/`, D-24: checklist §1.1 e file sorgente delle attività riscritti) · versione 1.3 del 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato alla fase successiva)
 **Derivato da:** `specifica-crm-provvigioni.md` v2.0 (§16) · **Ore:** 71 h di attività + 18 h di margine = 89 h (preventivo §4)
 **Scopo:** suddividere l'implementazione in fasi e attività indipendenti, assegnabili ad **agenti in parallelo**, con **replicazione maniacale** del prototipo navigabile.
 
@@ -317,24 +317,23 @@ conferma.
 - Nessun magazzino né costi propri nel CRM (D-219 punto 2): tutto da Integra. Fuori ambito: §9 del
   documento.
 
-### 10.3 Anagrafica come Integra e linee — pacchetti (ore **da approvare**, salvo S1 e F1)
+### 10.3 Anagrafica come Integra e linee — pacchetti (ore **approvate**)
 
 > Decisioni D-223…D-230 (24/11/2026): l'anagrafica ricalca Integra (master, ruoli, sedi, P.IVA
 > divisa, niente versioni, fotografia sulla pratica), gli agenti vengono da Integra, due linee
 > Rappresentanza/Distribuzione, codice del fornitore sul soggetto ed ereditato dal cliente con
 > ricerca guidata (D-227, D-229), allineamento con Integra e storico (D-230), svuotamento e
-> reimportazione. Dettaglio: `specifica-anagrafica-integra.md`. Pacchetti e ore stimate, **da
-> approvare** con Ugo.
+> reimportazione. Dettaglio: `specifica-anagrafica-integra.md`. Pacchetti e ore stimate e **approvate**.
 
 | Pacchetto | Contenuto | Ore* | Dipende da | Modello |
 |---|---|---|---|---|
-| **P0** — Primo documento = conferma (D-223) | campo `primo_documento_conferma` su fornitore e documento; effetto su stato e segnalazioni (niente «manca l'ordine») | 5 | — (indipendente) | V4 pro |
+| **P0** — Primo documento = conferma (D-223) | campo `primo_documento_conferma` su fornitore e documento; effetto su stato e segnalazioni (niente «manca l'ordine») | 5 **approvate 03/12/2026** | — (indipendente) | V4 pro |
 | **P7** — Codice valido e ricerca guidata del cliente (D-227, D-229) | codice sul soggetto per fornitore, eredità sul cliente, cambio sul cliente con storico; lettura degli indirizzi (fatturazione/sede legale e spedizione); ordine dei segnali (codice, P.IVA, indirizzo, ragione sociale, CAP+città); campo unico di ricerca con risultati cliente → sede; vista delle sedi con indirizzo; scelta registrata e ricordata | 8 **approvate 26/11/2026** | F6 (lettura) | V4 pro |
 | **S1** — Codice del fornitore per sede e sedi pure (D-234, D-235) | il codice del fornitore può essere per sede (fornitore × sede-soggetto, in `codici_fornitore`); codice valido della sede = suo, altrimenti quello del cliente padrone; riconoscimento dei documenti aggiornato; le sedi pure escono dall'elenco dei Soggetti e stanno nel segmento «Sedi»; scheda Sedi del cliente con il codice per sede (proprio/ereditato) | 6 **approvate 26/11/2026** | — | V4 pro |
-| **P1** — Migrazione schema | P.IVA divisa, ruoli senza versioni, `agenti` unificato con `agente_padre`, `sedi`, `linea` sulle 6 tabelle, fotografia leggera sulla pratica | 8 | P0 | V4 pro |
-| **P2** — Import e svuotamento (D-228) | viste `destinazioni`+`agenti`, script di svuotamento/import con `pg_dump`, controlli post-import | 8 | P1 | V4 pro |
-| **P3** — Backend | API `soggetti`/`clienti`/`fornitori`/`agenti`/`sedi`, sincronizzazione estesa, `linea` nei calcoli, `030` = nessun subagente | 12 | P2 | V4 pro + Flash |
-| **P4** — Frontend | pagine anagrafiche (P.IVA divisa, sedi, linea), selettore linea nelle viste di periodo | 10 | P2 | Flash |
+| **P1** — Migrazione schema | P.IVA divisa, ruoli senza versioni, `agenti` unificato con `agente_padre`, `sedi`, `linea` sulle 6 tabelle, fotografia leggera sulla pratica | 8 **approvate 03/12/2026** | P0 | V4 pro |
+| **P2** — Import e svuotamento (D-228) | viste `destinazioni`+`agenti`, script di svuotamento/import con `pg_dump`, controlli post-import | 8 **approvate 03/12/2026** | P1 | V4 pro |
+| **P3** — Backend | API `soggetti`/`clienti`/`fornitori`/`agenti`/`sedi`, sincronizzazione estesa, `linea` nei calcoli, `030` = nessun subagente | 12 **approvate 03/12/2026** | P2 | V4 pro + Flash |
+| **P4** — Frontend | pagine anagrafiche (P.IVA divisa, sedi, linea), selettore linea nelle viste di periodo | 10 **approvate 03/12/2026** | P2 | Flash |
 | **P5** — Collaudo | prove E2E, confronto numeri sul seed, responsive | 8 **approvate 26/11/2026** | P3, P4 | Flash |
 | **P5a** — Linea dove manca ancora (seguito di P3/P4) | solleciti per linea, linea del bollettino di dettaglio in sola lettura, «sede di …» con l'id del padrone | 4 | P3, P4 | V4 pro |
 | **P5d** — Documentazione delle linee | spec §4.2/§7/§8.1/§16.4/§19, guida nei due file, regola d'interfaccia, piano, pagine generate | 2 | P3, P4 | Flash |
@@ -346,14 +345,14 @@ conferma.
 | **M1c** — Frontend (fatto 30/11/2026) | pagina **«Mandanti»** (`/mandanti`, redirect da `/fornitori`), voce di menu, segmento Attivi/Non attivi, **Aggiungi/Togli mandante** (`dati.condizioni`), scheda con impostazioni, Percentuali, Clienti seguiti e Storico; entità `mandante`; testi «Mandante»; build riuscito | — (M1) | M1a | V4 pro |
 | **M1d** — Prove nel browser (fatto 30/11/2026) | `app_mandanti.py` (ex `app_fornitori.py`), strumenti di prova e selettori allineati a `mandante_id`; `app_mandanti`, `app_documenti`, `app_bollettino`, `app_pratica`, `app_pratiche`, `app_guscio` a 0 KO. **Aperti:** PDF di `app_analisi` (serve LibreOffice sulla macchina di collaudo), `app_clienti` (difetto pre-esistente del dettaglio cliente) e `storico.ts` ancora su `interscambio_storico.fornitore_id`, da riallineare con l'import dello storico | — (M1) | M1b, M1c | Flash |
 
-\* Ore **da approvare**: non entrano nei totali di §3 finché Ugo non le conferma; **S1** (6 h),
-**f1-fornitori-abilitati** (6 h, F1b compreso) e **P7/P8/P5** (8 h ciascuno) sono **approvate il 26/11/2026**. **M1** (20 h) è **approvata il 30/11/2026**.
+\* Ore **approvate**: **P0–P4** (5+8+8+12+10 h) **approvate da Ugo il 03/12/2026**; **S1** (6 h),
+**f1-fornitori-abilitati** (6 h, F1b compreso) e **P7/P8/P5** (8 h ciascuno) **approvate il 26/11/2026**; **M1** (20 h) **approvata il 30/11/2026**; **P5a** e **P5d** (4+2 h) **approvate il 25/11/2026**.
 **P0** e **P7**
 partono per primi (indipendenti); poi **P1 → P2 → P3/P4 → P5**; **P8** dopo P2. **P4** è consegnato
 con le 10 h stimate; **P5a** e **P5d** sommano 6 h fuori preventivo, **approvate da Ugo il 25/11/2026**.
 Il collaudo **P5** (8 h) resta dopo P5a.
 
-### 10.4 Distribuzione — pacchetti PD1…PD6 (ore tutte **da approvare**)
+### 10.4 Distribuzione — pacchetti PD1…PD6 (PD1 **approvata**, PD2–PD6 e D1 **da approvare**)
 
 > Decisioni D-231…D-233 (25/11/2026): la Distribuzione **si fa adesso** (supera D-08 per la vendita
 > diretta), pallino verde/rosso e alias/kit alla conferma dell'associazione (D-232), giacenze dalla
@@ -362,7 +361,7 @@ Il collaudo **P5** (8 h) resta dopo P5a.
 
 | Pacchetto | Contenuto | Ore* | Dipende da | Modello |
 |---|---|---|---|---|
-| **PD1** — Viste di Integra per articoli e giacenze | `v_articoli` (+ famiglia se c'è), `integra_v_giacenze` (D-233), UM e (se possibile) listini/costi, grant a `crm_lettura` — **fatto il 26/11/2026** (v. sotto) | 6 | — (accesso di Ugo a Integra) | V4 pro |
+| **PD1** — Viste di Integra per articoli e giacenze | `v_articoli` (+ famiglia se c'è), `integra_v_giacenze` (D-233), UM e (se possibile) listini/costi, grant a `crm_lettura` — **fatto il 26/11/2026** (v. sotto) | 6 **approvate 03/12/2026** | — (accesso di Ugo a Integra) | V4 pro |
 | **PD2** — Anagrafica articoli (sola lettura) + alias + kit | tabelle `articoli`, `codici_alias`, `kit_testata`/`kit_dettaglio`; sincronizzazione da Integra; pagine Articoli (§7.19) e Alias/kit (§7.21); pronti per la risoluzione alla conferma dell'associazione (D-232) | 10 | PD1 | V4 pro + Flash |
 | **PD3** — Giacenze e impegni | `giacenze` dalla vista (niente Excel, D-233) + `impegni_giacenza`; disponibile = giacenza − impegni; pagina Giacenze (§7.20) | 8 | PD1 | V4 pro |
 | **PD4** — Ordini cliente + esportazione OC/OF | `ordini_cliente_testata`/`_articoli`/`_esportazioni`; classificazione all'ingresso (§17.2); pallino verde/rosso e risoluzione di alias/kit alla conferma dell'associazione o creazione dell'ordine (D-232); esportazione con impegni (tracciato 28 colonne); pagina Ordini cliente (§7.18) | 12 | PD2, PD3 | V4 pro + Flash |
@@ -370,22 +369,22 @@ Il collaudo **P5** (8 h) resta dopo P5a.
 | **PD6** — Collaudo | prove E2E, confronto numeri sul seed, responsive, migrazione dati dalla GO (a parte) | 8 | PD4, PD5 | Flash |
 | **D1** — Copia locale di articoli e documenti (D-244) | tabelle `articoli`, `documenti_vendita`/`righe_vendita`, `documenti_acquisto`/`righe_acquisto` (nomi nostri, `id_integra` per l'allineamento); viste estese `integra_v_articoli` (aggiunge `gestione` = `pro_gest`, `fornitore_abituale` = classe GRF) e nuove `integra_v_vendite`/`integra_v_acquisti`; sincronizzazione incrementale come le anagrafiche (D-230: righe cambiate per `*_dtvar`, cancellate = `*_obsoleto`); giacenze in diretta con data dell'ultima lettura e avviso; il margine (costo puntuale) è un pacchetto a parte, dopo D1. Dettaglio in `specifica-ciclo-decobrands.md` §6.6 | 18 **da approvare** | PD1, PD2 | V4 pro + Flash |
 
-\* Ore **da approvare**, stimate. Totale indicativo **54 h** per la Distribuzione (PD1…PD6), oltre ai ~67 h
-dell'anagrafica come Integra (P0–P8); **D1** aggiunge ~18 h **da approvare**.
+\* Ore stimate: **PD1** (6 h) **approvata il 03/12/2026**; **PD2–PD6** (48 h) e **D1** (18 h) restano **da approvare**. Totale indicativo **54 h** per la Distribuzione (PD1…PD6), oltre ai ~67 h
+dell'anagrafica come Integra (P0–P8).
 
 **PD1 — fatto il 26/11/2026.** Le viste `integra_v_articoli` e `integra_v_giacenze` (giacenza viva
 da `wmagart`, `disponibile` = esistenza − impegnato) sono state **applicate su `decobrands_db` il
 26/11/2026 da Claude Code**; dettaglio e conteggi nei resoconti `resoconto-pd1b-viste-articoli-colonne-vere.md`
 e `resoconto-pd1c-vista-giacenze-vive.md`. **Lo stato dei pacchetti si tiene qui**, nella riga del
-pacchetto: le ore restano **da approvare** (aver fatto il lavoro non cambia la stima). Catena minima «importo un documento di Distribuzione con
+pacchetto: le ore di **PD1** sono **approvate il 03/12/2026**; **PD2–PD6** e **D1** restano **da approvare**. Catena minima «importo un documento di Distribuzione con
 articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per alias/kit).
 
 ## 11. Fase 7 — Collaudo e rilascio (5 h)
 
-#### F7-A0 · Correzioni di sicurezza dopo l'audit OWASP — 3 h **da approvare**
+#### F7-A0 · Correzioni di sicurezza dopo l'audit OWASP — 3 h **approvate da Ugo il 03/12/2026**
 - **Dipende da:** merge F1–F6 · **Output:** le correzioni di D-80…D-86 con le loro prove: formula injection nei CSV (liquidazione, Analisi, Registro con un solo `cella`), limite ai tentativi davvero per persona e tetto ai caricamenti (`TENTATIVI_CARICAMENTI`), casella che legge la dimensione prima del download, permessi di solleciti e documenti scartati, `NODE_ENV` obbligatorio con il testo delle email nel log solo in sviluppo, registro senza identificativo di sessione e senza messaggio delle eccezioni, CSP completa delle pagine.
 - **DoD:** `npm test` 0 KO (35 suite, 487 prove); prove browser del collaudo 0 KO; documenti allineati nello stesso commit.
-- **Ore:** 3 h **fuori preventivo**: non entrano nel totale di §4 finché Ugo non le approva.
+- **Ore:** 3 h **approvate da Ugo il 03/12/2026**.
 
 #### F7-A1 · Verifica replicazione + E2E — 3 h
 - **Dipende da:** merge F1–F6 · **Output:** report checklist §1.1 per **tutte** le schermate (una riga per criterio), test E2E su flussi critici (stati pratica, NC → netto, multifiltro, export, eventi)
@@ -397,23 +396,23 @@ articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per al
 - **Prima del rilascio (Ugo, 07/11/2026):** l'app si prova **con dati veri**; la pubblicazione viene **dopo** questa prova. Il deploy è **solo di `app/`**, non di tutta la repository (sparse checkout `app`): la radice con specifica, prototipo e strumenti non va sul server.
 - **DoD:** app avviata in produzione; elenco attendibile del backlog §13 non toccato.
 
-#### F7-A3 · Profilo, pagina di ingresso e timeout — 4 h **da approvare**
+#### F7-A3 · Profilo, pagina di ingresso e timeout — 4 h **approvate da Ugo il 03/12/2026**
 - **Dipende da:** F7-A1 · **Riferimenti:** §3.3, §7.23, D-88, D-89
 - **Output:** pagina `/profilo` (dati in sola lettura, aree con il livello, pagina di ingresso per area, sicurezza); `utenti.ingressi` con migrazione; `GET /api/accesso/io` e `PUT /api/accesso/profilo` che validano area, percorso e permesso; menu dell'utente e atterraggio dopo l'accesso sulla pagina scelta; timeout di inattività di 30 minuti (`SESSION_TIMEOUT_MINUTI`), SSE esclusa, 401 che riporta all'accesso.
 - **DoD:** `test/profilo.spec.ts` e `app_profilo.py` 0 KO; 1440 e 768 px; documenti allineati.
-- **Ore:** 4 h **fuori preventivo** (1,5 server + 1,5 pagina + 1 prove e documenti): non entrano nel totale di §4 finché non sono approvate.
+- **Ore:** 4 h **approvate da Ugo il 03/12/2026** (1,5 server + 1,5 pagina + 1 prove e documenti).
 
-#### F7-A30 · Una sola sessione per utente e uscita automatica al timeout — 3 h **da approvare**
+#### F7-A30 · Una sola sessione per utente e uscita automatica al timeout — 3 h **approvate da Ugo il 03/12/2026**
 - **Dipende da:** F7-A3 · **Riferimenti:** §3.3, D-216
 - **Output:** al login il server marca `sostituita` le sessioni già aperte dello stesso utente (nel JSON della sessione, senza colonne nuove) e il guard le chiude al tocco successivo con 401 e messaggio «Sei stato disconnesso: hai aperto una nuova sessione su un altro computer o browser»; il frontend porta quel messaggio alla pagina di accesso (`motivo`); il guscio autenticato fa un controllo periodico ogni 5 s (`accesso/io` con `x-automatico`, non rinnova il timeout) che riporta all'accesso da solo quando il server risponde 401 (sessione scaduta o sostituita), senza aspettare un click.
 - **DoD:** `test/accesso.spec.ts` (sessione unica) 0 KO; typecheck frontend e backend; documenti allineati.
-- **Ore:** 3 h **fuori preventivo** (1 server + 1 frontend + 1 prove e documenti): non entrano nel totale di §4 finché Ugo non le approva.
+- **Ore:** 3 h **approvate da Ugo il 03/12/2026** (1 server + 1 frontend + 1 prove e documenti).
 
-#### F7-A31 · Preavviso di aggiornamento nel deploy — 4 h **da approvare**
+#### F7-A31 · Preavviso di aggiornamento nel deploy — 4 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §3.3, D-217, `specifica-manutenzione-caddy.md`
 - **Output:** `deploy.cmd` chiede i minuti di preavviso (0 = nessun banner) e scrive `manutenzione/stato.json` (preavviso → manutenzione); Caddy serve `/manutenzione/stato.json` con un `handle` prima di `@manutenzione`; il frontend lo legge ogni 5 s: card sopra il profilo in preavviso, ricarica automatica in manutenzione.
 - **DoD:** typecheck frontend 0 errori; `Caddyfile` validato (`caddy validate`); un giro di deploy di prova con preavviso 1 e con 0.
-- **Ore:** 4 h **fuori preventivo** (1,5 deploy + 1 frontend + 1 Caddy + 0,5 documenti): non entrano nel totale di §4 finché Ugo non le approva.
+- **Ore:** 4 h **approvate da Ugo il 03/12/2026** (1,5 deploy + 1 frontend + 1 Caddy + 0,5 documenti).
 
 #### F7-A4 · Onda 0 bis del collaudo — correzioni su Documenti e anagrafiche — 6 h **approvata il 04/11/2026**
 - **Dipende da:** merge F1–F6 · **Riferimenti:** D-133…D-138, §4.7, §6.5, §7.9
@@ -421,130 +420,130 @@ articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per al
 - **Da aggiungere:** le ore di 0b-01 (import da Integra dal documento: collegamento in transazione, tempi del ponte, codice sui ruoli, lucchetto) e della sua correzione di review, non conteggiate qui.
 - **Ore:** 6 h **fuori preventivo**: non entrano nel totale di §4 finché Ugo non le approva.
 
-#### F7-A5 · Onda 1 del collaudo — attività già fatte — 10 h **da approvare**
+#### F7-A5 · Onda 1 del collaudo — attività già fatte — 10 h **approvate da Ugo il 03/12/2026**
 - **Dipende da:** merge F1–F7 · **Riferimenti:** D-87, D-91, D-92, D-93, D-94, spec 8.55–8.79
 - **Output (già fatto):** blocco dell'ordine senza fornitore, agenzia o scaglione (D-87), **2 h**; riconoscimento del cliente per P.IVA e ragione sociale (D-91/D-92), **2 h**; rettangolo sul valore con PDF.js (`PdfEvidenziato`, spunta verde), **3 h**; elenco Documenti nel layout con aggiornamento via SSE (D-93/D-94), **3 h**.
-- **Ore:** 10 h **da approvare** (stime dell'orchestratore dai commit `f1039f9`, `89d31cd` e dalla spec 8.55–8.61).
+- **Ore:** 10 h **approvate da Ugo il 03/12/2026** (stime dell'orchestratore dai commit `f1039f9`, `89d31cd` e dalla spec 8.55–8.61).
 
-#### F7-A6 · Onda 1 del collaudo — correzioni documentate — 4 h **da approvare**
+#### F7-A6 · Onda 1 del collaudo — correzioni documentate — 4 h **approvate da Ugo il 03/12/2026**
 - **Dipende da:** merge F1–F7 · **Riferimenti:** D-114…D-149
 - **Output (già fatto):** documento in errore recuperabile (*Rileggi*, correggi/abbinamento da errore, 4xx di servizio senza consumo tentativi) e 400 sul corpo malformato di `PUT /api/documenti/:id`, **3 h** (1-03); segreti d'esempio rifiutati in esercizio, **0,5 h** (1-14); messa in esercizio con Caddyfile/HSTS e script, **0,5 h** (1-15, già in F7-A2).
-- **Ore:** 4 h **da approvare**.
+- **Ore:** 4 h **approvate da Ugo il 03/12/2026**.
 
-#### F7-A7 · Righe dei bollettini dal PDF — 12 h **da approvare**
+#### F7-A7 · Righe dei bollettini dal PDF — 12 h **approvate da Ugo il 03/12/2026**
 - **Dipende da:** F6 (lettura), D-119
 - **Output:** lettura del PDF del bollettino con uno schema di estrazione proprio (3 h); rotta che crea le righe in transazione con abbinamento ai documenti per `documento_id` o numero + data (D-34) (3 h); finestra di controllo e correzione delle righe come per i documenti (4 h); prove backend e browser (2 h).
-- **Ore:** 12 h **da approvare**. Stima: è un flusso completo come la lettura dei documenti (lettura, controllo, abbinamento), ridotto perché riusa connettore e finestra di correzione.
+- **Ore:** 12 h **approvate da Ugo il 03/12/2026**. Stima: è un flusso completo come la lettura dei documenti (lettura, controllo, abbinamento), ridotto perché riusa connettore e finestra di correzione.
 
-#### F7-A8 · Documenti in coda e lettura — 8 h **da approvare**
+#### F7-A8 · Documenti in coda e lettura — 8 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V19 · **Dipende da:** F6 · **Riferimenti:** §6.5, §7.9, D-151, versioni 0.2.1 e 0.2.6
 - **Output (già fatto):** file caricati visibili subito e tolti dalla coda, coda in ordine di lettura aggiornata da sola, PDF su tutte le pagine col campo alla sua pagina, soglie di affidabilità dal server, prezzi e importi in euro nella correzione.
-- **Ore:** 8 h **da approvare** (stima dai commit `a1b43dc`, `06694b7` e dai resoconti `coda-visibile`, `pdf-tutte-le-pagine`, `soglie-lettura`).
+- **Ore:** 8 h **approvate da Ugo il 03/12/2026** (stima dai commit `a1b43dc`, `06694b7` e dai resoconti `coda-visibile`, `pdf-tutte-le-pagine`, `soglie-lettura`).
 
-#### F7-A9 · Riconoscimento di fornitore e cliente — 10 h **da approvare**
+#### F7-A9 · Riconoscimento di fornitore e cliente — 10 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V20 · **Dipende da:** F6 · **Riferimenti:** §6.5, §7.9, D-152, D-164, D-165, versioni 0.2.1–0.2.6
 - **Output (già fatto):** candidati da CRM e Integra con scelta della persona (D-152), ricerca per parole su Integra e nel CRM, codice cliente nella ricerca, vocabolario dei nomi letti (`alias_letti`) e somiglianza pg_trgm (D-164), P.IVA letta dal documento e proposta di salvarla nel CRM (D-165).
-- **Ore:** 10 h **da approvare** (stima dai commit `a1b43dc`, `a39d2f2`, `6507cec`, `06694b7`).
+- **Ore:** 10 h **approvate da Ugo il 03/12/2026** (stima dai commit `a1b43dc`, `a39d2f2`, `6507cec`, `06694b7`).
 
-#### F7-A10 · Anagrafica del vecchio CRM e agenzie — 7 h **da approvare**
+#### F7-A10 · Anagrafica del vecchio CRM e agenzie — 7 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V21 · **Dipende da:** F1 · **Riferimenti:** §4.7, §7.4, §7.9, D-156, D-158, D-159, versioni 0.2.3 e 0.2.4
 - **Output (già fatto):** import additivo del vecchio CRM con i legami, agenzie valide dal 01/01/2000 e «da confermare», «Aggiungi l'agenzia» dentro *Apri la pratica*, segno e azione «Conferma» nella scheda *Agenzie* del cliente.
-- **Ore:** 7 h **da approvare** (stima dai commit `6507cec`, `313e753`).
+- **Ore:** 7 h **approvate da Ugo il 03/12/2026** (stima dai commit `6507cec`, `313e753`).
 
-#### F7-A11 · Percentuali e scaglioni dal flusso — 5 h **da approvare**
+#### F7-A11 · Percentuali e scaglioni dal flusso — 5 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V22 · **Dipende da:** F1 · **Riferimenti:** §7.4, §7.9, D-161, D-162, D-163, versione 0.2.5
 - **Output (già fatto):** «Configura le percentuali» da *Apri la pratica* con la finestra comune dei Fornitori, scaglioni aggiunti o tolti nella correzione (D-162, D-163), campi di ricerca senza numeri né pallino rosso durante il caricamento (D-161).
-- **Ore:** 5 h **da approvare** (stima dal commit `6f97568`).
+- **Ore:** 5 h **approvate da Ugo il 03/12/2026** (stima dal commit `6f97568`).
 
-#### F7-A12 · Correzione dei dati letti — 5 h **da approvare**
+#### F7-A12 · Correzione dei dati letti — 5 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V23 · **Dipende da:** F6 · **Riferimenti:** §7.9, versione 0.2.2
 - **Output (già fatto):** testata su tre righe con cliente e fornitore letto e pulsante ›, somma delle righe con avviso, cliente scelto che resta nel campo, riepilogo dell'affidabilità chiuso all'apertura.
-- **Ore:** 5 h **da approvare** (stima dal commit `a39d2f2`).
+- **Ore:** 5 h **approvate da Ugo il 03/12/2026** (stima dal commit `a39d2f2`).
 
-#### F7-A13 · Sconto di riga e importo calcolato o letto — 6 h **da approvare**
+#### F7-A13 · Sconto di riga e importo calcolato o letto — 6 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V24 · **Dipende da:** F6 · **Riferimenti:** §6.5, §7.9, V12, D-179
 - **Output (già fatto):** campo `sconto` nello schema e nel prompt di lettura, colonna «Sconto» nel riquadro *Righe* e nella correzione, importo di riga calcolato se non letto e «Usa … €» quando il letto è discorde; il server ricalcola il vuoto e non riceve mai un importo calcolato dal browser. Un importo letto come 0 su una riga che vale è «non letto» (D-179). Sconto di riga e importo calcolato sono descritti in §6.5 e §7.9 ma **non hanno un numero nel §19**: i resoconti `sconto-riga` e `importo-calcolato` proponevano D-178/D-179, già presi da altre decisioni; i due numeri liberi (D-155, D-160) restano non usati, per non inventare.
-- **Ore:** 6 h **da approvare** (stima dai resoconti `sconto-riga`, `importo-calcolato`).
+- **Ore:** 6 h **approvate da Ugo il 03/12/2026** (stima dai resoconti `sconto-riga`, `importo-calcolato`).
 
-#### F7-A14 · Filtro per stato nella ricerca delle pratiche — 4 h **da approvare**
+#### F7-A14 · Filtro per stato nella ricerca delle pratiche — 4 h **approvate da Ugo il 03/12/2026**
 - **Corrisponde a:** preventivo §5 V25 · **Dipende da:** F2, F6 · **Riferimenti:** §6.5, §7.9, V12, D-177
 - **Output (già fatto):** `GET /api/pratiche/cerca?stato=` con lista chiusa applicata dal server; il filtro (*Tutte · Solo ordine · Confermata · Fatturata*) è una **tendina dentro la finestra di ricerca**, a destra del campo (D-177), non una riga di segmenti, con il valore iniziale dal tipo del documento; l'operatore può toglierlo o cambiarlo.
-- **Ore:** 4 h **da approvare** (stima dal resoconto `filtro-stato-pratiche`).
+- **Ore:** 4 h **approvate da Ugo il 03/12/2026** (stima dal resoconto `filtro-stato-pratiche`).
 
 #### F7-A15 · Collaudo onde 0–2 e correzioni per i documenti veri — ore **da definire (Ugo)**
 - **Corrisponde a:** preventivo §5 V18 · **Riferimenti:** D-144…D-179
 - **Output:** correzioni e diagnosi emerse dalle prove sui documenti veri: diagnosi dello sconto non recuperabile dalla lettura grezza, limite del selettore dei mesi dei Bollettini (si torna fino al primo documento), correzione della `Modale` (`<p>` → `<div>`), più i pacchetti dell'onda.
 - **Ore:** **da definire (Ugo)**, fuori dai totali del preventivo.
 
-#### F7-A16 · Onda del 15/11: sconto medio, spese e valori congelati — 14 h **da approvare**
+#### F7-A16 · Onda del 15/11: sconto medio, spese e valori congelati — 14 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §5.3, §4.2.7.1, §4.2.8, D-182, D-183, D-194, versioni 0.2.7
 - **Output (già fatto):** lo scaglione si sceglie dallo sconto medio letto sui documenti (primo ≥, oltre l'ultimo = anomalia `provvigione.sconto_medio` e pratica non chiudibile, documento che comanda, riserva sull'agenzia) con il comando `sconto:medio`; le spese in fattura sono escluse dalla base salvo `spese_base_provvigione`; ogni documento fiscale salva `calcolo` (JSON) e `congelato_il` alla chiusura, la pratica è la somma; ricalcolo dei documenti aperti a ogni cambio di un ingresso del calcolo; righe di spesa lette e segnate `spesa: true`. Migrazione additiva `20261115210000_valori_congelati`, motore, pratiche/bollettino/liquidazioni/fornitori/analisi, frontend.
-- **Ore:** 14 h **da approvare** (stima: motore e regole 5 h, migrazione e persistenza 3 h, blocchi e chiusure 2 h, frontend 2 h, comandi e prove 2 h).
+- **Ore:** 14 h **approvate da Ugo il 03/12/2026** (stima: motore e regole 5 h, migrazione e persistenza 3 h, blocchi e chiusure 2 h, frontend 2 h, comandi e prove 2 h).
 
-#### F7-A17 · Onda del 15/11: ora unica del server — 2 h **da approvare**
+#### F7-A17 · Onda del 15/11: ora unica del server — 2 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §16.5, D-181
 - **Output (già fatto):** sessione del database in UTC (`options: '-c TimeZone=UTC'`) così l'adattatore Prisma scrive e rilegge le ore senza scarto; le date di lavoro restano in `Europe/Rome`; un solo «oggi» in ora italiana nel frontend (`giornoRoma`, `oggi()`, `domani()` in `lib/formati.ts`).
-- **Ore:** 2 h **da approvare**.
+- **Ore:** 2 h **approvate da Ugo il 03/12/2026**.
 
-#### F7-A18 · Onda del 15/11: filtri e ricerca delle pratiche — 6 h **da approvare**
+#### F7-A18 · Onda del 15/11: filtri e ricerca delle pratiche — 6 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §7.9, §16.4, §16.4.1, D-177, D-178, D-185, D-187
 - **Output (già fatto):** il filtro per stato dell'abbinamento sta nella finestra di ricerca come tendina (D-177); la tendina «Stato delle pratiche» nella scheda «Pratica proposta» parte da «Aperte» (D-178); la ricerca delle pratiche filtra per cliente e fornitore e il predefinito dello stato parte dal tipo del documento (D-185); la barra dei filtri sta su una riga con i segmenti in tendina quando non ci stanno (D-187).
-- **Ore:** 6 h **da approvare**.
+- **Ore:** 6 h **approvate da Ugo il 03/12/2026**.
 
-#### F7-A19 · Onda del 15/11: documenti e coda — 8 h **da approvare**
+#### F7-A19 · Onda del 15/11: documenti e coda — 8 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §7.3, §7.9, §8.1, D-179, D-180, D-186, D-188, D-192, D-196
 - **Output (già fatto):** importo 0 su riga che vale = non letto (D-179); testata della pratica con tutti gli ordini (D-180); «Prendi dalla coda» nella registrazione dei documenti dalla pratica (D-186); un pagamento senza numero (D-188); «Usa importi calcolati (N)» in blocco (D-192); «Somma righe» accanto a «Importo», in rosso quando differisce (D-196).
-- **Ore:** 8 h **da approvare**.
+- **Ore:** 8 h **approvate da Ugo il 03/12/2026**.
 
-#### F7-A20 · Onda del 15/11: visualizzatore, Oggi, email e Liquidazioni — 6 h **da approvare**
+#### F7-A20 · Onda del 15/11: visualizzatore, Oggi, email e Liquidazioni — 6 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §7.1, §7.8, §7.9, §16.4, D-184, D-189, D-190, D-191, D-193, D-195
 - **Output (già fatto):** posizione del campo «indicativa» mai «esatta» (D-189); visualizzatore PDF/foto unico con riquadro, zoom ed errore visibile (D-190, D-193); voci «Documenti da decidere» più esplicite in Oggi (D-191); nelle email ai fornitori vincono i riferimenti del destinatario (D-184); tendina dell'anno nelle Liquidazioni (D-195).
-- **Ore:** 6 h **da approvare**.
+- **Ore:** 6 h **approvate da Ugo il 03/12/2026**.
 
-#### F7-A21 · Onda del 16/11: righe della nota di credito — 8 h **da approvare**
+#### F7-A21 · Onda del 16/11: righe della nota di credito — 8 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §4.2.7.1, §5.3, D-197, versione 0.2.8
 - **Output (già fatto):** le righe della nota di credito si registrano come quelle della fattura (`fase = nota_credito`, migrazione `20261116120000_righe_nota_credito` scritta e non applicata a `decobrands_db`); lo sconto medio è quello della differenza fattura − nota e cambia lo scaglione; la base della nota è netto + spese; su una fattura congelata la nota porta la differenza fra la coppia ricalcolata e i valori fissati (`differenzaNotaCongelata`, dettaglio in `calcolo`); nota senza righe = riserva, storno totale = 0; la pratica mostra «sconto medio dopo la nota …» quando cambia.
-- **Ore:** 8 h **da approvare** (stima: motore 4 h, migrazione e registrazione 2 h, frontend e guida 1 h, prove 1 h).
+- **Ore:** 8 h **approvate da Ugo il 03/12/2026** (stima: motore 4 h, migrazione e registrazione 2 h, frontend e guida 1 h, prove 1 h).
 
-#### F7-A22 · Onda del 16/11: apertura della pratica dalla ricerca — 4 h **da approvare**
+#### F7-A22 · Onda del 16/11: apertura della pratica dalla ricerca — 4 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §7.9, §16.4, D-198, versione 0.2.8
 - **Output (già fatto):** nella finestra «Cerca pratica» del documento la colonna Importo (valore salvato da `aggiornaPratica`, dal server) e il pulsante a icona che apre la pratica in una nuova scheda senza selezionare la riga (prop `apriVoce` di `RicercaEntita`); pagina in vista sola (`?vista=sola`) senza barra, avvisi e intestazione, con «Chiudi la scheda».
-- **Ore:** 4 h **da approvare** (stima: server e query 1 h, componente e layout 2 h, prove 1 h).
+- **Ore:** 4 h **approvate da Ugo il 03/12/2026** (stima: server e query 1 h, componente e layout 2 h, prove 1 h).
 
-#### F7-A23 · Onda del 16/11: raggruppamento per lo scaglione (sconto medio o per riga) — 12 h **da approvare**
+#### F7-A23 · Onda del 16/11: raggruppamento per lo scaglione (sconto medio o per riga) — 12 h **approvate da Ugo il 03/12/2026**
 - **Riferimenti:** §4.2.1, §4.2.7, §5.3, D-199, versione 0.2.9
 - **Output (già fatto):** impostazione «Raggruppamento» sul fornitore (`documento` predefinito, `riga`) e deroga sulla pratica (null = come il fornitore, motivo obbligatorio) con migrazione `20261116130000_raggruppamento_scaglioni` scritta e non applicata a `decobrands_db`; in modalità `riga` le righe merce si raggruppano per sconto di riga, ogni gruppo prende il suo scaglione e la provvigione è la somma dei gruppi (`provvigioneRiga`, `calcoloDocumento`), con `calcolo.gruppi`, `raggruppamento`/`raggruppamento_da` e pct effettive; regole piatte invariate (correzione, mensile, % agenzia), riga senza prezzo → sconto medio, gruppo oltre l'ultimo scaglione → da decidere, nota per gruppi sulle sue righe; endpoint `PUT /api/pratiche/:id/raggruppamento` e filtro/segno «deroga» nell'elenco; fornitore e pratica nel frontend, guida, prove.
-- **Ore:** 12 h **da approvare** (stima: motore 5 h, migrazione e endpoint 3 h, frontend e guida 2 h, prove 2 h).
+- **Ore:** 12 h **approvate da Ugo il 03/12/2026** (stima: motore 5 h, migrazione e endpoint 3 h, frontend e guida 2 h, prove 2 h).
 
- #### F7-A24 · Onda del 16/11: scaglioni esatti (fascia o solo sconti esatti) — 6 h **da approvare**
+ #### F7-A24 · Onda del 16/11: scaglioni esatti (fascia o solo sconti esatti) — 6 h **approvate da Ugo il 03/12/2026**
  - **Riferimenti:** §4.2.1, §5.3, D-200, versione 0.2.9
  - **Output (già fatto):** impostazione «Scaglioni» sul fornitore (`scaglioni_esatti`, default false = a fascia) con migrazione `20261116180000_scaglioni_esatti` scritta e non applicata a `decobrands_db`; `scaglione()` esteso a scegliere la soglia esatta (±0,05, costante nel motore) quando il fornitore lo richiede, usato ovunque (anomalie comprese); senza soglia esatta → anomalia e provvigione «da decidere», messaggio proprio; `calcolo` aggiunge `scaglioni_esatti`; il cambio ricalcola solo gli aperti (evento nel registro); il Riepilogo della pratica in modalità riga usa la presa effettiva dei documenti (non più la percentuale unica) e `sconto-medio-ricalcola.ts` usa `anomaliaProvvigione`; fornitore nel frontend, guida, prove.
- - **Ore:** 6 h **da approvare** (stima: motore 2 h, migrazione e server 2 h, frontend e guida 1 h, prove 1 h).
+ - **Ore:** 6 h **approvate da Ugo il 03/12/2026** (stima: motore 2 h, migrazione e server 2 h, frontend e guida 1 h, prove 1 h).
 
-#### F7-A25 · Quota pagata e più righe per la stessa fattura nel bollettino — 8 h **da approvare**
+#### F7-A25 · Quota pagata e più righe per la stessa fattura nel bollettino — 8 h **approvate da Ugo il 03/12/2026**
  - **Riferimenti:** §4.2.10, §5.11, §6.2, §7.7, D-201, versione 0.2.10
  - **Output (già fatto):** colonna `bollettini_righe.quota_pagata` (DECIMAL(7,4), NULL = 100 %, CHECK 0–100) con migrazione `20261117090000_quota_pagata` scritta e non applicata a `decobrands_db`; il lettore estrae la quota dove il bollettino la porta (Arte «% bezahlt»): schema, prompt, `RigaLetta.quota_pagata`, `componiLetto` e correzione a mano (`RIGA_CAMPI`); `riconcilia` applica la quota all'atteso (provvigione del documento × quota/100, un solo arrotondamento) e raggruppa le righe dello stesso documento (somma contro la nostra unica provvigione, decisione unica per il gruppo, media pesata delle quote, tolleranza 0,01 €, anomalia «quote diverse»); `bollettino.ts` ammette più righe della stessa fattura nello stesso bollettino (il doppione resta solo fra bollettini diversi) e distribuisce l'atteso congelato sulle righe del gruppo; frontend del bollettino con il gruppo e la quota, guida, prove.
- - **Ore:** 8 h **da approvare** (stima: motore e riconciliazione 3 h, migrazione e lettore 2 h, server e chiusura 2 h, frontend e guida 1 h).
+ - **Ore:** 8 h **approvate da Ugo il 03/12/2026** (stima: motore e riconciliazione 3 h, migrazione e lettore 2 h, server e chiusura 2 h, frontend e guida 1 h).
 
- #### F7-A26 · Scaglioni «da soglia in su» come nel vecchio CRM — 5 h **da approvare**
+ #### F7-A26 · Scaglioni «da soglia in su» come nel vecchio CRM — 5 h **approvate da Ugo il 03/12/2026**
  - **Riferimenti:** §5.3, D-202, versione 0.2.11
  - **Output (già fatto):** la soglia torna a valere «da quello sconto in su» (limite inferiore): `motore.ts` sceglie l'ultima soglia ≤ sconto (`scaglione`), `ultimoScaglione` diventa `primaSoglia`, le anomalie «oltre l'ultimo scaglione» diventano «sotto la prima soglia» (backend e messaggi), sconto sopra l'ultima soglia non è più un'anomalia; «solo sconti esatti» (D-200) invariato. Seed riallineato (il lordo delle righe tiene lo sconto medio appena sopra la soglia), frontend (FormPercentuali, VistaFornitori, Riepilogo, guida) e prove.
- - **Ore:** 5 h **da approvare** (stima: motore e anomalie 2 h, seed e prove 2 h, frontend e guida 1 h).
+ - **Ore:** 5 h **approvate da Ugo il 03/12/2026** (stima: motore e anomalie 2 h, seed e prove 2 h, frontend e guida 1 h).
 
-#### F7-A27 · Sostituzione di ordine/conferma/proforma aggiornati e falso avviso sul codice cliente — 5 h **da approvare**
+#### F7-A27 · Sostituzione di ordine/conferma/proforma aggiornati e falso avviso sul codice cliente — 5 h **approvate da Ugo il 03/12/2026**
  - **Riferimenti:** §6.5, §7.9, §8.1, D-204, versione 0.2.12
  - **Output (già fatto):** un ordine/conferma/proforma letto con lo stesso numero (e fornitore) di uno già registrato propone «Sostituisci … registrata» (finestra prima → dopo: data, importo, righe, cliente; motivo precompilato); il server (`POST /documenti/:id/sostituisci`, una transazione, `FOR UPDATE` sulla pratica) sostituisce dati, righe e file, il file vecchio resta nello storico, evento con prima/dopo e motivo, ricalcolo dei soli documenti aperti, rifiuto 409 con la pratica chiusa. Corretto il falso avviso «il codice è di …» su un codice esistente nel doppione (l'abbinamento ora propone il cliente). Prove jest (`ordine-aggiornato.spec.ts`, 10 prove) e controlli in `app_documenti.py`.
-  - **Ore:** 5 h **da approvare** (stima: proposta e controlli 2 h, rotta di sostituzione 2 h, frontend e prove 1 h).
+  - **Ore:** 5 h **approvate da Ugo il 03/12/2026** (stima: proposta e controlli 2 h, rotta di sostituzione 2 h, frontend e prove 1 h).
 
-#### F7-A28 · Agenzia senza subagente: la provvigione è tutta di Decobrands — 5 h **da approvare**
+#### F7-A28 · Agenzia senza subagente: la provvigione è tutta di Decobrands — 5 h **approvate da Ugo il 03/12/2026**
   - **Riferimenti:** §4.2.6, §5.2, §5.10, §7.8, §7.22, D-205, versione 0.2.13
   - **Output (già fatto):** `interscambio.subagente_id` diventa NULL ammesso (migrazione `20261117130000_agenzia_senza_subagente` scritta e non applicata a `decobrands_db`); il server rifiuta (400) `pct_subagente` e `regola_mensile` quando il subagente manca; nel motore un'agenzia senza subagente dà quota subagente 0 (`percentuali`, `quotaSub`, `provvigioneRiga`) e nessuna riga in liquidazione (`righeLiquidazione`), Decobrands prende la sua `pct_agente`; in Analisi il documento compare sotto «Senza subagente»; la finestra spegne percentuale e regola senza subagente (nota «tutta di Decobrands»); il subagente si aggiunge dopo con una modifica datata. Prove jest (`agenzia-senza-subagente.spec.ts`, `clienti.spec.ts`) e controlli in `app_clienti.py`.
-   - **Ore:** 5 h **da approvare** (stima: migrazione e server 2 h, motore 2 h, frontend, guida e prove 1 h).
+   - **Ore:** 5 h **approvate da Ugo il 03/12/2026** (stima: migrazione e server 2 h, motore 2 h, frontend, guida e prove 1 h).
 
-#### F7-A29 · Elimina e annulla la pratica (D-206, D-207) — 8 h **da approvare**
+#### F7-A29 · Elimina e annulla la pratica (D-206, D-207) — 8 h **approvate da Ugo il 03/12/2026**
   - **Riferimenti:** §4.2.7, §5.1, §7.2, §7.3, §7.8, §7.22, D-206, D-207, versione 0.2.13
   - **Output (già fatto):** migrazione `20261117140000_pratica_annulla` (colonne `annullata_il`, `annullata_motivo`, `annullata_da` FK utenti, scritta e non applicata a `decobrands_db`); `DELETE /pratiche/:id` (solo amministratore o superutente con `provvigioni.elimina`, motivo obbligatorio, 409 se contabilizzata: documento congelato/in liquidazione/in bollettino, in una transazione con `FOR UPDATE` cancella correzioni, righe, documenti e pratica, i PDF in arrivo passano negli scartati, evento `crud.delete` con la fotografia); `POST /pratiche/:id/annulla` e `/ripristina` (motivo obbligatorio, data di annullamento; stato «annullata» davanti a ogni stato ricavato, segmento «Annullate» escluso da «Tutte» nell'elenco, fuori da Oggi/liquidazioni/Analisi con conteggio «annullati», provvigione prevista 0 sugli aperti con i congelati invariati, anomalia «pratica annullata» su riga di bollettino e su documento nuovo che cita un ordine annullato); frontend `VistaPratica.tsx` (fascia «Annullata il … da …», Ripristina, azioni Annulla/Elimina), `VistaPratiche.tsx` (segmento Annullate), `lib/stati.ts`, `lib/guida.ts`; prove jest `pratica-elimina-annulla.spec.ts` (9 prove) e controlli in `app_pratica.py`/`app_pratiche.py`.
-  - **Ore:** 8 h **da approvare** (stima: migrazione e server 3 h, motore 2 h, frontend, guida e prove 3 h).
+  - **Ore:** 8 h **approvate da Ugo il 03/12/2026** (stima: migrazione e server 3 h, motore 2 h, frontend, guida e prove 3 h).
 
 #### F7-A32 · Note su documento e pratica (D-247) — 6 h — **approvate da Ugo il 02/12/2026**
   - **Riferimenti:** §4.2.7, §4.2.12, §6.5, §7.3, §7.9, §15.2.4, D-247, spec 9.26
@@ -556,20 +555,25 @@ articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per al
   - **Output (già fatto):** migrazione `20261201150000_caricato_da` (`documenti_in_arrivo.caricato_da_id` BIGINT NULL → utenti ON DELETE SET NULL, indice, riempimento dei documenti esistenti dall'evento `documento.upload` del registro); backend `documenti.ts` (il caricamento salva `caricato_da_id` dalla sessione, mai dal browser, e non lo sovrascrive al controllo; `GET /documenti` restituisce `origine` + `caricato_da` e accetta `solo_miei=1` sul caricatore della sessione, conteggi compresi; il dettaglio restituisce `aggiornato_da`/`aggiornato_il`); frontend: tipo `casella` in `FilterBar`, colonna «Caricato da» e casella «Solo i miei» (ricordata) in `VistaDocumenti`, hook `lib/aggiorna.ts` (`useAggiorna`) applicato a Documenti/Oggi/Pratiche/Pratica/Documento, avviso «Aggiornato da <nome>» in `VistaDocumento`; prove jest `documenti.spec.ts` e browser `app_documenti.py`. **Dentro la stessa attività, senza ore nuove:** la correzione di «Torna a …» (D-249, 02/12/2026) — `componenti/Pagina.tsx` con la pila delle pagine, `indirizzoCorretto(...)` nei reindirizzamenti di Liquidazioni/Clienti/Mandanti/Subagenti, voce della Guida e controlli in `app_guscio.py` — e la correzione **D-252** (02/12/2026, «niente ricarica completa a metà lavoro»): link «Scaglioni in vigore» a navigazione del client (`router.push`), pulsante Riprova di Oggi che rifà la richiesta, errore temporaneo di `/accesso/io` che non svuota il guscio a sessione aperta, `useAggiorna` che salta il giro se il precedente è in corso; prove in `app_guscio_lento.py`.
   - **Ore:** 8 h — **approvate da Ugo il 02/12/2026** (stima: migrazione e backend 3 h, frontend 3 h, prove e documentazione 2 h); le correzioni D-249 e D-252 sono dentro queste ore.
 
-#### F7-A34 · Ordini in Excel: conversione in PDF al caricamento (D-250, modifica D-60) — 6 h — **da approvare**
+#### F7-A34 · Ordini in Excel: conversione in PDF al caricamento (D-250, modifica D-60) — 6 h — **approvate da Ugo il 03/12/2026**
   - **Riferimenti:** §4.2.12, §6.5, §7.9, §8.1, D-250, spec 9.29
   - **Output (già fatto):** migrazione `20261201160000_file_originale` (`documenti_in_arrivo.file_originale` VARCHAR(255) NULL); modulo condiviso `src/converti-pdf.ts` (funzione unica di conversione in PDF con LibreOffice, in una cartella temporanea dei dati non in `/tmp`, tempo massimo e pulizia; `excelInPdf` con orientamento orizzontale «adatta alla larghezza»); `esporta-liquidazione.ts` e `analisi.ts` passano alla funzione condivisa; `documenti.ts` riconosce l'Excel dai byte ZIP/OLE + estensione, lo converte in PDF (`file_percorso`) e conserva l'originale (`file_originale`), doppioni sull'originale, rifiuto chiaro + evento `documento.upload` `errore` se LibreOffice manca o la conversione fallisce, rotta `GET /api/documenti/:id/originale` con gli stessi permessi del PDF; frontend: link «Scarica l'Excel originale» in `VistaDocumento`, testi del caricamento aggiornati in `VistaDocumenti` e `lib/guida.ts`; prove jest `documenti-excel.spec.ts` e aggiornamento di `documenti-pratica.spec.ts`/`casella.spec.ts`.
-  - **Ore:** 6 h — **da approvare** (stima: migrazione e modulo condiviso 2 h, backend documenti 2 h, frontend e guida 1 h, prove e documentazione 1 h).
+  - **Ore:** 6 h — **approvate da Ugo il 03/12/2026** (stima: migrazione e modulo condiviso 2 h, backend documenti 2 h, frontend e guida 1 h, prove e documentazione 1 h).
 
-#### F7-A35 · Cache dei dati del motore per revisione (D-253) — 9 h — **da approvare**
+#### F7-A35 · Cache dei dati del motore per revisione (D-253) — 9 h — **approvate da Ugo il 03/12/2026**
   - **Riferimenti:** §3.4, §16.4, D-253, spec 9.31
   - **Output (già fatto):** `src/cache-dati.ts` (`datiInCache(db, oggi, linea)`): cache in memoria per `linea × oggi` (al massimo 4 chiavi), revisione = `max(id)` del registro + `max(xmin)` delle tabelle lette da `caricaDati` (soggetti e agenti sfuggono al registro: anagrafica manuale e sincronizzazione Integra), scadenza di sicurezza di 60 s, una sola `caricaDati` condivisa fra richieste insieme; le pagine Oggi (`conteggi` e `pagina`), Liquidazioni (`liquidazione` e `reportSubagenti`) e Analisi (`pagina`) passano da `datiInCache`, le scritture (chiusure, verifiche, abbinamenti: V13 `FOR UPDATE`) restano su `caricaDati` nella loro transazione; `svuotaCache()` richiamato da `test/svuota.ts`; prove jest `cache-dati.spec.ts` (7 test) e `carico-d3.ts` esteso con le misure della cache; 0 KO su oggi, liquidazioni, bollettini, analisi, pratiche, correzione, linee e profilo. Misurato su 10.000 pratiche: `/api/oggi` da ~3 s a ~1,1 s (la sola revisione ~63 ms).
-  - **Ore:** 9 h — **da approvare** (stima: verifica delle scritture 2 h, cache e revisione 3 h, cambio dei lettori 1 h, prove e misure 2 h, documentazione 1 h).
+  - **Ore:** 9 h — **approvate da Ugo il 03/12/2026** (stima: verifica delle scritture 2 h, cache e revisione 3 h, cambio dei lettori 1 h, prove e misure 2 h, documentazione 1 h).
 
-#### F7-A36 · Registro imprevisti (abilitabile) — 36 h — **da approvare**
+#### F7-A36 · Registro imprevisti (abilitabile) — 36 h — **approvate da Ugo il 03/12/2026**
   - **Riferimenti:** §7.11, §16.4, D-254, spec 9.32
   - **Output (già fatto):** migrazione `20261202120000_imprevisti` (tabella `imprevisti` con FK `registro_id`→`registro` ON DELETE SET NULL e `utente_id`→`utenti`, indici per raggruppamento/consultazione/pulizia) e `20261202121000_imprevisti_chiave` (chiave `imprevisti` nel vincolo delle Impostazioni); codici evento `imprevisto.registrato`/`saltato`/`segnalato` in `SCHEMI`; `src/imprevisti.ts` (controller `POST /api/imprevisti`, `POST /api/imprevisti/segnala`, `GET /api/imprevisti`, `GET /api/imprevisti/export`, raggruppamento a 10 minuti lato server, `pulisciImprevisti`, 404/403); sezione Impostazioni `imprevisti` (`attivo` + `ruoli`) con `interruttore`/`ruoli` come nuovi tipi di campo; `registro_imprevisti` in `/api/accesso/io`; pulizia notturna prima del registro; rotte agganciate che restituiscono l'id dell'evento (`documento.match`, `documento.move`, `documento.update` da Correggi/scarto, `calcolo.verify`, rettifiche del bollettino, percentuali/scaglioni/eccezioni, agenzie crea/modifica; le rotte 204 lo danno nell'intestazione `X-Registro-Id`); frontend `PannelloImprevisto.tsx` + `Imprevisti.tsx` (provider sopra il guscio), `lib/imprevisti.ts`, scheda «Imprevisti» in `VistaRegistro`, pulsante «Segnala imprevisto» in Documento/Pratica/Bollettino/Oggi, guida e README; prove jest `imprevisti.spec.ts` (13 test) e aggiornamento di `impostazioni.spec.ts` (7 sezioni); browser `strumenti/prove/app_imprevisti.py`.
-  - **Ore:** 36 h — **da approvare** (stima reale dal lavoro: studio e piano 4 h, migrazione e modello 4 h, API e aggancio delle rotte 10 h, interruttore e impostazioni 4 h, frontend 10 h, prove 8 h, documentazione 4 h; la stima del piano i1 era 40 h).
+  - **Ore:** 36 h — **approvate da Ugo il 03/12/2026** (stima reale dal lavoro: studio e piano 4 h, migrazione e modello 4 h, API e aggancio delle rotte 10 h, interruttore e impostazioni 4 h, frontend 10 h, prove 8 h, documentazione 4 h; la stima del piano i1 era 40 h).
+
+#### F7-A37 · Selezione multipla in Documenti e Scartati (D-255) — 8 h — **approvate da Ugo il 03/12/2026**
+  - **Riferimenti:** §7.9, §7.16, §16.4, D-255, spec 9.33
+  - **Output (già fatto):** rotte a elenco `POST /api/documenti/scarta`, `POST /api/scartati/recupera`, `POST /api/scartati/elimina` con `{ ids, motivo?, nota? }` (funzioni estratte `scartaArrivo` in `documenti.ts`, `recuperaScartato`/`eliminaScartato`/`togliFile` in `scartati.ts`: una transazione, `SELECT … FOR UPDATE`, un evento per documento, file dopo il commit, 409 che dice quale, id unici/limite 200); componenti `DataTable`/`ElencoSelezionabile` con `selezione={{ scelti, onCambia }}` (casella per riga + «Seleziona tutti» sui visibili) e nuovo `BarraSelezionati.tsx`; pagine `VistaDocumenti` (scarta multiplo, niente pannello imprevisti) e `VistaScartati` (recupera/elimina multipli con `ConfermaGrave`); CSS `stile.css`; catalogo e guida; prove jest `selezione-multipla.spec.ts` (7 test) e browser `strumenti/prove/app_selezione_multipla.py`.
+  - **Ore:** 8 h — **approvate da Ugo il 03/12/2026** (stima reale dal lavoro: backend 3 h, frontend e componenti 3 h, prove 1 h, documentazione 1 h).
 
 
 

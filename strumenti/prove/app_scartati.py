@@ -86,7 +86,7 @@ with sync_playwright() as p:
 
         filtra(pg, 2)
         ok(righe(pg).count() == 2, 'la ricerca mostra i due documenti (%d)' % righe(pg).count())
-        ok(pg.locator('.dt thead th').count() == 5, 'cinque colonne: scartato il, documento, motivo, eliminato il, azioni')
+        ok(pg.locator('.dt thead th').count() == 6, 'sei colonne: selezione, scartato il, documento, motivo, eliminato il, azioni')
         corpo = pg.locator('.dt tbody').inner_text()
         ok('Doppione' in corpo and 'Altro' in corpo, 'i motivi sono nella tabella')
         ok(NUMERO + '-1' in corpo and NUMERO + '-2' in corpo, 'numero del documento nella tabella')

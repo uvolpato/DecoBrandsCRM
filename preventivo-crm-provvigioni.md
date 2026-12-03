@@ -1,7 +1,7 @@
 # Preventivo — CRM Ordini a Fornitore, Bollettini e Provvigioni (Decobrands)
 
 **Redatto da:** Ugo Volpato — AI Consultant
-**Data:** 04/09/2026 — **aggiornato il 26/11/2026:** ore di **P7, P8 e P5** (8+8+8 h, V34/V39/V42) **approvate da Ugo**; approvate anche **S1** (codice del fornitore per sede, 6 h) e **F1** (fornitori abilitati, F1b compreso, 6 h) nella **V50** (12 h); stimate e approvate anche le **D-208…D-218** (**V31** 7 h e **V49** 18 h): variazioni §5 a **398 h** (**67 h approvate**, **331 h da approvare**), totale con le variazioni **503 h / € 28.065,00**. — **aggiornato il 25/11/2026**: versione **0.2.20** consegnata (versioni 0.2.1 → 0.2.20 consegnate e provate sui documenti veri); variazioni §5 salite a **368 h** con V26…V48: onde del 15, 16 e 17/11 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore, righe della nota di credito, apertura della pratica dalla ricerca, raggruppamento e scaglioni, quota pagata nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica), una sola sessione per utente e preavviso nel deploy; **anagrafica come Integra** (P0…P8, 73 h) e **Distribuzione** (PD1…PD6, 54 h). **6 h approvate** da Ugo il 25/11/2026 (linee: P5a e P5d), **362 h da approvare**; V18 resta il collaudo delle onde 0–2, fuori dai totali. Il 15/11/2026 la versione **0.2.7** (variazioni 137 h con V19…V25: documenti in coda e lettura, riconoscimento di fornitore e cliente, anagrafica del vecchio CRM e agenzie, percentuali dal flusso, correzione dei dati letti, sconto di riga e importo calcolato, filtro per stato nell'abbinamento). Il 13/11/2026: versione **0.2.0** consegnata e provata per i documenti veri; collaudo con le onde 0, 0 bis, 1, 2 e i pacchetti scelti (3-01, 3-07, 3-09, 5-01, 5-04, 5-05, 6-01); variazioni §5 a 92 h con F7-A0, F7-A3, F7-A5, F7-A6 e F7-A7. Aggiornato il 19/10/2026 (variazioni da approvare §5: 59 h, con accesso Microsoft 365, registro unico e database ponte; grafica del prototipo ufficiale, margine 18 h, calcoli solo sul backend) e il 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato)
+**Data:** 04/09/2026 — **aggiornato il 03/12/2026:** approvate le ore del lavoro già fatto: tutte le attività F7-A0…F7-A37 (collaudo e correzioni), i pacchetti P0–P4 dell'anagrafica come Integra e PD1 (viste di Integra); variazioni §5 a **509 h** (**443 h approvate**, **66 h da approvare**), totale con le variazioni **614 h / € 34.170,00**. — **aggiornato il 26/11/2026:** ore di **P7, P8 e P5** (8+8+8 h, V34/V39/V42) **approvate da Ugo**; approvate anche **S1** (codice del fornitore per sede, 6 h) e **F1** (fornitori abilitati, F1b compreso, 6 h) nella **V50** (12 h); stimate e approvate anche le **D-208…D-218** (**V31** 7 h e **V49** 18 h): variazioni §5 a **398 h** (**67 h approvate**, **331 h da approvare**), totale con le variazioni **503 h / € 28.065,00**. — **aggiornato il 25/11/2026**: versione **0.2.20** consegnata (versioni 0.2.1 → 0.2.20 consegnate e provate sui documenti veri); variazioni §5 salite a **368 h** con V26…V48: onde del 15, 16 e 17/11 (sconto medio, spese e valori congelati, ora del server, filtri e ricerca, documenti e coda, visualizzatore, righe della nota di credito, apertura della pratica dalla ricerca, raggruppamento e scaglioni, quota pagata nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica), una sola sessione per utente e preavviso nel deploy; **anagrafica come Integra** (P0…P8, 73 h) e **Distribuzione** (PD1…PD6, 54 h). **6 h approvate** da Ugo il 25/11/2026 (linee: P5a e P5d), **362 h da approvare**; V18 resta il collaudo delle onde 0–2, fuori dai totali. Il 15/11/2026 la versione **0.2.7** (variazioni 137 h con V19…V25: documenti in coda e lettura, riconoscimento di fornitore e cliente, anagrafica del vecchio CRM e agenzie, percentuali dal flusso, correzione dei dati letti, sconto di riga e importo calcolato, filtro per stato nell'abbinamento). Il 13/11/2026: versione **0.2.0** consegnata e provata per i documenti veri; collaudo con le onde 0, 0 bis, 1, 2 e i pacchetti scelti (3-01, 3-07, 3-09, 5-01, 5-04, 5-05, 6-01); variazioni §5 a 92 h con F7-A0, F7-A3, F7-A5, F7-A6 e F7-A7. Aggiornato il 19/10/2026 (variazioni da approvare §5: 59 h, con accesso Microsoft 365, registro unico e database ponte; grafica del prototipo ufficiale, margine 18 h, calcoli solo sul backend) e il 15/10/2026 (ingresso documenti interno senza n8n, GLM-OCR in locale; modulo ordini cliente rinviato)
 **Cliente:** Decobrands S.r.l. (da confermare)
 **Modalità di sviluppo:** assistita da AI (analisi, generazione e codifica tramite modelli AI)
 
@@ -104,6 +104,8 @@ commit).
 | V25 | **Filtro per stato nella ricerca delle pratiche** per l'abbinamento, secondo il tipo del documento (D-177) (F7-A14) | un ordine si abbina a una pratica con solo l'ordine, una fattura a una confermata, una nota di credito a una fatturata; il filtro lo applica il server (V12, D-177) | 4 | € 220,00 |
 | | **Totale V1…V25** | | **137** | **€ 7.535,00** |
 
+Le voci V1–V12 sono **approvate da Ugo il 04/11/2026** (59 h); le voci V13–V17 e V19–V25 (F7-A0…F7-A14) sono **approvate da Ugo il 03/12/2026** (78 h); V18 resta fuori dai totali.
+
 ### 5.2 Dal 15/11/2026 (V26…V50)
 
 Le voci V26…V31 raggruppano per argomento il lavoro delle onde del 15, 16 e 17/11 (versioni
@@ -115,24 +117,24 @@ Le voci V26…V31 raggruppano per argomento il lavoro delle onde del 15, 16 e 17
 
 | # | Attività (piano) | Perché | Stato | Ore (AI) | Importo (AI) |
 |---|---|---|---|---|---|
-| V26 | **Sconto medio, spese in fattura e valori congelati** della provvigione (F7-A16) | lo scaglione si sceglie dallo sconto medio letto, le spese non entrano nella base salvo richiesta del fornitore, e i valori si congelano alla chiusura (D-182, D-183, D-194) | da approvare | 14 | € 770,00 |
-| V27 | **Documenti e coda, filtri e ricerca delle pratiche, visualizzatore del PDF** (F7-A18, F7-A19, F7-A20) | importo letto pari a zero su riga che vale = «non letto», tutti gli ordini nella testata della pratica, importi calcolati in blocco, riquadro sul valore nel PDF con zoom, voci più chiare in Oggi, riferimenti giusti nelle email, tendina dell'anno nelle Liquidazioni (D-177…D-196) | da approvare | 20 | € 1.100,00 |
-| V28 | **Righe della nota di credito, raggruppamento per lo scaglione, scaglioni corretti** (F7-A21, F7-A23, F7-A24, F7-A26) | la nota si registra con le sue righe e lo sconto medio si ricalcola sulla differenza; il fornitore può raggruppare per sconto di riga; scaglioni «solo sconti esatti» e «da soglia in su» come nel vecchio CRM (D-197, D-199, D-200, D-202) | da approvare | 31 | € 1.705,00 |
-| V29 | **Apertura della pratica dalla ricerca, in una scheda a parte** (F7-A22) | l'operatore apre la pratica senza perdere il documento che sta correggendo (D-198) | da approvare | 4 | € 220,00 |
-| V30 | **Quota pagata e più righe per la stessa fattura nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica** (F7-A25, F7-A27, F7-A28, F7-A29) | il bollettino può pagare in parte e citare più volte la stessa fattura; un documento «agg.» sostituisce quello registrato; senza subagente la provvigione è tutta di Decobrands; una pratica si annulla o, se non contabilizzata, si elimina (D-201, D-204…D-207) | da approvare | 26 | € 1.430,00 |
+| V26 | **Sconto medio, spese in fattura e valori congelati** della provvigione (F7-A16) | lo scaglione si sceglie dallo sconto medio letto, le spese non entrano nella base salvo richiesta del fornitore, e i valori si congelano alla chiusura (D-182, D-183, D-194) | **approvata il 03/12/2026** | 14 | € 770,00 |
+| V27 | **Documenti e coda, filtri e ricerca delle pratiche, visualizzatore del PDF** (F7-A18, F7-A19, F7-A20) | importo letto pari a zero su riga che vale = «non letto», tutti gli ordini nella testata della pratica, importi calcolati in blocco, riquadro sul valore nel PDF con zoom, voci più chiare in Oggi, riferimenti giusti nelle email, tendina dell'anno nelle Liquidazioni (D-177…D-196) | **approvata il 03/12/2026** | 20 | € 1.100,00 |
+| V28 | **Righe della nota di credito, raggruppamento per lo scaglione, scaglioni corretti** (F7-A21, F7-A23, F7-A24, F7-A26) | la nota si registra con le sue righe e lo sconto medio si ricalcola sulla differenza; il fornitore può raggruppare per sconto di riga; scaglioni «solo sconti esatti» e «da soglia in su» come nel vecchio CRM (D-197, D-199, D-200, D-202) | **approvata il 03/12/2026** | 31 | € 1.705,00 |
+| V29 | **Apertura della pratica dalla ricerca, in una scheda a parte** (F7-A22) | l'operatore apre la pratica senza perdere il documento che sta correggendo (D-198) | **approvata il 03/12/2026** | 4 | € 220,00 |
+| V30 | **Quota pagata e più righe per la stessa fattura nel bollettino, sostituzione dei documenti aggiornati, agenzia senza subagente, annulla ed elimina la pratica** (F7-A25, F7-A27, F7-A28, F7-A29) | il bollettino può pagare in parte e citare più volte la stessa fattura; un documento «agg.» sostituisce quello registrato; senza subagente la provvigione è tutta di Decobrands; una pratica si annulla o, se non contabilizzata, si elimina (D-201, D-204…D-207) | **approvata il 03/12/2026** | 26 | € 1.430,00 |
 | V31 | **Una sola sessione per utente, uscita automatica al timeout, preavviso di aggiornamento nel deploy** (F7-A30, F7-A31) | due computer non restano collegati insieme e l'app esce da sola a sessione scaduta; chi sta lavorando sa prima quando il CRM si aggiorna (D-216, D-217) | **approvata il 26/11/2026** | 7 | € 385,00 |
-| V32 | **Ora unica del server** nelle date e nelle ore (F7-A17) | le ore scritte e rilette non hanno scarto e «oggi» è uno solo, in ora italiana (D-181) | da approvare | 2 | € 110,00 |
-| V33 | **Primo documento di una pratica già conferma**, predefinito per fornitore (P0) | alcuni fornitori mandano prima la conferma: niente segnalazione falsa «manca l'ordine» (D-223) | da approvare | 5 | € 275,00 |
+| V32 | **Ora unica del server** nelle date e nelle ore (F7-A17) | le ore scritte e rilette non hanno scarto e «oggi» è uno solo, in ora italiana (D-181) | **approvata il 03/12/2026** | 2 | € 110,00 |
+| V33 | **Primo documento di una pratica già conferma**, predefinito per fornitore (P0) | alcuni fornitori mandano prima la conferma: niente segnalazione falsa «manca l'ordine» (D-223) | **approvata il 03/12/2026** | 5 | € 275,00 |
 | V34 | **Codice del fornitore sul soggetto**, ereditato dal cliente, e **ricerca guidata del cliente** (P7) | il codice vale per tutte le sedi ma si può cambiare sul singolo cliente; il cliente si trova per codice, P.IVA, indirizzo o nome, con la sede giusta (D-227, D-229) | **approvata il 26/11/2026** | 8 | € 440,00 |
-| V35 | **Anagrafica sullo schema di Integra** (P1) | P.IVA divisa in paese e numero, ruoli senza versioni, agenti e subagenti in una tabella, sedi, linea sui dati, fotografia leggera sulla pratica (D-224, D-225, D-226) | da approvare | 8 | € 440,00 |
-| V36 | **Import da Integra e svuotamento controllato** (P2) | si riparte dalla verità di Integra, con copia del database prima e controlli dopo (D-228) | da approvare | 8 | € 440,00 |
-| V37 | **Backend di anagrafica e linee** (P3) | letture e scritture di soggetti, clienti, fornitori, agenti e sedi; la linea entra nei calcoli; il codice 030 non è un subagente da pagare (D-224, D-225, D-226) | da approvare | 12 | € 660,00 |
-| V38 | **Pagine di anagrafica e linee** (P4) | P.IVA divisa, sedi e linea nelle anagrafiche, scelta della linea nelle viste di periodo (D-224, D-226) | da approvare | 10 | € 550,00 |
+| V35 | **Anagrafica sullo schema di Integra** (P1) | P.IVA divisa in paese e numero, ruoli senza versioni, agenti e subagenti in una tabella, sedi, linea sui dati, fotografia leggera sulla pratica (D-224, D-225, D-226) | **approvata il 03/12/2026** | 8 | € 440,00 |
+| V36 | **Import da Integra e svuotamento controllato** (P2) | si riparte dalla verità di Integra, con copia del database prima e controlli dopo (D-228) | **approvata il 03/12/2026** | 8 | € 440,00 |
+| V37 | **Backend di anagrafica e linee** (P3) | letture e scritture di soggetti, clienti, fornitori, agenti e sedi; la linea entra nei calcoli; il codice 030 non è un subagente da pagare (D-224, D-225, D-226) | **approvata il 03/12/2026** | 12 | € 660,00 |
+| V38 | **Pagine di anagrafica e linee** (P4) | P.IVA divisa, sedi e linea nelle anagrafiche, scelta della linea nelle viste di periodo (D-224, D-226) | **approvata il 03/12/2026** | 10 | € 550,00 |
 | V39 | **Collaudo dell'anagrafica come Integra** (P5) | prove complete, stessi numeri del prototipo, tablet (D-223…D-230) | **approvata il 26/11/2026** | 8 | € 440,00 |
 | V40 | **Linea dove mancava**: solleciti, bollettino di dettaglio e «sede di …» (P5a) | solleciti e bollettino seguono la linea; la scheda del padrone mostra le sue sedi (D-226) | **approvata il 25/11/2026** | 4 | € 220,00 |
 | V41 | **Documentazione delle linee** (P5d) | specifica, guida, piano e pagine allineati alla linea | **approvata il 25/11/2026** | 2 | € 110,00 |
 | V42 | **Allineamento con Integra e storico per campo** (P8) | ogni minuto le modifiche, ogni notte il confronto completo; una riga per campo con autore «Integra», righe sparite mai cancellate, scheda *Storico* e *Allinea ora* (D-230) | **approvata il 26/11/2026** | 8 | € 440,00 |
-| V43 | **Viste di Integra per articoli e giacenze** (PD1) | gli articoli e le giacenze si leggono dal ponte, senza fogli Excel (D-231, D-233) | da approvare | 6 | € 330,00 |
+| V43 | **Viste di Integra per articoli e giacenze** (PD1) | gli articoli e le giacenze si leggono dal ponte, senza fogli Excel (D-231, D-233) | **approvata il 03/12/2026** | 6 | € 330,00 |
 | V44 | **Anagrafica articoli in sola lettura, alias e kit** (PD2) | l'articolo deve stare in anagrafica per importare un documento di Distribuzione; alias e kit si risolvono alla conferma dell'associazione (D-231, D-232) | da approvare | 10 | € 550,00 |
 | V45 | **Giacenze e impegni** (PD3) | disponibile = giacenza meno impegni, sempre allineato alla vista di Integra (D-233) | da approvare | 8 | € 440,00 |
 | V46 | **Ordini cliente ed esportazione per Integra** (PD4) | pallino verde/rosso per riga, esportazione a 28 colonne con gli impegni (D-231, D-232) | da approvare | 12 | € 660,00 |
@@ -141,8 +143,24 @@ Le voci V26…V31 raggruppano per argomento il lavoro delle onde del 15, 16 e 17
 | V49 | **Lavoro del 20/11 rimasto «da definire» (D-208…D-218)**: superutente senza livelli nelle aree (D-208, 2 h), posta in uscita dal `.env` (D-209, 2 h), pagina di attesa e ordine del deploy, Caddy e cartello (D-210, D-212, D-213, D-215, 8 h), email HTML con logo incorporato (D-211, D-214, 4 h), Guida che cambia argomento senza rimontare la pagina (D-218, 2 h); **D-216 e D-217 sono già in V31** | le ore erano «da definire» e restavano fuori dai totali: Ugo le ha stimate e approvate il 26/11/2026 | **approvata il 26/11/2026** | 18 | € 990,00 |
 | V50 | **Codice del fornitore per sede e sedi pure** (S1, D-234, D-235) e **solo i fornitori abilitati** (F1 con F1b, D-236) | il codice del fornitore vale per sede (altrimenti si eredita dal cliente padrone) e le sedi pure hanno il segmento «Sedi»; un fornitore non abilitato alla linea non apre pratiche nuove e non sporca bollettini e solleciti | **approvata il 26/11/2026** | 12 | € 660,00 |
 | | **Totale V26…V50** | | | **261** | **€ 14.355,00** |
-| | di cui **approvate** (V31, V34, V39, V40, V41, V42, V49, V50) | | | **67** | **€ 3.685,00** |
-| | di cui **da approvare** | | | **194** | **€ 10.670,00** |
+| | di cui **approvate** | | | **213** | **€ 11.715,00** |
+| | di cui **da approvare** (Distribuzione V44–V48) | | | **48** | **€ 2.640,00** |
+
+### 5.4 Attività aggiuntive approvate dopo il 26/11/2026
+
+Attività del piano non ancora in preventivo, approvate con il pacchetto di approvazione delle ore già fatte (D-256).
+
+| # | Attività (piano) | Stato | Ore (AI) | Importo (AI) |
+|---|---|---|---|---|
+| — | **Mandanti** = tabella `mandanti` (M1, D-243) | **approvata il 30/11/2026** | 20 | € 1.100,00 |
+| — | **Note su documento e pratica** (F7-A32, D-247) | **approvata il 02/12/2026** | 6 | € 330,00 |
+| — | **Chi ha caricato, «Solo i miei», aggiornamento dal vivo** (F7-A33, D-248) | **approvata il 02/12/2026** | 8 | € 440,00 |
+| — | **Ordini in Excel convertiti in PDF** (F7-A34, D-250) | **approvata il 03/12/2026** | 6 | € 330,00 |
+| — | **Cache dei dati del motore** (F7-A35, D-253) | **approvata il 03/12/2026** | 9 | € 495,00 |
+| — | **Registro imprevisti abilitabile** (F7-A36, D-254) | **approvata il 03/12/2026** | 36 | € 1.980,00 |
+| — | **Selezione multipla in Documenti e Scartati** (F7-A37, D-255) | **approvata il 03/12/2026** | 8 | € 440,00 |
+| — | **Copia locale di articoli e documenti** (D1, D-244) | da approvare | 18 | € 990,00 |
+| | **Totale §5.4** | | **111** | **€ 6.105,00** |
 
 ### 5.3 Totale delle variazioni
 
@@ -150,11 +168,12 @@ Le voci V26…V31 raggruppano per argomento il lavoro delle onde del 15, 16 e 17
 |---|---|---|
 | V1…V25 (fino al 15/11/2026) | 137 | € 7.535,00 |
 | V26…V50 (dal 15/11/2026) | 261 | € 14.355,00 |
-| di cui approvate (V31, V34, V39, V40, V41, V42, V49, V50) | 67 | € 3.685,00 |
-| di cui da approvare | 331 | € 18.205,00 |
-| **Totale variazioni** | **398** | **€ 21.890,00** |
+| Attività aggiuntive dopo il 26/11/2026 (§5.4) | 111 | € 6.105,00 |
+| **Totale variazioni** | **509** | **€ 27.995,00** |
+| di cui approvate | 443 | € 24.365,00 |
+| di cui da approvare | 66 | € 3.630,00 |
 
-Sulle variazioni vale lo stesso margine di rischio del 25 % (fino a 99 h, € 5.445,00), usato solo
+Sulle variazioni vale lo stesso margine di rischio del 25 % (fino a 127 h, € 6.985,00), usato solo
 se serve e rendicontato a ore.
 
 **Ore prima «da definire», ora stimate e approvate (Ugo, 26/11/2026):** il lavoro consegnato dopo il
@@ -173,11 +192,11 @@ dai totali** solo la **V18** (collaudo delle onde 0–2), le cui ore Ugo deve an
 | Attività già svolte | 16 | € 1.280,00 |
 | Attività da svolgere (incluso margine 18 h) | 89 | € 4.895,00 |
 | **Totale del preventivo** | **105** | **€ 6.175,00** |
-| Variazioni §5, tutte | 398 | € 21.890,00 |
-| — di cui **approvate** (V31, V34, V39, V40, V41, V42, V49, V50) | 67 | € 3.685,00 |
-| — di cui **da approvare** | 331 | € 18.205,00 |
-| **Totale con tutte le variazioni** | **503** | **€ 28.065,00** |
-| Margine sulle variazioni (riserva, solo se usato) | fino a 99 | fino a € 5.445,00 |
+| Variazioni §5, tutte | 509 | € 27.995,00 |
+| — di cui **approvate** | 443 | € 24.365,00 |
+| — di cui **da approvare** | 66 | € 3.630,00 |
+| **Totale con tutte le variazioni** | **614** | **€ 34.170,00** |
+| Margine sulle variazioni (riserva, solo se usato) | fino a 127 | fino a € 6.985,00 |
 
 **Il conto, per controllo.**
 
@@ -187,11 +206,11 @@ dai totali** solo la **V18** (collaudo delle onde 0–2), le cui ore Ugo deve an
 | Attività da svolgere | 71 h × € 55,00 | € 3.905,00 |
 | Margine di rischio di quelle attività | 18 h × € 55,00 | € 990,00 |
 | **Totale del preventivo** | 16 + 71 + 18 = **105 h** | € 1.280,00 + € 4.895,00 = **€ 6.175,00** |
-| Variazioni approvate | 67 h × € 55,00 | € 3.685,00 |
-| Variazioni da approvare | 331 h × € 55,00 | € 18.205,00 |
-| **Totale variazioni** | 67 + 331 = **398 h** | € 3.685,00 + € 18.205,00 = **€ 21.890,00** |
-| **Totale con tutte le variazioni** | 105 + 398 = **503 h** | € 6.175,00 + € 21.890,00 = **€ 28.065,00** |
-| Margine sulle variazioni (25 %) | 398 × 0,25 = **99 h** (arrotondate in difetto) | 99 h × € 55,00 = **€ 5.445,00** |
+| Variazioni approvate | 443 h × € 55,00 | € 24.365,00 |
+| Variazioni da approvare | 66 h × € 55,00 | € 3.630,00 |
+| **Totale variazioni** | 443 + 66 = **509 h** | € 24.365,00 + € 3.630,00 = **€ 27.995,00** |
+| **Totale con tutte le variazioni** | 105 + 509 = **614 h** | € 6.175,00 + € 27.995,00 = **€ 34.170,00** |
+| Margine sulle variazioni (25 %) | 509 × 0,25 = **127 h** (arrotondate in difetto) | 127 h × € 55,00 = **€ 6.985,00** |
 
 **Riferimento senza AI** — lo sviluppo tradizionale richiederebbe **228 ore** (≈ 2,6× le ore assistite, margine incluso): 228 h × € 70,00 = **€ 15.960,00**, per un totale di **€ 17.240,00** (€ 1.280,00 già svolto + € 15.960,00 sviluppo).
 

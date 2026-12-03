@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
+import { BarraSelezionati } from '@/componenti/BarraSelezionati';
+import { FormModal } from '@/componenti/FormModal';
 import { Caricamento, Elenco, ElencoSelezionabile } from '@/componenti/Flussi';
 import { Icona } from '@/componenti/Icona';
 import { Nota, Pagina, Pannello } from '@/componenti/Pagina';
@@ -63,6 +65,10 @@ export function VistaDocumenti() {
   const eventi = useEventi();
   const vEventi = eventi.documenti ?? 0;
   const vVista = useRef(vEventi);
+  // D-255 §19: selezione multipla dei documenti da controllare (scarto multiplo)
+  const [scelti, setScelti] = useState<string[]>([]);
+  const [finestra, setFinestra] = useState<ReactNode>(null);
+  const chiudi = () => setFinestra(null);
 
   const ricarica = useCallback(() => setVersione((v) => v + 1), []);
 
@@ -130,6 +136,30 @@ export function VistaDocumenti() {
     attesaLettura.current = setTimeout(ricarica, 16_000);
   }
 
+  /** D-255 §19: scarto multiplo. Stessa finestra del singolo «Scarta il documento»: motivo obbligatorio
+   *  (vale per tutti), nota, casella da spuntare. Il server fa tutto o niente (V13). */
+  function scartaSelezionati() {
+    setFinestra(
+      <FormModal titolo={'Scartare ' + scelti.length + (scelti.length === 1 ? ' documento?' : ' documenti?')}
+        conferma="Scarta" pericolo colonne={1}
+        casella="Ho capito: i documenti escono dall'elenco e restano solo fra gli scartati"
+        testo="I documenti escono dall'elenco e non vengono registrati. Restano fra i documenti scartati e si possono recuperare."
+        campi={[
+          { nome: 'motivo', etichetta: 'Motivo', tipo: 'select', opzioni: ['Doppione', 'Non riguarda Decobrands', 'Documento illeggibile', 'Altro'].map((x) => ({ value: x, label: x })) },
+          { nome: 'nota', etichetta: 'Nota (facoltativa)', segnaposto: 'es. arrivati due volte' },
+        ]}
+        onChiudi={chiudi}
+        onConferma={async (v) => {
+          const r = await api('documenti/scarta', { ids: scelti.map(Number), motivo: v.motivo, nota: v.nota || undefined });
+          if (!r.ok) return r.messaggio;
+          avviso(scelti.length === 1 ? 'Documento scartato: lo trovi fra gli scartati' : scelti.length + ' documenti scartati: li trovi fra gli scartati');
+          setScelti([]);
+          ricarica();
+          // niente pannello imprevisti: il motivo dello scarto è già stato chiesto (D-255 §19)
+        }} />,
+    );
+  }
+
   const documenti = dati?.documenti ?? [];
   const selezionato = id?.[0] ?? documenti[0]?.id ?? null;
   const c = dati?.conteggi;
@@ -155,7 +185,7 @@ export function VistaDocumenti() {
         </> : ' '} info={<Informazioni titolo="Informazioni sui documenti da controllare">
           Il lettore prende i documenti in coda, fino a tre alla volta.
         </Informazioni>} riempi>
-          <FilterBar valori={valori} onChange={(v) => setValori(v)} riepilogo caricando={sagome && !dati} campi={[
+          <FilterBar valori={valori} onChange={(v) => { setValori(v); setScelti([]); }} riepilogo caricando={sagome && !dati} campi={[
             { nome: 'stato', tipo: 'segmenti', etichetta: 'Stato', opzioni: SEGMENTI },
             { nome: 'solo_miei', tipo: 'casella', etichetta: 'Solo i miei' },
           ]} />
@@ -198,8 +228,14 @@ export function VistaDocumenti() {
               {Array.from({ length: 4 }, (_, i) => <Sagoma key={i} larghezza="100%" altezza={54} />)}
             </div>
           ) : documenti.length ? (
-            <ElencoSelezionabile selezionata={selezionato ?? undefined}
-              voci={documenti.map((d) => {
+            <>
+              {puoModifica && (
+                <BarraSelezionati n={scelti.length} onAzzera={() => setScelti([])}
+                  azioni={[{ etichetta: 'Scarta', titolo: 'Scarta i documenti selezionati', variante: 'pericolo', onClick: scartaSelezionati }]} />
+              )}
+              <ElencoSelezionabile selezionata={selezionato ?? undefined}
+                selezione={puoModifica ? { scelti, onCambia: setScelti } : undefined}
+                voci={documenti.map((d) => {
                 const inCoda = d.stato === 'in_coda' || d.stato === 'in_lettura';
                 const l = !inCoda && d.livello ? LIVELLO[d.livello] : null;
                 return {
@@ -222,6 +258,7 @@ export function VistaDocumenti() {
                     </> : undefined,
                 };
               })} />
+            </>
           ) : (
             <Nota>Nessun documento da controllare.</Nota>
           )}
@@ -245,6 +282,7 @@ export function VistaDocumenti() {
           </Pannello>
         )}
       </div>
+      {finestra}
     </Pagina>
   );
 }

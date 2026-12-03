@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { DataTable, type Colonna } from '@/componenti/DataTable';
 import { FilterBar, type Valori } from '@/componenti/FilterBar';
 import { AzioniRiga, type AzioneRiga } from '@/componenti/AzioniRiga';
+import { BarraSelezionati } from '@/componenti/BarraSelezionati';
 import { ConfermaGrave } from '@/componenti/ConfermaGrave';
 import { Pagina } from '@/componenti/Pagina';
 import { avviso, quando } from '@/componenti/Piccoli';
@@ -53,6 +54,9 @@ export function VistaScartati() {
   const [errore, setErrore] = useState('');
   const [caricando, setCaricando] = useState(true);
   const [conferma, setConferma] = useState<Scartato | null>(null);
+  // D-255 §19: selezione multipla (recupera/elimina); la conferma grave dice quanti
+  const [scelti, setScelti] = useState<string[]>([]);
+  const [confermaElimina, setConfermaElimina] = useState(false);
 
   const ricarica = () => setVersione((v) => v + 1);
   const [versione, setVersione] = useState(0);
@@ -74,13 +78,32 @@ export function VistaScartati() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i parametri sono valori (filtri, ordine, pagina)
   }, [valori, ordine, pagina, versione]);
 
-  const cambia = (v: Valori) => { setValori(v); setPagina(1); };
+  const cambia = (v: Valori) => { setValori(v); setPagina(1); setScelti([]); };
 
   const recupera = async (x: Scartato) => {
     const r = await api('scartati/' + x.id + '/recupera', {});
     if (!r.ok) { avviso(r.messaggio, true); return; }
     avviso(`${TIPO[x.tipo ?? 'altro'] ?? 'Documento'} ${x.numero ?? ''} recuperato: è fra i documenti da controllare`);
     router.push('/documenti/' + x.id);
+  };
+
+  /** D-255 §19: recupero multiplo, tutto o niente sul server. */
+  const recuperaSelezionati = async () => {
+    const r = await api('scartati/recupera', { ids: scelti.map(Number) });
+    if (!r.ok) { avviso(r.messaggio, true); return; }
+    avviso(scelti.length === 1 ? 'Documento recuperato: è fra quelli da controllare' : scelti.length + ' documenti recuperati: sono fra quelli da controllare');
+    setScelti([]);
+    ricarica();
+  };
+
+  /** D-255 §19: eliminazione multipla (amministratore), tutto o niente. */
+  const eliminaSelezionati = async () => {
+    setConfermaElimina(false);
+    const r = await api('scartati/elimina', { ids: scelti.map(Number) });
+    if (!r.ok) { avviso(r.messaggio, true); return; }
+    avviso(scelti.length === 1 ? 'Documento eliminato' : scelti.length + ' documenti eliminati');
+    setScelti([]);
+    ricarica();
   };
 
   const eliminaDavvero = async () => {
@@ -146,17 +169,23 @@ export function VistaScartati() {
         : 'Restano qui per i giorni fissati nelle Impostazioni, poi vengono eliminati.'}>
       <div className="pila riempi">
         {filtri}
+        <BarraSelezionati n={scelti.length} onAzzera={() => setScelti([])}
+          azioni={[
+            { etichetta: 'Recupera selezionati', onClick: () => void recuperaSelezionati() },
+            ...(elimina ? [{ etichetta: 'Elimina selezionati', variante: 'pericolo' as const, onClick: () => setConfermaElimina(true) }] : []),
+          ]} />
         <div className="riempi">
           {errore && !dati
             ? <div className="vuoto"><b>Documenti scartati non caricati</b>{errore}</div>
             : <DataTable righe={dati?.scartati ?? []} colonne={colonne} chiave={(x) => x.id}
                 caricando={dati ? caricando : true}
                 perPagina={dati?.per_pagina ?? 25}
-                ordine={ordine} onOrdine={(o) => { setOrdine(o); setPagina(1); }}
+                ordine={ordine} onOrdine={(o) => { setOrdine(o); setPagina(1); setScelti([]); }}
                 paginaServer={dati ? { pagina: (dati.pagina ?? 1) - 1, pagine: dati.pagine, totale: dati.totale } : { pagina: 0, pagine: 1, totale: 0 }}
-                onPagina={(p) => setPagina(p + 1)}
+                onPagina={(p) => { setPagina(p + 1); setScelti([]); }}
                 filtro={JSON.stringify({ valori })}
                 memoria="scartati"
+                selezione={{ scelti, onCambia: setScelti }}
                 emptyText="Nessun documento scartato"
                 emptyHint='I documenti scartati da "Documenti" compaiono qui.' />}
         </div>
@@ -170,6 +199,16 @@ export function VistaScartati() {
           etichettaCasella="Ho capito: non si può più recuperare"
           etichetta="Elimina"
           onRisposta={(si) => (si ? void eliminaDavvero() : setConferma(null))} />
+      )}
+      {confermaElimina && (
+        <ConfermaGrave titolo={`Eliminare definitivamente ${scelti.length} ${scelti.length === 1 ? 'documento' : 'documenti'}?`}
+          punti={[
+            'I file e i dati letti vengono cancellati e non si possono più recuperare.',
+            <>Se un documento non è più fra gli scartati l'operazione si ferma e non si cancella nulla.</>,
+          ]}
+          etichettaCasella="Ho capito: non si possono più recuperare"
+          etichetta="Elimina"
+          onRisposta={(si) => (si ? void eliminaSelezionati() : setConfermaElimina(false))} />
       )}
     </Pagina>
   );

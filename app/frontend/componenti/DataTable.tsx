@@ -12,6 +12,12 @@ import { useUtente } from './Utente';
 // stessi dati (dopo un salvataggio) lascia la pagina dov'è.
 // `memoria` (nome): ordinamento, pagina e scorrimento si ritrovano tornando alla pagina (§7.12).
 export type TipoColonna = 'testo' | 'euro' | 'numero' | 'pct' | 'data';
+/** Selezione multipla opzionale delle righe (D-255 §19): le chiavi scelte e il cambio. Senza la prop la
+ *  tabella resta identica. «Seleziona tutti» vale sulle righe della pagina mostrata. */
+export interface Selezione {
+  scelti: string[];
+  onCambia: (scelti: string[]) => void;
+}
 export interface Colonna<R> {
   key: string;
   header: string;
@@ -54,6 +60,7 @@ export interface DataTableProps<R> {
   paginaServer?: { pagina: number; pagine: number; totale: number };
   onPagina?: (p: number) => void;
   caricando?: boolean; // primo caricamento: sagome al posto delle righe; con righe già mostrate: tabella più tenue (D-59)
+  selezione?: Selezione; // selezione multipla opzionale (D-255 §19)
 }
 
 const FORMATI: Record<TipoColonna, (v: unknown) => string> = {
@@ -61,7 +68,7 @@ const FORMATI: Record<TipoColonna, (v: unknown) => string> = {
 };
 const ordinale = (v: unknown) => (typeof v === 'number' ? v : String(v ?? '').toLowerCase());
 
-export function DataTable<R>({ righe, colonne, chiave, ordinamentoIniziale, rowClass, onRowClick, compatta, emptyText = 'Nessun elemento', emptyHint = '', perPagina: pp, filtro, naturale, piede, etichettaTotale, memoria, totali, ordine, onOrdine, paginaServer, onPagina, caricando }: DataTableProps<R>) {
+export function DataTable<R>({ righe, colonne, chiave, ordinamentoIniziale, rowClass, onRowClick, compatta, emptyText = 'Nessun elemento', emptyHint = '', perPagina: pp, filtro, naturale, piede, etichettaTotale, memoria, totali, ordine, onOrdine, paginaServer, onPagina, caricando, selezione }: DataTableProps<R>) {
   const io = useUtente();
   const perPagina = pp === false ? Number.MAX_SAFE_INTEGER : (pp ?? io.righe_pagina ?? 25); // §7.15: righe per pagina dalle impostazioni; `naturale` cambia solo l'altezza (A5-07)
   const [ord, setOrd] = useMemoria(memoria && memoria + '|ord', ordinamentoIniziale ?? null);
@@ -95,11 +102,30 @@ export function DataTable<R>({ righe, colonne, chiave, ordinamentoIniziale, rowC
   // D-59: sagome solo al primo caricamento; con righe già a schermo la tabella resta, più tenue
   const vuota = !!caricando && righe.length === 0;
 
+  // Selezione multipla (D-255 §19): «Seleziona tutti» vale sulle righe della pagina mostrata (`lista`)
+  const scelti = selezione ? new Set(selezione.scelti) : null;
+  const tuttiScelti = !!scelti && lista.length > 0 && lista.every((r) => scelti.has(chiave(r)));
+  const toggleTutti = () => {
+    if (!selezione) return;
+    const ids = lista.map((r) => chiave(r));
+    selezione.onCambia(ids.every((x) => scelti!.has(x)) ? [] : ids);
+  };
+  const toggleRiga = (r: R) => {
+    if (!selezione) return;
+    const k = chiave(r);
+    selezione.onCambia(scelti!.has(k) ? selezione.scelti.filter((x) => x !== k) : [...selezione.scelti, k]);
+  };
+
   return <div className={'dt' + (compatta ? ' compatta' : '') + (naturale ? ' naturale' : '') + (caricando && !vuota ? ' in-aggiornamento' : '')} aria-busy={caricando || undefined}>
     <div className="dt-scorri" ref={scorri}>
       <table>
         <thead>
           <tr>
+            {selezione && (
+              <th className="cx dt-sel" aria-label="Seleziona tutti">
+                <input type="checkbox" checked={tuttiScelti} onChange={toggleTutti} aria-label="Seleziona tutte le righe della pagina" />
+              </th>
+            )}
             {colonne.map((c) => {
               const ordinabile = c.sortable !== false, attivo = o?.key === c.key;
               const ordina = () => {
@@ -126,6 +152,7 @@ export function DataTable<R>({ righe, colonne, chiave, ordinamentoIniziale, rowC
         <tbody>
           {vuota ? Array.from({ length: 8 }, (_, r) => (
             <tr key={'sagoma' + r} aria-hidden="true">
+              {selezione && <td className="cx dt-sel" />}
               {colonne.map((c, i) => <td key={c.key} className={al(c)}>
                 <Sagoma larghezza={c.grow ? '60%' : 40 + ((r + i) % 3) * 16} altezza={12} />
               </td>)}
@@ -137,14 +164,17 @@ export function DataTable<R>({ righe, colonne, chiave, ordinamentoIniziale, rowC
               onKeyDown={onRowClick ? (e) => { // A7-05: Invio o Spazio aprono la riga, come `Elenco`
                 if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onRowClick(r); }
               } : undefined}>
+              {selezione && <td className="cx dt-sel">
+                <input type="checkbox" checked={scelti!.has(chiave(r))} onChange={() => toggleRiga(r)} aria-label={'Seleziona ' + chiave(r)} onClick={(e) => e.stopPropagation()} />
+              </td>}
               {colonne.map((c) => <td key={c.key} className={[al(c), c.grow ? 'cresce' : '', c.classe?.(r) ?? ''].join(' ')}>
                 {c.cell ? c.cell(r) : FORMATI[tipo(c)](val(c, r))}
               </td>)}
             </tr>
-          )) : <tr><td colSpan={colonne.length}><div className="vuoto"><b>{emptyText}</b>{emptyHint}</div></td></tr>}
+          )) : <tr><td colSpan={colonne.length + (selezione ? 1 : 0)}><div className="vuoto"><b>{emptyText}</b>{emptyHint}</div></td></tr>}
         </tbody>
         {tutte.length > 0 && primoTotale >= 0 && <tfoot><tr>
-          <td colSpan={Math.max(1, primoTotale)}>{etichettaTotale ?? 'Totale'}</td>
+          <td colSpan={Math.max(1, primoTotale) + (selezione ? 1 : 0)}>{etichettaTotale ?? 'Totale'}</td>
           {colonne.slice(Math.max(1, primoTotale)).map((c) => <td key={c.key} className={al(c)}>
             {c.totale ? FORMATI[tipo(c) === 'testo' ? 'numero' : tipo(c)](totali?.[c.key] ?? tutte.reduce((s, r) => s + (Number(val(c, r)) || 0), 0)) : ''}
           </td>)}
