@@ -71,6 +71,9 @@ export interface RigaLetta {
   sconto: number | null; // sconto di riga in percentuale (es. 10 = 10%); null se assente
   numero_fattura: string | null;
   data_fattura: string | null;
+  /** D-264 §19: codice e nome del cliente letti sulla riga del bollettino (aiutano l'abbinamento). */
+  codice_cliente?: string | null;
+  cliente?: string | null;
   provvigione: number | null;
   quota_pagata: number | null; // % pagata della fattura nel bollettino (es. «% bezahlt»); null se non c'è la colonna
   /** True se la riga è una spesa (trasporto, imballo, «Fracht») e non un articolo: si copia come riga ma non è merce. */
@@ -96,6 +99,11 @@ export interface Letto {
   importo: number | null; // importo_totale letto (imponibile stampato)
   mese: number | null;
   anno: number | null;
+  /** D-264 §19: provvigione del bollettino letta solo in testata (percentuale, totale imponibile, rettifiche, totale dichiarato). */
+  percentuale_provvigione?: number | null;
+  totale_imponibile?: number | null;
+  totale_provvigione?: number | null;
+  rettifiche?: { descrizione: string | null; importo: number | null; pct: number | null }[];
   riferimento_fattura: string | null;
   righe: RigaLetta[];
 }
@@ -296,17 +304,28 @@ function componiLetto(tipo: string | null, mandante_id: bigint | null, m: Map<st
       codice: valore(p + 'codice'), descrizione: valore(p + 'descrizione'),
       quantita, prezzo, importo, sconto: num(valore(p + 'sconto')),
       numero_fattura: valore(p + 'numero_fattura'), data_fattura: dataValida(valore(p + 'data_fattura')), provvigione: num(valore(p + 'provvigione')),
+      codice_cliente: valore(p + 'codice_cliente'), cliente: valore(p + 'cliente'),
       quota_pagata: num(valore(p + 'quota_pagata')),
       spesa: bool(valore(p + 'spesa')),
     };
     if (Object.values(r).every((x) => x == null)) break;
     righe.push(r);
   }
+  // D-264 §19: le rettifiche della testata (descrizione, importo con segno, percentuale propria)
+  const rettifiche: { descrizione: string | null; importo: number | null; pct: number | null }[] = [];
+  for (let i = 0; ; i++) {
+    const p = `rettifiche[${i}].`;
+    const r = { descrizione: valore(p + 'descrizione'), importo: importoLetto(valore(p + 'importo'), { conSegno: true }), pct: num(valore(p + 'pct')) };
+    if (Object.values(r).every((x) => x == null)) break;
+    rettifiche.push(r);
+  }
   return {
     tipo, mandante_id, fornitore: valore('fornitore'),
     numero: valore('numero'), numero_ordine_fornitore: valore('numero_ordine_fornitore'), data: dataValida(valore('data')), codice_cliente: valore('codice_cliente'), cliente: valore('cliente'), cliente_id: valore('cliente_id'), piva_cliente: valore('piva_cliente'), piva_fornitore: valore('piva_fornitore'), indirizzo_spedizione: valore('indirizzo_spedizione'), indirizzo_fatturazione: valore('indirizzo_fatturazione'),
     importo: importoLetto(valore('importo_totale')),
     mese: intero(valore('mese')), anno: intero(valore('anno')), riferimento_fattura: valore('riferimento_fattura'),
+    percentuale_provvigione: num(valore('percentuale_provvigione')), totale_imponibile: importoLetto(valore('totale_imponibile')), totale_provvigione: importoLetto(valore('totale_provvigione')),
+    rettifiche,
     righe,
   };
 }
@@ -1125,7 +1144,17 @@ export async function propostaDocumento(db: Db, l: Letto, contesto: Contesto = {
 /** Codice articolo per il confronto (D-176): spazi via; gli zeri iniziali restano, sono parte del codice. */
 const normalizzaCodice = (c: string) => c.replace(/\s+/g, '');
 
-export async function controlliFissi(db: Db, l: Letto, proposta: Proposta): Promise<Controllo[]> {
+/** D-264 §19: una voce di `documenti_campi` (affidabilità e citazione) per dire se un campo letto è
+ *  fidato. Senza citazione (posizione) o con confidenza sotto la soglia bassa è «inventato»: non entra
+ *  nei calcoli. Senza la voce (letture vecchie o prove) si fida come prima. */
+type MetaCampo = { affidabilita: number | null; posizione: unknown };
+export const campoFidato = (meta: MetaCampo | undefined, sogliaBassa: number): boolean => {
+  if (!meta) return true;
+  if (meta.posizione == null) return false; // nessuna citazione = inventato
+  return meta.affidabilita == null || meta.affidabilita >= sogliaBassa;
+};
+
+export async function controlliFissi(db: Db, l: Letto, proposta: Proposta, campi?: Map<string, MetaCampo>, soglie?: Soglie): Promise<Controllo[]> {
   const out: Controllo[] = [];
   const f = l.mandante_id != null;
 
@@ -1133,6 +1162,46 @@ export async function controlliFissi(db: Db, l: Letto, proposta: Proposta): Prom
     if (f && l.mese != null && l.anno != null
       && await db.bollettini_testata.findFirst({ where: { mandante_id: l.mandante_id!, mese: l.mese, anno: l.anno }, select: { id: true } })) {
       out.push({ codice: 'bollettino', campo: 'mese', testo: 'Bollettino già registrato per questo fornitore e mese', grave: true, gruppo: 'lettura' });
+    }
+    // D-264 §19: anno/mese del bollettino non letti → si usa quello del bollettino abbinato, segnalato
+    if (l.anno == null || l.mese == null) {
+      out.push({ codice: 'anno', campo: l.anno == null ? 'anno' : 'mese', testo: l.anno == null ? 'Anno del bollettino non letto: si usa quello del bollettino abbinato' : 'Mese del bollettino non letto: si usa quello del bollettino abbinato', grave: false, gruppo: 'lettura' });
+    }
+    // D-264 §19: controlli incrociati sulla testata letta (somma righe = totale imponibile, provvigioni = totale)
+    const sommaImponibili = round2(l.righe.reduce((s, r) => s + (r.importo ?? 0), 0));
+    if (l.totale_imponibile != null && Math.abs(sommaImponibili - l.totale_imponibile) >= 0.01) {
+      out.push({ codice: 'totale_imponibile', campo: 'totale_imponibile', testo: `Somma degli imponibili delle righe ${euro(sommaImponibili)} diversa dal totale imponibile ${euro(l.totale_imponibile)}`, grave: true, gruppo: 'lettura' });
+    }
+    const rettifiche = (l.rettifiche ?? []).reduce((s, x) => s + (x.importo ?? 0), 0);
+    if (l.totale_provvigione != null && l.percentuale_provvigione != null) {
+      const base = (l.totale_imponibile ?? sommaImponibili) + rettifiche;
+      const attesa = round2(base * l.percentuale_provvigione / 100);
+      if (Math.abs(attesa - l.totale_provvigione) >= 0.02) {
+        out.push({ codice: 'totale_provvigione', campo: 'totale_provvigione', testo: `(Imponibile ${euro(base)} più rettifiche ${euro(rettifiche)}) × ${l.percentuale_provvigione} % = ${euro(attesa)}, ma il totale dichiarato è ${euro(l.totale_provvigione)}`, grave: true, gruppo: 'lettura' });
+      }
+    }
+    const conProvvigione = l.righe.filter((r) => r.provvigione != null);
+    if (conProvvigione.length && l.totale_provvigione != null) {
+      const somma = round2(l.righe.reduce((s, r) => s + (r.provvigione ?? 0), 0));
+      if (Math.abs(somma - l.totale_provvigione) >= 0.01) {
+        out.push({ codice: 'totale_provvigione', campo: 'righe', testo: `Somma delle provvigioni per riga ${euro(somma)} diversa dal totale dichiarato ${euro(l.totale_provvigione)}`, grave: true, gruppo: 'lettura' });
+      }
+    }
+    // D-264 §19: provenienza — un campo letto senza citazione o con confidenza sotto soglia è inventato,
+    // non entra nei calcoli (il server lo segnala come punto da controllare)
+    if (campi && soglie) {
+      const inventato = (campo: string, presente: boolean) => {
+        if (!presente) return;
+        if (campoFidato(campi.get(campo), soglie.soglia_bassa)) return;
+        out.push({ codice: 'inventato', campo, testo: 'Campo letto senza citazione o con confidenza bassa: non si usa nei calcoli', grave: false, gruppo: 'lettura' });
+      };
+      inventato('percentuale_provvigione', l.percentuale_provvigione != null);
+      inventato('totale_imponibile', l.totale_imponibile != null);
+      inventato('totale_provvigione', l.totale_provvigione != null);
+      inventato('anno', l.anno != null);
+      inventato('mese', l.mese != null);
+      (l.rettifiche ?? []).forEach((_, i) => inventato(`rettifiche[${i}].importo`, (l.rettifiche ?? [])[i].importo != null));
+      l.righe.forEach((r, i) => { inventato(`righe[${i}].importo`, r.importo != null); inventato(`righe[${i}].provvigione`, r.provvigione != null); });
     }
     return out; // gli altri controlli non valgono per il bollettino
   }
@@ -1229,8 +1298,10 @@ export async function valutaLettura(db: Db, documento_id: bigint, soglie?: Sogli
   const s = soglie ?? await soglieLettura(db);
   const l = await lettoDaCampi(db, documento_id);
   const proposta = await propostaDocumento(db, l);
-  const controlli = await controlliFissi(db, l, proposta);
   const campi = await db.documenti_campi.findMany({ where: { documento_id }, orderBy: { id: 'asc' } });
+  // D-264 §19: la mappa per i controlli di provenienza del bollettino (affidabilità e citazione)
+  const mappaCampi = new Map(campi.map((c) => [c.campo, { affidabilita: c.affidabilita == null ? null : Number(c.affidabilita), posizione: c.posizione }]));
+  const controlli = await controlliFissi(db, l, proposta, mappaCampi, s);
 
   const incerti: string[] = [];
   let bassa = false;

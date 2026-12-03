@@ -31,3 +31,4 @@ Il giro browser lo lancio io (orchestratore). Tu: Jest delle parti toccate su `d
   192.168.239.49; niente commit/push; niente lettura intera di `.env`; niente `cd`, `/tmp`, `&`; nessun lavoro in
   background alla fine. DOGMA CLAUDE.md §4 0c.
 - Skill (strumento `skill`): `playwright-best-practices`, `code-review`, `ponytail-review`, `caveman`; caricale davvero.
+- In parallelo gira **p2** (lettura bollettini: `lettore.ts`, `bollettino.ts`, `lettura.ts`, pagina documento): non toccare quei file; nel testo della conferma di `VistaBollettino.tsx` cambia solo quella frase.

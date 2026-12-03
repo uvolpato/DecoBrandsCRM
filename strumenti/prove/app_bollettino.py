@@ -282,14 +282,17 @@ with sync_playwright() as p:
        'tutte decise: la verifica torna attiva')
     pg.click('.barra-decisione button:has-text("Segna come verificato")')
     pg.wait_for_selector('.velo .modale-piede button:has-text("Segna come verificato")')
-    ok('mese diventa chiuso' in testo(pg, '.velo'), 'la conferma spiega che il mese diventa chiuso')
+    ok('si congelano' in testo(pg, '.velo') and 'chiusura per data è solo la liquidazione' in testo(pg, '.velo'),
+       'la conferma spiega che i documenti si congelano, non che il mese si chiude (D-263)')
     ok(pg.locator('.velo .modale-piede button:has-text("Segna come verificato")').is_disabled(), 'verifica: pulsante spento finché non si spunta (D-172)')
     pg.click('.velo .casella-grave input')
     pg.click('.velo .modale-piede button:has-text("Segna come verificato")')
     pg.wait_for_function("document.querySelector('.testa .stato') && document.querySelector('.testa .stato').innerText === 'Verificato'")
     attesa(pg)
-    ok('Bollettino verificato' in testo(pg, '.barra-decisione') and pg.locator('.barra-decisione button').count() == 0,
-       'verificato: pagina in sola lettura, senza pulsanti di chiusura')
+    ok('Bollettino verificato' in testo(pg, '.barra-decisione')
+       and pg.locator('.barra-decisione button:has-text("Segna come")').count() == 0
+       and pg.locator('.barra-decisione button:has-text("Cancella il bollettino")').count() == 1,
+       'verificato: niente pulsanti di chiusura/verifica, resta Cancella il bollettino (D-261)')
     ok(pg.locator('.c-azioni button').count() == 0, 'verificato: nessun pulsante sulle righe')
     pg.screenshot(path=str(USCITA / 'app-bollettino-verificato-1440.png'))
 

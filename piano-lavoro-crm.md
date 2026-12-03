@@ -610,6 +610,11 @@ articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per al
   - **Output:** `ultimaChiusura` (`dati.ts`) legge solo le liquidazioni (per linea), non più i bollettini; usi ricontrollati (`mandanti.ts` percentuali/eccezioni/tipo di provvigione, `clienti.ts` agenzie, `bollettino.ts` commenti) e messaggi aggiornati («dopo la prima liquidazione» al posto di «bollettino verificato o trimestre liquidato»); guida e testi dell'interfaccia aggiornati (il bollettino verificato congela i documenti ma non chiude il mandante). Prove jest: nuovo `chiusura-solo-liquidazioni.spec.ts` (bollettino verificato senza liquidazione → agenzia/percentuali/eccezione ammesse da una data passata), suite esistenti aggiornate dove codificavano la vecchia regola (percentuali, bollettino, clienti, linee-p3/p5b, mandanti-controller) — 0 KO.
   - **Ore:** 6 h — **da approvare** (backend 1 h, frontend/testi 1 h, prove jest 3 h, documentazione 1 h).
 
+#### F7-A45 · Provvigione del bollettino anche solo in testata (percentuale e totale, con rettifiche) (D-264) — 8 h — **da approvare**
+  - **Riferimenti:** §7.7, D-264, F7-A39 (D-258), F7-A40 (D-259)
+  - **Output:** lo schema e il prompt di lettura del bollettino chiedono anche la testata (`percentuale_provvigione`, `totale_imponibile`, `rettifiche` con descrizione/importo/percentuale e `totale_provvigione`) e il codice e il nome del cliente su ogni riga, con la regola anti-invenzione scritta in chiaro; `importaRigheDalPdf` calcola `imponibile × percentuale` per le righe senza provvigione, trasforma ogni rettifica in una riga a sé e riporta la somma al totale dichiarato (l'eventuale differenza di centesimi sulla riga più grande); `controlliFissi` fa i controlli incrociati (somma imponibili = totale imponibile, somma provvigioni = totale, (imponibile + rettifiche) × % = totale) e segnala i campi inventati (senza citazione o confidenza bassa: non entrano nei calcoli); la testata del documento mostra percentuale, totale imponibile, rettifiche e totale provvigione. Prove jest: `bollettino.spec.ts`, `proposta.spec.ts` — suite completa 0 KO.
+  - **Ore:** 8 h — **da approvare** (backend 3 h, frontend 1 h, prove jest 2,5 h, documentazione 1,5 h).
+
 
 ---
 

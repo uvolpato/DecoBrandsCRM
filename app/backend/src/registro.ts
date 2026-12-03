@@ -41,6 +41,7 @@ export const SCHEMI: Record<string, string[]> = {
   'stato.change_state': ['prima', 'dopo'],
   // bollettini (§15.2.5)
   'calcolo.verify': ['bollettino_id', 'periodo', 'importo_riconosciuto', 'importo_calcolato', 'differenza_totale'],
+  'calcolo.arrotonda': ['bollettino_id', 'totale_dichiarato', 'somma', 'differenza', 'riga'], // D-264 §19: centesimo di arrotondamento sulla riga più grande
   'errore.error': ['rotta', 'metodo', 'http_status', 'errore'],
   // documenti (§15.2.4, F2-A3). L'esito `errore` (lettura fallita, §15.2.4) ha tentativi ed errore
   // al posto di dimensione e origine: restano solo le chiavi sempre presenti.

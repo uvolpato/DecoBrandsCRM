@@ -111,6 +111,7 @@ with sync_playwright() as p:
     gp.locator('button:has-text("Prepara i solleciti")').click()
     pg.wait_for_selector('.modale')
     ok(testo(pg, '.modale h2') == 'Solleciti di pagamento', 'si apre la finestra Solleciti di pagamento')
+    pg.wait_for_selector('.solleciti-schede [role=tab]')  # i testi arrivano dal server: si aspetta che le schede siano caricate
     pag = pg.evaluate("async () => (await (await fetch('/api/pagamenti/solleciti')).json())")
     ok(pg.locator('.solleciti-schede [role=tab]').count() == len(pag['per_cliente']), 'una scheda per cliente: %d' % len(pag['per_cliente']))
     primo = pag['voci'][0]['numero']

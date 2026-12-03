@@ -383,6 +383,60 @@ describe('importa righe dal PDF (F7-A7) e bollettino senza righe (D-258)', () =>
   });
 });
 
+describe('provvigione solo in testata (D-264)', () => {
+  let packara: bigint;
+  beforeAll(async () => {
+    packara = (await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Packara SRL' } } } }, attivo: true } })).id;
+  });
+
+  const arrivo = (id: bigint, risultato: Record<string, unknown>) => db.documenti_in_arrivo.create({ data: {
+    origine: 'caricamento', file_nome: 'bollettino-packara.pdf', file_hash: String(id).padStart(64, '0'),
+    file_percorso: 'in_arrivo/2026/20261001/bollettino-packara.pdf', stato: 'da_controllare', tipo: 'bollettino',
+    mandante_id: packara, abbinato_bollettino_id: id,
+    lettura_grezza: { extract_result: risultato },
+  } });
+
+  const righePackara = () => [
+    { numero_fattura: 'PA-750', importo: 750.51 },
+    { numero_fattura: 'PA-378', importo: 378.43 },
+    { numero_fattura: 'PA-858', importo: 858.86 },
+    { numero_fattura: 'PA-696', importo: 696.65 },
+    { numero_fattura: 'PA-103', importo: 103.77 },
+    { numero_fattura: 'PA-667', importo: 667.75 },
+  ];
+
+  it('6 righe senza provvigione + 16 % e rettifica −39 → 6 righe + 1 rettifica, somma 546,72', async () => {
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: packara, mese: 10, anno: 2026 } })).id;
+    await arrivo(id, { righe: righePackara(), percentuale_provvigione: 16, rettifiche: [{ descrizione: 'Colourcards, Costs, Porto', importo: -39, pct: 0 }], totale_provvigione: 546.72 });
+    const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
+    expect(b.righe_fornitore).toBe(7);
+    expect(b.totali.riconosciuto).toBe(546.72);
+    // la riga più grande (858,86) assorbe il centesimo di arrotondamento: 137,42 → 137,43
+    expect(riga(b, 'PA-858').loro.importo).toBe(137.43);
+    // la rettifica è una riga a sé, negativa
+    const rettifica = b.righe.find((x: any) => x.numero === 'Colourcards, Costs, Porto');
+    expect(rettifica).toBeDefined();
+    expect(rettifica.loro.importo).toBe(-6.24);
+  });
+
+  it('per riga (formato attuale) invariato: la provvigione scritta resta quella', async () => {
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: packara, mese: 11, anno: 2026 } })).id;
+    await arrivo(id, { righe: [{ numero_fattura: 'PA-1', importo: 1000, provvigione: 180 }] });
+    const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
+    expect(b.righe_fornitore).toBe(1);
+    expect(riga(b, 'PA-1').loro.importo).toBe(180);
+  });
+
+  it('provvigione per riga senza citazione (inventata) non si usa: vale la testata', async () => {
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: packara, mese: 12, anno: 2026 } })).id;
+    const d = await arrivo(id, { righe: [{ numero_fattura: 'PA-1', importo: 750.51, provvigione: 500 }], percentuale_provvigione: 16 });
+    // la provvigione 500 non è scritta davvero (nessuna citazione): il server non la usa
+    await db.documenti_campi.create({ data: { documento_id: d.id, campo: 'righe[0].provvigione', valore_letto: '500', affidabilita: 0.95, posizione: null } });
+    const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
+    expect(riga(b, 'PA-1').loro.importo).toBe(120.08); // 750,51 × 16 %
+  });
+});
+
 describe('due chiusure insieme (V13, D-36)', () => {
   it('una 200 e una 409: il bollettino si chiude una volta, con un solo evento', async () => {
     const gries = await fornitore('Gries');

@@ -709,6 +709,8 @@ async function dettaglioDocumento(db: DbLetto, id: bigint, ponte: Ponte | null =
       indirizzo_fatturazione: letto.indirizzo_fatturazione,
       fornitore: letto.fornitore, importo: letto.importo,
       mese: letto.mese, anno: letto.anno, riferimento_fattura: letto.riferimento_fattura,
+      percentuale_provvigione: letto.percentuale_provvigione ?? null, totale_imponibile: letto.totale_imponibile ?? null, totale_provvigione: letto.totale_provvigione ?? null,
+      rettifiche: letto.rettifiche ?? [],
     },
     righe: letto.righe.map((r, i) => ({ i, ...r, quota_pagata: r.quota_pagata ?? quotaGrezza(i) })),
     // D-126 §19: i totali del piede della tabella delle righe dal server, non sommati nel browser (V12)
@@ -842,6 +844,10 @@ const TESTATA_CAMPI: Record<string, { campo: string; tipo: 'testo' | 'data' | 'n
   mese: { campo: 'mese', tipo: 'intero' },
   anno: { campo: 'anno', tipo: 'intero' },
   riferimento_fattura: { campo: 'riferimento_fattura', tipo: 'testo' },
+  // D-264 §19: provvigione del bollettino in testata
+  percentuale_provvigione: { campo: 'percentuale_provvigione', tipo: 'numero' },
+  totale_imponibile: { campo: 'totale_imponibile', tipo: 'numero' },
+  totale_provvigione: { campo: 'totale_provvigione', tipo: 'numero' },
 };
 const RIGA_CAMPI: Record<string, 'testo' | 'data' | 'numero'> = {
   codice: 'testo', descrizione: 'testo', quantita: 'numero', prezzo: 'numero', importo: 'numero',

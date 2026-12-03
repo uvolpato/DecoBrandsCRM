@@ -4442,7 +4442,17 @@ riconosciute.</p>
 ancora stato letto, il bollettino si crea lo stesso ma il file <strong>resta in coda</strong> (non «abbinato»): la
 lettura finisce dopo e le righe entrano da sole nel bollettino ancora aperto (<code>importaRigheDalPdf</code>). La
 finestra «Dati letti» distingue <strong>«Non ancora letto»</strong> da <strong>«Letto, nessuna riga trovata»</strong>, così un PDF
-mai letto non sembra «senza righe».
+mai letto non sembra «senza righe».</p>
+<p><em>Perché (D-264):</em> un bollettino può dare la provvigione <strong>solo in testata</strong> (percentuale unica e/o
+totale, con rettifiche di costi/porto) invece che riga per riga (es. Packara: 16 % sul totale). La
+lettura chiede anche percentuale, totale imponibile, rettifiche (descrizione, importo, % propria) e
+totale provvigione dichiarato, più il codice e il nome del cliente su ogni riga quando ci sono;
+all'import ogni riga senza provvigione prende <code>imponibile × percentuale</code> e ogni rettifica diventa una
+riga a sé, con la somma riportata al totale dichiarato (l'eventuale differenza di centesimi va sulla
+riga più grande). Il server non inventa: un campo senza citazione o con confidenza sotto soglia non
+entra nei calcoli e diventa un punto da controllare; i controlli incrociati (somma imponibili = totale
+imponibile, somma provvigioni = totale, (imponibile + rettifiche) × % = totale) che non tornano lasciano
+il documento «da controllare».
 - <strong>Pagina nell'app (F3-A2):</strong> titolo con fornitore e mese, badge, azione proposta in alto e cerniera.
   Il PDF del bollettino, se c'è, sta affiancato a sinistra (<code>GET /api/documenti/&lt;arrivo&gt;/file</code>); sul
   tablet i due pannelli si impilano e la cerniera si impila (vedi i ritocchi F3-A2b). Le decisioni si prendono in una
@@ -10890,6 +10900,14 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <td>Un bollettino verificato chiudeva tutto il mandante fino alla fine del mese: Packara 10/2026 verificato ⇒ tutto Packara chiuso fino al 31/10/2026 ⇒ «Nuova agenzia» dal 01/01/2020 rifiutata e, sul maturato, le fatture vecchie non ancora pagate restavano bloccate. Il bollettino deve vincolare solo ciò che provvige: gli ordini pregressi non chiusi restano negli avvisi e si provvigionano quando il fornitore riconosce le provvigioni (o vanno in contestazione), senza toccare i subagenti.</td>
 <td>Ugo</td>
 <td>§4.2.2, §4.2.6, §5.5, §5.11, §7.4, §7.6, §7.7; <code>app/backend/src/motore/dati.ts</code> (<code>ultimaChiusura</code>), <code>app/backend/src/mandanti.ts</code>, <code>app/backend/src/bollettino.ts</code>, <code>app/backend/test/chiusura-solo-liquidazioni.spec.ts</code>, <code>app/frontend/lib/guida.ts</code></td>
+</tr>
+<tr>
+<td>D-264</td>
+<td>03/12/2026</td>
+<td><strong>Un bollettino può dare la provvigione solo in testata, non per riga.</strong> Lo schema di lettura del bollettino chiede anche la testata: <code>percentuale_provvigione</code>, <code>totale_imponibile</code>, <code>rettifiche</code> (descrizione, importo con segno, percentuale propria) e <code>totale_provvigione</code>, più il codice e il nome del cliente su ogni riga quando ci sono; il prompt dice al modello di non inventare (ogni campo solo se scritto, vietato calcolare, dedurre o completare). All'import (<code>importaRigheDalPdf</code>) una riga senza provvigione prende <code>imponibile × percentuale</code> (arrotondato al centesimo, V12 sul server) e ogni rettifica diventa una riga a sé (stesso calcolo); la somma si riporta esattamente al totale dichiarato, con l'eventuale differenza di centesimi sulla riga più grande. Il server non inventa: un campo senza citazione o con confidenza sotto soglia non entra nei calcoli e diventa un punto «da controllare»; i controlli incrociati (somma imponibili = totale imponibile, somma provvigioni = totale, (imponibile + rettifiche) × % = totale) che non tornano lasciano il documento «da controllare». Se l'anno non è letto si usa quello del bollettino abbinato, segnalato.</td>
+<td>Packara dichiara la provvigione solo in testata (16 % sul totale, con rettifiche di costi/porto): le 6 righe hanno solo l'imponibile, quindi il bollettino si leggeva a 0,00 €. Vale per ogni fornitore che dà la provvigione in testata, non solo per Packara.</td>
+<td>Ugo</td>
+<td>§7.7; <code>app/backend/src/lettura.ts</code>, <code>app/backend/src/proposta.ts</code>, <code>app/backend/src/bollettino.ts</code>, <code>app/backend/src/documenti.ts</code>, <code>app/backend/test/bollettino.spec.ts</code>, <code>app/backend/test/proposta.spec.ts</code>, <code>app/frontend/app/(app)/documenti/[id]/VistaDocumento.tsx</code></td>
 </tr>
 </tbody>
 </table></div>

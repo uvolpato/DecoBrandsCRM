@@ -133,11 +133,15 @@ interface Riga {
   importo: number | null; sconto: number | null; numero_fattura: string | null; data_fattura: string | null; provvigione: number | null;
   spesa?: boolean | null;
 }
+interface Rettifica { descrizione: string | null; importo: number | null; pct: number | null }
 interface Testata {
   tipo: string | null; numero: string | null; data: string | null; mandante_id: string | null;
   numero_ordine_fornitore: string | null;
   codice_cliente: string | null; cliente: string | null; cliente_id: string | null; piva_cliente: string | null; piva_fornitore: string | null; fornitore: string | null; importo: number | null;
   mese: number | null; anno: number | null; riferimento_fattura: string | null;
+  // D-264 §19: provvigione del bollettino in testata
+  percentuale_provvigione: number | null; totale_imponibile: number | null; totale_provvigione: number | null;
+  rettifiche: Rettifica[];
 }
 interface Controllo { codice: string; campo: string; testo: string; grave: boolean; gruppo: 'lettura' | 'confronto' }
 interface Candidato {
@@ -1249,7 +1253,7 @@ interface BozzaRiga {
   sconto: string; numero_fattura: string; data_fattura: string; provvigione: string; spesa: boolean;
 }
 interface Bozza {
-  testata: { tipo: string; numero: string; numero_ordine_fornitore: string; data: string; mandante_id: string; codice_cliente: string; cliente: string; cliente_id: string; piva_cliente: string; piva_fornitore: string; fornitore: string; importo: string; mese: string; anno: string; riferimento_fattura: string };
+  testata: { tipo: string; numero: string; numero_ordine_fornitore: string; data: string; mandante_id: string; codice_cliente: string; cliente: string; cliente_id: string; piva_cliente: string; piva_fornitore: string; fornitore: string; importo: string; mese: string; anno: string; riferimento_fattura: string; percentuale_provvigione: string; totale_imponibile: string; totale_provvigione: string };
   righe: BozzaRiga[];
   note: string; // D-247 §19: nota libera del documento
 }
@@ -1304,6 +1308,9 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
       importo: d.testata.importo == null ? '' : String(d.testata.importo),
       mese: d.testata.mese == null ? '' : String(d.testata.mese), anno: d.testata.anno == null ? '' : String(d.testata.anno),
       riferimento_fattura: d.testata.riferimento_fattura ?? '',
+      percentuale_provvigione: d.testata.percentuale_provvigione == null ? '' : String(d.testata.percentuale_provvigione),
+      totale_imponibile: d.testata.totale_imponibile == null ? '' : String(d.testata.totale_imponibile),
+      totale_provvigione: d.testata.totale_provvigione == null ? '' : String(d.testata.totale_provvigione),
     },
     note: d.note ?? '',
     righe: d.righe.map((r) => ({
@@ -1433,7 +1440,8 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
     setErrore(''); setAttesa(true);
     try {
       const testata = boll
-        ? { tipo: 'bollettino', mandante_id: b.testata.mandante_id || null, fornitore: b.testata.fornitore, mese: b.testata.mese || null, anno: b.testata.anno || null }
+        ? { tipo: 'bollettino', mandante_id: b.testata.mandante_id || null, fornitore: b.testata.fornitore, mese: b.testata.mese || null, anno: b.testata.anno || null,
+            percentuale_provvigione: b.testata.percentuale_provvigione, totale_imponibile: b.testata.totale_imponibile, totale_provvigione: b.testata.totale_provvigione }
         : {
           tipo: b.testata.tipo, numero: b.testata.numero, data: b.testata.data, mandante_id: b.testata.mandante_id || null,
           numero_ordine_fornitore: b.testata.numero_ordine_fornitore,
@@ -1525,7 +1533,8 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
             <PivaSuggerita id={d.id} suggerimenti={d.piva_da_salvare} />
             <h3>Testata</h3>
             {boll ? (
-              <div className="griglia-letti">
+              <>
+                <div className="griglia-letti">
                 {campoSi('mandante_id', 'Mandante',
                   <CampoRicerca entita={entitaMandante} valore={b.testata.mandante_id} onChange={(v) => t('mandante_id', v)} testoIniziale={lettoFornitore} link={(id) => '/mandanti/' + id} />)}
                 {campoSi('fornitore', 'Mandante letto',
@@ -1536,7 +1545,19 @@ function FinestraCorreggi({ d, onChiudi, onSalvato, onRileggi }: { d: Dettaglio;
                   </select>)}
                 {campoSi('anno', 'Anno',
                   <input data-campo="anno" type="number" value={b.testata.anno} onFocus={() => setCampo('anno')} onChange={(e) => t('anno', e.target.value)} />)}
+                {campoSi('percentuale_provvigione', 'Provvigione %',
+                  <input data-campo="percentuale_provvigione" type="number" step="0.01" value={b.testata.percentuale_provvigione} onFocus={() => setCampo('percentuale_provvigione')} onChange={(e) => t('percentuale_provvigione', e.target.value)} />)}
+                {campoSi('totale_imponibile', 'Totale imponibile',
+                  <CampoEuro dataCampo="totale_imponibile" valore={b.testata.totale_imponibile} onFocus={() => setCampo('totale_imponibile')} onChange={(v) => t('totale_imponibile', v)} />)}
+                {campoSi('totale_provvigione', 'Totale provvigione',
+                  <CampoEuro dataCampo="totale_provvigione" valore={b.testata.totale_provvigione} onFocus={() => setCampo('totale_provvigione')} onChange={(v) => t('totale_provvigione', v)} />)}
               </div>
+              {d.testata.rettifiche.length > 0 && (
+                <p className="testo-tenue" style={{ margin: '0 0 10px' }}>
+                  Rettifiche: {d.testata.rettifiche.map((r) => (r.descrizione ?? 'Rettifica') + (r.importo != null ? ' ' + euro(r.importo) : '') + (r.pct != null ? ' (' + r.pct + ' %)' : '')).join(' · ')}
+                </p>
+              )}
+              </>
             ) : (
               <>
                 <div className="riga-letti tipo">

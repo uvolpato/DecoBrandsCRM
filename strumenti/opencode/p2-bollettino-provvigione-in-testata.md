@@ -72,8 +72,7 @@ Non alzare la versione in testa.
 cosa deve fare Ugo (rileggere il documento Packara dopo il rilascio: «Rileggi»).
 
 ## Regole
-- È in corso **rv1-correzioni-1** (parser importi, ordine dei blocchi, `bollettino.ts`, `lettura.ts`, `proposta.ts`):
-  parti **dopo** che è finito (te lo lancio io dopo), quindi rileggi quei file prima di modificarli.
+- **rv1-correzioni-1** è finito (commit fd23d41): rileggi `bollettino.ts`, `lettura.ts`, `proposta.ts` prima di modificarli. In parallelo gira **e2e-correzioni** (prove browser, Oggi, testo conferma del bollettino): non toccare `oggi.ts` né le prove `app_oggi.py`/`app_bollettino.py`.
 - Non lanciare `prepara.sh`, `avvia-fe.sh`, `giro.sh`; mai porte 8001/8002/8012/8071; `decobrands_db` mai; mai
   192.168.239.49; niente chiamate a LlamaCloud; niente commit/push; niente lettura intera di `.env`; niente `cd`,
   `/tmp`, `&`; nessun lavoro in background alla fine. Niente migrazioni salvo indispensabili (scritte, non applicate).

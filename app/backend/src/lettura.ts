@@ -54,6 +54,22 @@ export const SCHEMA_DOCUMENTO = {
     importo_totale: { type: 'number', description: 'Imponibile del documento (netto), senza IVA' },
     mese: { type: 'number', description: 'Mese del bollettino (1–12)' },
     anno: { type: 'number', description: 'Anno del bollettino' },
+    // D-264 §19: provvigione del bollettino anche solo in testata (percentuale unica e/o totale, con rettifiche)
+    percentuale_provvigione: { type: 'number', description: 'Percentuale unica di provvigione del bollettino, se scritta in testata (es. «Commission %», «Provvigione %»: 16 per il 16 %). Solo se scritta.' },
+    totale_imponibile: { type: 'number', description: 'Totale imponibile (netto) del bollettino scritto in testata (es. «Total Amount», «Totale imponibile», «Netto»). Solo se scritto.' },
+    totale_provvigione: { type: 'number', description: 'Totale provvigione dichiarato in testata del bollettino (es. «Total Commission», «Totale provvigione»). Solo se scritto.' },
+    rettifiche: {
+      type: 'array',
+      description: 'Rettifiche di costi/porto scritte in testata del bollettino (es. «Colourcards, Costs, Porto», «Correction»): ciascuna con descrizione, importo (negativo se sottratto) e percentuale propria se scritta. Solo se scritte.',
+      items: {
+        type: 'object',
+        properties: {
+          descrizione: { type: 'string', description: 'Descrizione della rettifica (es. «Colourcards, Costs, Porto») così com’è scritta' },
+          importo: { type: 'number', description: 'Importo della rettifica con il segno (negativo se sottratto dal totale, es. −39)' },
+          pct: { type: 'number', description: 'Percentuale propria della rettifica, solo se scritta accanto (es. 0 per lo 0 %)' },
+        },
+      },
+    },
     riferimento_fattura: { type: 'string', description: 'Per la nota di credito: il numero della fattura stornata' },
     righe: {
       type: 'array',
@@ -69,7 +85,9 @@ export const SCHEMA_DOCUMENTO = {
           sconto: { type: 'number', description: 'Sconto percentuale della riga (es. 10 = 10%). Solo se scritto accanto al prezzo (es. «Rabatt», «Sonderrabatt»); altrimenti lascia il campo vuoto' },
           numero_fattura: { type: 'string', description: 'Per il bollettino: numero della fattura del mese' },
           data_fattura: { type: 'string', description: 'Per il bollettino: data della fattura in formato AAAA-MM-GG' },
-          provvigione: { type: 'number', description: 'Per il bollettino: provvigione riconosciuta per la fattura' },
+          codice_cliente: { type: 'string', description: 'Per il bollettino: codice del cliente scritto sulla riga (es. «870112»). Solo se scritto.' },
+          cliente: { type: 'string', description: 'Per il bollettino: nome del cliente scritto sulla riga (es. «L’arcobaleno Di Del Nista»). Solo se scritto.' },
+          provvigione: { type: 'number', description: 'Per il bollettino: provvigione riconosciuta per la fattura. Solo se scritta sulla riga.' },
           quota_pagata: { type: 'number', description: 'Per il bollettino: quota pagata della fattura in percentuale (es. 96,43 = 96,43 %), se c\'è una colonna che la indica (es. «% bezahlt»); altrimenti lascia il campo vuoto' },
           spesa: { type: 'boolean', description: 'True solo per le righe che non sono articoli ma spese (trasporto, imballo, «Fracht», «Porto», «Versand») o che hanno il codice come testo; per gli articoli normali lascia il campo vuoto' },
         },
@@ -81,6 +99,7 @@ export const SCHEMA_DOCUMENTO = {
 
 export const PROMPT_DOCUMENTO = [
   'Leggi il documento e compila solo i campi che ci sono davvero: non inventare e non ripetere valori.',
+  'Non inventare MAI un valore: ogni campo si compila SOLO se è scritto nel documento. Se un campo non c’è o non è leggibile, lascialo vuoto. È vietato calcolare, dedurre, completare o copiare da un’altra riga: niente provvigione = imponibile × percentuale, niente anni indovinati, niente date ricostruite.',
   'Le date vanno in formato AAAA-MM-GG.',
   'Gli importi sono numeri con il punto decimale e senza separatori delle migliaia.',
   'L’importo totale è l’imponibile (netto) senza IVA: se il documento mostra anche il totale con IVA, prendi il netto.',
@@ -98,7 +117,8 @@ export const PROMPT_DOCUMENTO = [
   'La partita IVA del fornitore (piva_fornitore) è quella di chi vende la merce: se non è scritta, lascia il campo vuoto.',
   'L’indirizzo di spedizione (indirizzo_spedizione) è dove si consegna la merce (via, CAP, città, provincia): se non è scritto, lascia il campo vuoto.',
   'L’indirizzo di fatturazione (indirizzo_fatturazione) è la sede legale o di fatturazione dell’intestatario: se non è scritto, lascia il campo vuoto.',
-  'Per il bollettino compila mese e anno; le sue righe sono le fatture del mese: numero_fattura, data_fattura, importo (imponibile), provvigione e, se c\'è una colonna con la quota pagata (es. «% bezahlt»), quota_pagata come percentuale (es. 96,43 per il 96,43 %), non gli articoli.',
+  'Per il bollettino compila mese e anno; le sue righe sono le fatture del mese: numero_fattura, data_fattura, importo (imponibile), provvigione (solo se scritta sulla riga) e, se c\'è una colonna con la quota pagata (es. «% bezahlt»), quota_pagata come percentuale (es. 96,43 per il 96,43 %), non gli articoli. Sulla riga leggi anche il codice e il nome del cliente, se ci sono.',
+  'Per il bollettino leggi anche la testata: la percentuale unica di provvigione (es. «Commission %»), il totale imponibile (es. «Total Amount»), le rettifiche di costi/porto (descrizione, importo con segno, percentuale propria, es. «Colourcards, Costs, Porto −39») e il totale provvigione dichiarato (es. «Total Commission»). Solo se scritti.',
   'Per la nota di credito compila riferimento_fattura con il numero della fattura stornata.',
   'Il numero d’ordine del fornitore (numero_ordine_fornitore) è il numero d’ordine a cui si riferisce il documento: nell’ordine è il numero dell’ordine stesso; nella proforma, conferma, fattura e nota di credito è il numero d’ordine stampato accanto a diciture come «Auftrag», «Order», «Bestellung», «Ordine n.», «Ihre Bestellung», «Rif. ordine». Se il documento non cita un numero d’ordine, lascia il campo vuoto.',
 ].join(' ');

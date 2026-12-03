@@ -12,7 +12,7 @@ import { PrismaService } from '../src/prisma.service';
 import { IntegraService } from '../src/integra';
 import {
   controlliFissi, filtroDalTipo, lettoDaCampi, normalizzaNome, propostaDocumento, riconosciCliente, risolviMandante, valutaLettura,
-  type Contesto, type Letto, type RigaIntegra, type RigaLetta, type RigaStorico, type Soglie,
+  type Contesto, type Letto, type Proposta, type RigaIntegra, type RigaLetta, type RigaStorico, type Soglie,
 } from '../src/proposta';
 import { svuota } from './svuota';
 import { creaSubagente } from './subagente-prova';
@@ -578,6 +578,50 @@ describe('valutaLettura', () => {
     const val = await valutaLettura(db, r.id, SOGLIE);
     expect(val.campi).toContain('numero');
     expect(val.livello).toBe('da_controllare'); // non bassa
+  });
+});
+
+describe('controlli incrociati del bollettino (D-264)', () => {
+  const proposta = {} as Proposta;
+  const righePackara = () => [
+    R({ numero_fattura: 'PA-750', importo: 750.51 }),
+    R({ numero_fattura: 'PA-378', importo: 378.43 }),
+    R({ numero_fattura: 'PA-858', importo: 858.86 }),
+    R({ numero_fattura: 'PA-696', importo: 696.65 }),
+    R({ numero_fattura: 'PA-103', importo: 103.77 }),
+    R({ numero_fattura: 'PA-667', importo: 667.75 }),
+  ];
+  const testata = () => ({ percentuale_provvigione: 16, totale_imponibile: 3455.97, totale_provvigione: 546.72, rettifiche: [{ descrizione: 'Porto', importo: -39, pct: 0 }] });
+
+  it('testata coerente (Packara): nessun controllo', async () => {
+    const l = L({ tipo: 'bollettino', mese: 10, anno: 2026, righe: righePackara(), ...testata() });
+    expect(await controlliFissi(db, l, proposta)).toEqual([]);
+  });
+
+  it('totale dichiarato diverso dal calcolato → da controllare', async () => {
+    const l = L({ tipo: 'bollettino', mese: 10, anno: 2026, righe: righePackara(), ...testata(), totale_provvigione: 600 });
+    const c = await controlliFissi(db, l, proposta);
+    expect(c.some((x) => x.codice === 'totale_provvigione')).toBe(true);
+  });
+
+  it('anno mancante → segnalato', async () => {
+    const l = L({ tipo: 'bollettino', righe: righePackara(), mese: 10, anno: null });
+    const c = await controlliFissi(db, l, proposta);
+    expect(c.some((x) => x.codice === 'anno')).toBe(true);
+  });
+
+  it('campo senza citazione (inventato) → da controllare, non entra nei calcoli', async () => {
+    const campi: [string, string | null, number | null][] = [
+      ['tipo', 'bollettino', 0.98],
+      ['mese', '10', 0.98],
+      ['anno', '2026', 0.98],
+      ['righe[0].numero_fattura', 'PA-750', 0.98],
+      ['righe[0].importo', '750.51', 0.98],
+      ['righe[0].provvigione', '120', 0.98], // nessuna citazione: inventata
+    ];
+    const r = await creaArrivo({ tipo: 'bollettino', mandante_id: gries.id, campi });
+    const val = await valutaLettura(db, r.id, SOGLIE);
+    expect(val.controlli.some((c) => c.codice === 'inventato' && c.campo === 'righe[0].provvigione')).toBe(true);
   });
 });
 
