@@ -22,7 +22,7 @@ import { aggiornaPratica } from './pratiche';
 import { cerca, importa, TEMPO_AUTO_MS } from './anagrafica-integra';
 import { IntegraService } from './integra';
 import { cercaLegame } from './storico';
-import { type ClienteConCorrente, annullataPerOrdine, candidatiDoppio, controlliFissi, esitoCodiceCliente, fattoreSconto, filtroDalTipo, lettoDaCampi, mancaAgenziaRighe, mancaRappresentanzaRighe, normalizzaNome, normalizzaPiva, propostaDocumento, ricordaAlias, riconosciClienteDai, risolviMandante, ruoloConferma, soglieLettura, STATI_PRATICHE, superatiConferma, valutaLettura, type Contesto as ContestoProposta, type FiltroPratiche, type Letto, type RigaStorico } from './proposta';
+import { type ClienteConCorrente, annullataPerOrdine, candidatiDoppio, controlliFissi, esitoCodiceCliente, fattoreSconto, filtroDalTipo, importoLetto, lettoDaCampi, mancaAgenziaRighe, mancaRappresentanzaRighe, normalizzaNome, normalizzaPiva, propostaDocumento, ricordaAlias, riconosciClienteDai, risolviMandante, ruoloConferma, soglieLettura, STATI_PRATICHE, superatiConferma, valutaLettura, type Contesto as ContestoProposta, type FiltroPratiche, type Letto, type RigaStorico } from './proposta';
 import { PrismaService } from './prisma.service';
 import { pivaDivisa } from './soggetti';
 import { scriviCodiceCliente } from './codici-fornitore';
@@ -996,7 +996,7 @@ export class DocumentiController {
         numero: r.numero, numero_ordine_fornitore: r.numero_ordine_fornitore, data: r.data, mandante_id: r.mandante_id != null ? String(r.mandante_id) : null,
         fornitore: r.fornitore, codice_cliente: r.codice_cliente, cliente: r.cliente,
         cliente_id: r.cliente_id,
-        importo: r.importo == null ? null : Number(r.importo), livello: r.livello, stato: r.stato,
+        importo: r.importo == null ? null : importoLetto(r.importo), livello: r.livello, stato: r.stato,
         ricevuto_il: r.ricevuto_il.toISOString(), letto_il: r.letto_il?.toISOString() ?? null,
         // D-248 §19: chi ha caricato; «Email» lo mostra il frontend quando origine è email (caricato_da_id NULL)
         origine: r.origine, caricato_da: r.caricato_da_id != null ? { id: String(r.caricato_da_id), nome: r.caricato_da_nome ?? '' } : null,

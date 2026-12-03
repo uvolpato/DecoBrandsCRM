@@ -38,6 +38,7 @@ async function entra(utente: string) {
     get: (p: string) => agente.get('/api' + p),
     post: (p: string, b: object = {}) => agente.post('/api' + p).set('x-csrf-token', csrf).send(b),
     put: (p: string, b: object) => agente.put('/api' + p).set('x-csrf-token', csrf).send(b),
+    del: (p: string, b: object = {}) => agente.delete('/api' + p).set('x-csrf-token', csrf).send(b),
   };
 }
 let op: Awaited<ReturnType<typeof entra>>;
@@ -321,11 +322,50 @@ describe('contestazione (Ing\'s agosto)', () => {
   });
 });
 
+describe('importa righe dal PDF (F7-A7) e bollettino senza righe (D-258)', () => {
+  let gries: bigint;
+  beforeAll(async () => { gries = await fornitore('Gries'); });
+
+  const arrivoCon = async (id: bigint, righe: any[]) =>
+    db.documenti_in_arrivo.create({ data: {
+      origine: 'caricamento', file_nome: 'bollettino.pdf', file_hash: String(id).padStart(64, '0'), file_percorso: 'in_arrivo/2026/20260901/bollettino.pdf',
+      stato: 'da_controllare', tipo: 'bollettino', mandante_id: gries, abbinato_bollettino_id: id,
+      lettura_grezza: { extract_result: { righe } },
+    } });
+
+  it('importa le righe: formato italiano, riga senza documento visibile, totali dalla somma delle righe', async () => {
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: gries, mese: 9, anno: 2026 } })).id;
+    await arrivoCon(id, [
+      { numero_fattura: 'F-2026-0862', data_fattura: '2026-06-12', importo: '1.234,56', provvigione: '123,46' },
+      { numero_fattura: 'F-9999', data_fattura: '2026-09-10', importo: 1000, provvigione: 180 },
+    ]);
+    const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
+    expect(b.righe_fornitore).toBe(2);
+    // D-258 §19: importi in formato italiano (1.234,56 → 1234.56; 123,46 → 123.46)
+    const italiana = b.righe.find((x: any) => x.numero === 'F-2026-0862');
+    expect(italiana.loro).toMatchObject({ imponibile: 1234.56, importo: 123.46 });
+    // riga senza documento: resta visibile come sconosciuta, con l'importo del fornitore (non si perde)
+    const sconosciuta = b.righe.find((x: any) => x.numero === 'F-9999');
+    expect(sconosciuta).toMatchObject({ categoria: 'sconosciuta', loro: { importo: 180 } });
+    // il totale del fornitore è la somma delle sue righe
+    expect(b.totali.riconosciuto).toBe(303.46);
+    expect(b.badge).toBe('da_verificare');
+  });
+
+  it('importare di nuovo: 409 (le righe ci sono già)', async () => {
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: gries, mese: 12, anno: 2026 } })).id;
+    await arrivoCon(id, [{ numero_fattura: 'F-9999', data_fattura: '2026-09-10', importo: 1000, provvigione: 180 }]);
+    await op.post(`/bollettini/${id}/righe/importa`).expect(200);
+    await op.post(`/bollettini/${id}/righe/importa`).expect(409);
+  });
+});
+
 describe('due chiusure insieme (V13, D-36)', () => {
   it('una 200 e una 409: il bollettino si chiude una volta, con un solo evento', async () => {
     const gries = await fornitore('Gries');
-    // ottobre 2026: nessuna riga e nessun documento, si chiude senza decisioni (i bollettini del seed restano 7)
+    // D-258 §19: un bollettino senza righe non si verifica; qui una riga sconosciuta già accettata lo rende chiudibile
     const id = (await db.bollettini_testata.create({ data: { mandante_id: gries, mese: 10, anno: 2026 } })).id;
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'X-2026-01', importo_riconosciuto: 10, decisione: 'accettato', deciso_il: new Date() } });
     const esiti = await Promise.allSettled([
       op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }),
       op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }),
@@ -334,5 +374,136 @@ describe('due chiusure insieme (V13, D-36)', () => {
     expect(stati).toEqual([200, 409]);
     expect((await db.bollettini_testata.findUniqueOrThrow({ where: { id } })).stato).toBe('verificato');
     expect(await eventi('stato.change_state', id)).toBe(1);
+  });
+
+  it('un bollettino senza righe non si verifica (D-258): 409 e stato chiaro «righe non lette»', async () => {
+    const gries = await fornitore('Gries');
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: gries, mese: 11, anno: 2026 } })).id;
+    const b = (await op.get(`/bollettini/${id}`).expect(200)).body;
+    expect([b.badge, b.azione.tipo, b.totali.riconosciuto, b.totali.calcolato, b.totali.differenza]).toEqual(['da_verificare', 'importa', 0, 0, 0]);
+    await op.put(`/bollettini/${id}/stato`, { stato: 'verificato' }).expect(409);
+    expect((await db.bollettini_testata.findUniqueOrThrow({ where: { id } })).stato).toBe('da_verificare');
+  });
+});
+
+describe('cancellazione del bollettino (D-261)', () => {
+  let ammi: Awaited<ReturnType<typeof entra>>;
+  let gasper: bigint;
+  beforeAll(async () => {
+    await db.utenti.create({ data: {
+      username: 'ammi-boll', email: 'ammi-boll' + DOMINIO, nome: 'Amministratore', ruolo: 'amministratore',
+      aree: { create: [{ area: 'provvigioni', livello: 'responsabile' }] },
+      password_hash: await cifra(PW), deve_cambiare_password: false,
+    } });
+    ammi = await entra('ammi-boll');
+    gasper = await fornitore('Gasper');
+  });
+
+  const crea = (mese: number) => db.bollettini_testata.create({ data: { mandante_id: gasper, mese, anno: 2026 } });
+  const arrivo = (id: bigint, righe: unknown[] = []) => db.documenti_in_arrivo.create({ data: {
+    origine: 'caricamento', file_nome: 'bollettino-' + id + '.pdf', file_hash: 'c' + String(id).padStart(63, '0'),
+    file_percorso: 'in_arrivo/2026/20261001/bollettino-' + id + '.pdf', stato: 'abbinato', tipo: 'bollettino',
+    mandante_id: gasper, abbinato_bollettino_id: id,
+    lettura_grezza: righe.length ? { extract_result: { righe } } : null,
+  } });
+
+  it('permessi: operatore, lettore e responsabile dati 403; motivo mancante o vuoto 400; inesistente 404', async () => {
+    const { id } = await crea(9);
+    await op.del(`/bollettini/${id}`, { motivo: 'x' }).expect(403); // operatore, non amministratore
+    await lett.del(`/bollettini/${id}`, { motivo: 'x' }).expect(403); // lettore, senza provvigioni.modifica
+    await dati.del(`/bollettini/${id}`, { motivo: 'x' }).expect(403); // responsabile dei dati, senza area provvigioni
+    await ammi.del(`/bollettini/${id}`).expect(400); // motivo mancante
+    await ammi.del(`/bollettini/${id}`, { motivo: '   ' }).expect(400); // motivo vuoto
+    await ammi.del('/bollettini/999999', { motivo: 'x' }).expect(404);
+    expect(await db.bollettini_testata.findUnique({ where: { id } })).not.toBeNull();
+  });
+
+  it('da verificare: righe, attese e testata via; il PDF torna «da controllare»; evento di registro', async () => {
+    const { id } = await crea(10);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'Z-2026-99', importo_riconosciuto: 50 } });
+    await db.bollettini_attese.create({ data: { testata_id: id, documento_id: await documento('F-2026-0933'), decisione: 'attendere' } });
+    const doc = await arrivo(id);
+    await ammi.del(`/bollettini/${id}`, { motivo: 'letto male' }).expect(204);
+    expect(await db.bollettini_testata.findUnique({ where: { id } })).toBeNull();
+    expect(await db.bollettini_righe.count({ where: { testata_id: id } })).toBe(0);
+    expect(await db.bollettini_attese.count({ where: { testata_id: id } })).toBe(0);
+    // il PDF non si cancella: torna «da controllare», staccato dal bollettino
+    const dopo = await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } });
+    expect([dopo.stato, dopo.abbinato_bollettino_id]).toEqual(['da_controllare', null]);
+    const ev = await db.registro.findFirst({ where: { codice: 'crud.delete', entita: 'bollettino', entita_id: id } });
+    expect(ev).not.toBeNull();
+    expect(ev!.dettaglio).toMatchObject({ motivo: 'letto male', stato: 'da_verificare', numero_righe: 1, mese: 10, anno: 2026, linea: 'rappresentanza' });
+    expect((ev!.dettaglio as { importo_riconosciuto: number }).importo_riconosciuto).toBe(50);
+  });
+
+  it('verificato: si cancella e la chiusura del mandante torna indietro da sola (ultimaChiusura)', async () => {
+    const { id } = await crea(11);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'Z-2026-11', importo_riconosciuto: 50, decisione: 'accettato', deciso_il: new Date() } });
+    const prima = await ultimaChiusura(db, gasper);
+    await ammi.put(`/bollettini/${id}/stato`, { stato: 'verificato' }).expect(200);
+    expect(await ultimaChiusura(db, gasper)).toBe('2026-11-30');
+    await ammi.del(`/bollettini/${id}`, { motivo: 'chiuso per errore' }).expect(204);
+    expect(await ultimaChiusura(db, gasper)).toBe(prima); // è calcolata dai bollettini rimasti
+  });
+
+  it('contestato: si cancella', async () => {
+    const { id } = await crea(12);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'Z-2026-12', importo_riconosciuto: 50, decisione: 'contestato', decisione_motivo: 'non ci risulta', deciso_il: new Date() } });
+    await ammi.put(`/bollettini/${id}/stato`, { stato: 'contestato' }).expect(200);
+    await ammi.del(`/bollettini/${id}`, { motivo: 'bollettino sbagliato' }).expect(204);
+    expect(await db.bollettini_testata.findUnique({ where: { id } })).toBeNull();
+  });
+
+  it('verificato con riga abbinata: i documenti congelati tornano liberi alla cancellazione (D-261)', async () => {
+    const did = await documento('F-2026-0933'); // fattura di Gasper non in altri bollettini
+    const { id } = await crea(3);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'F-2026-0933', importo_riconosciuto: 0, documento_id: did, decisione: 'accettato', deciso_il: new Date() } });
+    await ammi.put(`/bollettini/${id}/stato`, { stato: 'verificato' }).expect(200);
+    expect((await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: did } })).congelato_il).not.toBeNull();
+    await ammi.del(`/bollettini/${id}`, { motivo: 'chiuso per errore' }).expect(204);
+    expect((await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: did } })).congelato_il).toBeNull();
+    const ev = await db.registro.findFirst({ where: { codice: 'crud.delete', entita: 'bollettino', entita_id: id } });
+    expect(ev!.dettaglio).toMatchObject({ documenti_scongelati: 1 });
+  });
+
+  it('documento in una liquidazione chiusa: resta congelato (non si scongela)', async () => {
+    const did = await documento('NC-2026-007');
+    const { id } = await crea(4);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'NC-2026-007', importo_riconosciuto: 0, documento_id: did } });
+    const liq = await db.liquidazioni.create({ data: { linea: 'rappresentanza', anno: 2025, trimestre: 3, totali: {} } });
+    await db.ordini_fornitore_documenti.update({ where: { id: did }, data: { congelato_il: new Date(), liquidazione_id: liq.id } });
+    await ammi.del(`/bollettini/${id}`, { motivo: 'x' }).expect(204);
+    expect((await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: did } })).congelato_il).not.toBeNull();
+    const ev = await db.registro.findFirst({ where: { codice: 'crud.delete', entita: 'bollettino', entita_id: id } });
+    expect(ev!.dettaglio).toMatchObject({ documenti_scongelati: 0 });
+  });
+
+  it('dopo la cancellazione la riverifica ricalcola il documento (valori nuovi)', async () => {
+    const did = await documento('F-2026-0933'); // già scongelata dal primo test
+    const { id } = await crea(5);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'F-2026-0933', importo_riconosciuto: 0, documento_id: did, decisione: 'accettato', deciso_il: new Date() } });
+    await ammi.put(`/bollettini/${id}/stato`, { stato: 'verificato' }).expect(200);
+    expect((await db.ordini_fornitore_documenti.findUniqueOrThrow({ where: { id: did } })).calcolo).not.toBeNull();
+  });
+
+  it('riga già in una liquidazione chiusa: 409 e niente cambia', async () => {
+    const liq = await db.liquidazioni.create({ data: { linea: 'rappresentanza', anno: 2025, trimestre: 4, totali: {} } });
+    const { id } = await crea(1);
+    await db.bollettini_righe.create({ data: { testata_id: id, fattura_numero: 'S-2026-01', tipo_riga: 'storno', importo_riconosciuto: 10, liquidazione_id: liq.id } });
+    const r = await ammi.del(`/bollettini/${id}`, { motivo: 'x' }).expect(409);
+    expect(r.body.message).toContain('liquidazione');
+    expect(await db.bollettini_testata.findUnique({ where: { id } })).not.toBeNull();
+    expect(await db.bollettini_righe.count({ where: { testata_id: id } })).toBe(1);
+  });
+
+  it('ricarica dello stesso PDF dopo la cancellazione: nuovo bollettino con le righe importate', async () => {
+    const { id } = await crea(2);
+    const doc = await arrivo(id, [{ numero_fattura: 'F-2026-0862', data_fattura: '2026-06-12', importo: '1.234,56', provvigione: '123,46' }]);
+    await ammi.del(`/bollettini/${id}`, { motivo: 'da ricaricare' }).expect(204);
+    // il PDF è tornato fra i documenti da controllare: si riabbina al bollettino del mese (che si ricrea)
+    const nuovo = (await ammi.post('/bollettini', { mandante_id: Number(gasper), anno: 2026, mese: 2, arrivo_id: Number(doc.id) }).expect(201)).body;
+    const b = (await ammi.get(`/bollettini/${nuovo.id}`).expect(200)).body;
+    expect(b.righe_fornitore).toBe(1);
+    expect((await db.documenti_in_arrivo.findUniqueOrThrow({ where: { id: doc.id } })).stato).toBe('abbinato');
   });
 });

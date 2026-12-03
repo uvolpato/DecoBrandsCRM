@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Put, Req } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
@@ -44,6 +44,9 @@ class Chiusura {
   @IsOptional() @IsString() @MaxLength(2000) note?: string | null;
   @IsOptional() @IsIn(LINEE) linea?: Linea; // D-226 §19: si ricontrolla contro la linea del bollettino (mai dal browser)
 }
+class Cancella {
+  @IsString() @MaxLength(2000) motivo!: string; // obbligatorio (D-261 §19): resta nel registro
+}
 
 /** Riconciliazione del bollettino nella forma delle pagine; esportata per la prova di coerenza con caricaDati. */
 export function riconciliazione(S: Dati, id: string) {
@@ -58,16 +61,19 @@ export function riconciliazione(S: Dati, id: string) {
   // D-119 §19: le correzioni di un bollettino contestato arrivano nel bollettino del mese dopo
   // (non si riapre né si sostituisce il mese contestato, D-56: uno per fornitore e mese)
   const meseDopo = b.mese === 12 ? { mese: 1, anno: b.anno + 1 } : { mese: b.mese + 1, anno: b.anno };
+  // D-258 §19: un bollettino senza righe del fornitore è «righe non lette», non «Quadra» (mai 0 = 0 per dati mancanti)
+  const senzaRighe = b.righe.length === 0;
   const azione = !aperto
     ? { tipo: 'chiuso', testo: b.stato === 'verificato' ? 'Bollettino verificato. Le provvigioni riconosciute sono acquisite.' : `Bollettino contestato: le correzioni del fornitore arrivano nel bollettino di ${MESI[meseDopo.mese - 1]} ${meseDopo.anno}.` }
-    : r.aperte ? { tipo: 'decidi', testo: `${n(r.aperte, 'riga da decidere', 'righe da decidere')} prima di chiudere il bollettino.` }
-      : contestate ? { tipo: 'contesta', testo: `${n(contestate, 'riga da contestare', 'righe da contestare')} a ${f.nome}.` }
-        : { tipo: 'verifica', testo: 'Tutte le righe sono quadrate o decise.' };
+    : senzaRighe ? { tipo: 'importa', testo: 'Nessuna riga letta dal PDF: importa le righe prima di chiudere il bollettino.' }
+      : r.aperte ? { tipo: 'decidi', testo: `${n(r.aperte, 'riga da decidere', 'righe da decidere')} prima di chiudere il bollettino.` }
+        : contestate ? { tipo: 'contesta', testo: `${n(contestate, 'riga da contestare', 'righe da contestare')} a ${f.nome}.` }
+          : { tipo: 'verifica', testo: 'Tutte le righe sono quadrate o decise.' };
   return {
     id: b.id, mandante_id: b.mandante_id, fornitore: f.nome, maturazione: f.maturazione, mese: b.mese, anno: b.anno,
     linea: b.linea, // D-226 §19: in testata in sola lettura (il bollettino è di una linea sola)
     stato: b.stato, // da_verificare | verificato | contestato
-    badge: aperto ? (r.aperte ? 'da_verificare' : 'pronto') : b.stato,
+    badge: aperto ? ((r.aperte || senzaRighe) ? 'da_verificare' : 'pronto') : b.stato,
     ricevuto: b.ricevuto, chiuso_il: b.chiuso_il, modificabile: aperto,
     // le righe vere del bollettino (dal PDF o inserite), non quelle del confronto: servono a sapere se
     // l'import dal PDF è ancora da fare (F7-A7, V12)
@@ -124,22 +130,37 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
   if (!Array.isArray(lette)) return 0;
   const entro = new Date(Date.UTC(t.anno, t.mese, 0)).toISOString().slice(0, 10); // fine del mese del bollettino
   const numeroLetto = (v: unknown) => {
-    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim().replace(',', '.')) : NaN;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v !== 'string') return null;
+    const s = v.trim();
+    // 1234.56 e 1234,56; con la virgola decimale i punti sono migliaia (1.234,56 → 1234.56)
+    const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s);
     return Number.isFinite(n) ? n : null;
   };
+  // D-259 §19: il numero letto dal PDF può differire da quello salvato (spazi, punti, barre, maiuscole):
+  // si confronta normalizzato, solo lettere e cifre, su tutte le fatture del mandante.
+  const normalizzaNumero = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+  const fatture = await tx.ordini_fornitore_documenti.findMany({
+    where: { tipo: 'fattura', testata: { mandante_id: t.mandante_id } },
+    select: { id: true, data: true, numero: true, importo: true, testata: { select: { cliente_id: true } } },
+    orderBy: { data: 'desc' },
+  });
   const dati: Prisma.bollettini_righeCreateManyInput[] = [];
   for (const x of lette as Record<string, unknown>[]) {
     const numero = typeof x.numero_fattura === 'string' ? x.numero_fattura.trim() : '';
     const dataF = typeof x.data_fattura === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.data_fattura.trim()) ? x.data_fattura.trim() : null;
     const imponibile = numeroLetto(x.importo), provvigione = numeroLetto(x.provvigione), quota = numeroLetto(x.quota_pagata);
-    // documento del fornitore: quello con la stessa data, altrimenti il più recente entro la fine del mese
-    const candidati = numero ? await tx.ordini_fornitore_documenti.findMany({
-      where: { tipo: 'fattura', numero, testata: { mandante_id: t.mandante_id } },
-      select: { id: true, data: true, testata: { select: { cliente_id: true } } },
-      orderBy: { data: 'desc' },
-    }) : [];
+    // documento del fornitore: numero esatto, poi normalizzato (D-259 §19); con più candidati quello con
+    // la stessa data, poi con lo stesso importo, altrimenti il più recente entro la fine del mese
+    // (limite superiore, nessun limite inferiore sul mese: la fattura può essere di mesi prima).
+    const esatti = numero ? fatture.filter((c) => c.numero === numero) : [];
+    const norm = normalizzaNumero(numero);
+    const candidati = esatti.length ? esatti : (numero ? fatture.filter((c) => normalizzaNumero(c.numero) === norm) : []);
     const doc = candidati.length === 1 ? candidati[0]
-      : candidati.find((c) => dataF && iso(c.data) === dataF) ?? candidati.find((c) => iso(c.data) <= entro) ?? null;
+      : candidati.find((c) => dataF && iso(c.data) === dataF)
+        ?? candidati.find((c) => imponibile != null && Math.abs(Number(c.importo) - imponibile) < 0.005)
+        ?? candidati.find((c) => iso(c.data) <= entro)
+        ?? null;
     dati.push({
       testata_id: bollettinoId, tipo_riga: 'provvigione',
       fattura_numero: numero, fattura_data: dataF ? new Date(dataF) : null,
@@ -383,6 +404,8 @@ export class BollettinoController {
       const { S, b, r } = await blocca(tx, BigInt(id));
       // D-226 §19: la linea si legge dal bollettino, mai dal browser (V12)
       if (c.linea !== undefined && c.linea !== b.linea) throw new BadRequestException('La linea non corrisponde a quella del bollettino');
+      // D-258 §19: senza righe del fornitore non si verifica (0 = 0 per dati mancanti): prima si importano le righe dal PDF
+      if (!b.righe.length) throw new ConflictException('Il bollettino non ha righe: importa le righe dal PDF prima di verificarlo');
       await anomalieAnnullate(tx, S, b, r); // D-207: chiude o apre l'anomalia «pratica annullata»
       const contestate = r.righe.filter((x) => x.decisione?.esito === 'contestato').length;
       if (r.aperte) throw new ConflictException(`Ci sono ${r.aperte} righe da decidere prima di chiudere il bollettino`);
@@ -433,5 +456,75 @@ export class BollettinoController {
     }, { timeout: 30_000 }); // A3-08
     const dettaglio = await this.dettaglio(id);
     return registroId ? { ...dettaglio, registro_id: registroId } : dettaglio;
+  }
+
+  /** Cancellazione del bollettino (D-261 §19): in ogni stato, purché nessuna riga sia in una liquidazione
+   *  chiusa (il subagente l'ha già incassata). Solo amministratore e superutente. In una transazione (V13):
+   *  cancella righe, attese e testata; i documenti arrivati (PDF) tornano «da controllare» (staccati, non
+   *  cancellati: si riabbinano o si sostituiscono); un evento nel registro. Il periodo chiuso del mandante
+   *  (ultimaChiusura, D-51) torna indietro da solo: è calcolato dai bollettini rimasti. */
+  @Delete(':id')
+  @HttpCode(204)
+  @Richiede('provvigioni.modifica')
+  async cancella(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() c: Cancella) {
+    const ruolo = req.utente?.ruolo;
+    if (ruolo !== 'amministratore' && ruolo !== 'superutente') throw new ForbiddenException('La cancellazione di un bollettino è dell’amministratore');
+    const motivo = c.motivo?.trim();
+    if (!motivo) throw new BadRequestException('Scrivi il motivo: resterà nel registro');
+    const ctx = contesto(req);
+    await this.db.$transaction(async (tx) => {
+      const t = await tx.bollettini_testata.findUnique({ where: { id: BigInt(id) }, select: { mandante_id: true } });
+      if (!t) throw new NotFoundException('Bollettino non trovato');
+      // blocchi in ordine fisso come blocca() (D-51): prima il mandante, poi la testata
+      await tx.$queryRaw`SELECT id FROM mandanti WHERE id = ${t.mandante_id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM bollettini_testata WHERE id = ${BigInt(id)} FOR UPDATE`;
+      const S = (await caricaDatiBollettino(tx, BigInt(id)))!;
+      const b = S.bollettini.find((x) => x.id === String(id))!;
+      // una riga già liquidata blocca: è stata pagata al subagente nella liquidazione chiusa
+      const liquidata = await tx.bollettini_righe.findFirst({
+        where: { testata_id: BigInt(id), liquidazione_id: { not: null } },
+        select: { liquidazione: { select: { anno: true, trimestre: true, linea: true } } },
+      });
+      if (liquidata?.liquidazione) {
+        const l = liquidata.liquidazione;
+        throw new ConflictException(`Il bollettino ha una riga già nella liquidazione del ${l.trimestre}° trimestre ${l.anno} (linea ${l.linea}): gestisci prima quella liquidazione`);
+      }
+      const r = riconcilia(S, b);
+      const et = etichetta(S, b);
+      // D-261 §19: i documenti che questo bollettino aveva congelato alla verifica tornano liberi, ma solo se
+      // non sono in una liquidazione né congelati anche da un altro bollettino chiuso (D-183). Stesso insieme
+      // della verifica (righe del fornitore abbinate a un documento); il legame è univoco: un documento sta su
+      // una sola riga dello stesso tipo fra bollettini diversi (controllo in `abbina`), una liquidazione lo
+      // marca con liquidazione_id (escluso sotto). Il calcolo si ricalcola alla prossima verifica.
+      const congelati = r.righe.filter((x) => x.id && x.loro && x.documento_id).map((x) => BigInt(x.documento_id!));
+      let scongelati = 0;
+      if (congelati.length) {
+        const altrove = await tx.bollettini_righe.findMany({
+          where: { documento_id: { in: congelati }, testata_id: { not: BigInt(id) }, testata: { stato: { in: ['verificato', 'contestato'] } } },
+          select: { documento_id: true },
+        });
+        const occupati = new Set(altrove.map((x) => String(x.documento_id)));
+        const liberi = congelati.filter((d) => !occupati.has(String(d)));
+        if (liberi.length) {
+          scongelati = (await tx.ordini_fornitore_documenti.updateMany({
+            where: { id: { in: liberi }, congelato_il: { not: null }, liquidazione_id: null },
+            data: { congelato_il: null },
+          })).count;
+        }
+      }
+      // il PDF (documenti_in_arrivo) non si cancella: torna «da controllare», si può riabbinare o sostituire
+      await tx.documenti_in_arrivo.updateMany({ where: { abbinato_bollettino_id: BigInt(id) }, data: { abbinato_bollettino_id: null, stato: 'da_controllare' } });
+      // D-207: l'anomalia «pratica annullata» del bollettino (se aperta) si chiude con lui
+      await chiudiAnomalia(tx, 'provvigioni', 'provvigioni.pratica_annullata', String(id));
+      await logEvent(tx, {
+        tipo: 'crud', azione: 'delete', entita: 'bollettino', entita_id: BigInt(id), esito: 'successo',
+        dettaglio: {
+          etichetta: et, mandante_id: b.mandante_id, mese: b.mese, anno: b.anno, linea: b.linea,
+          stato: b.stato, numero_righe: b.righe.length, importo_riconosciuto: Number(r.riconosciuto), documenti_scongelati: scongelati, motivo,
+        },
+      }, ctx);
+      // righe e attese vanno via in cascata con la testata
+      await tx.bollettini_testata.delete({ where: { id: BigInt(id) } });
+    }, { timeout: 30_000 }); // A3-08
   }
 }

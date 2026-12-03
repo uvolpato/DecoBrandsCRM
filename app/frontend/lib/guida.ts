@@ -105,7 +105,7 @@ export const GUIDA: Argomento[] = [
         ] }
     ],
     sapere: [
-      '<b>Pagamenti da sollecitare</b>: fatture che il cliente non ha pagato (stornate dal mandante o segnalate) e, sul maturato, fatture non ancora riconosciute oltre i giorni d’incasso del mandante.',
+      '<b>Pagamenti da sollecitare</b>: fatture che il cliente non ha pagato (stornate dal mandante o segnalate) e, sul maturato, fatture non ancora riconosciute oltre i giorni d’incasso del mandante. Sul maturato una provvigione riconosciuta nel bollettino vuol dire che il cliente ha pagato: quella fattura esce dai solleciti.',
       'Una conferma è in ritardo dopo i giorni di attesa fissati nelle condizioni del mandante.',
       'Il bollettino si sollecita solo dopo il giorno in cui il mandante lo manda di solito.',
       'Con il <b>registro imprevisti</b> acceso (Impostazioni → Registro imprevisti, spento di serie) compare anche «Segnala imprevisto»: un problema che non porta a una modifica, con categoria e nota facoltativa.',
@@ -368,6 +368,7 @@ export const GUIDA: Argomento[] = [
       ['PDF del bollettino', 'Se il mandante l’ha mandato, sta a sinistra della cerniera; sul tablet va sopra.'],
       ['Quota pagata', 'Sulla riga, a sinistra: la quota pagata letta dal bollettino (es. «% bezahlt»), solo se il mandante la porta; vuota = 100 %.'],
       ['Segnala imprevisto', 'In testata del bollettino aperto, solo quando il registro imprevisti è acceso: un problema che non porta a una modifica.'],
+      ['Cancella il bollettino', 'Solo amministratore e superutente, in ogni stato: elimina il bollettino (righe e decisioni) per ricaricarlo. Il PDF torna fra i documenti da controllare, il periodo del mandante si riapre e i documenti congelati da questo bollettino tornano liberi (il calcolo si rifà alla prossima verifica); restano congelati quelli già in una liquidazione o congelati da un altro bollettino.'],
     ],
     finestre: [
       { nome: 'Accetta · Contesta · Attendi', da: 'pulsanti sulla riga', cosa: 'Registra la decisione sulla riga.',
@@ -390,7 +391,14 @@ export const GUIDA: Argomento[] = [
         azioni: [
           ['Copia il testo', 'Copia, registra il sollecito sulla fattura (quante volte, ultima data) e passa al cliente successivo.'],
           ['Chiudi', 'Esce.'],
-        ] }
+        ] },
+      { nome: 'Cancella il bollettino', da: 'Cancella il bollettino', cosa: 'Conferma grave con motivo obbligatorio: elimina il bollettino e ricarica il PDF.',
+        campi: [
+          ['Motivo', 'Obbligatorio: resta nel registro.'],
+        ],
+        azioni: [
+          ['Cancella il bollettino', 'Elimina il bollettino, le sue righe e decisioni; il PDF torna in Documenti, i documenti congelati da questo bollettino tornano liberi e si torna all’elenco Bollettini.'],
+        ] },
     ],
     sapere: [
       'Un bollettino è di una linea sola: la matrice si filtra con il selettore in testata, mentre il dettaglio mostra la linea in testata in sola lettura, senza selettore. Anche il sollecito segue la linea scelta (D-226).',
@@ -398,6 +406,8 @@ export const GUIDA: Argomento[] = [
       'Contestare una riga vuole il motivo: comparirà nel testo della contestazione. Se il mandante non ha scritto un documento del mese, <i>Attendi il prossimo</i> vale finché manca: abbinando una riga a quel documento l’attesa si toglie da sola.',
       'Un bollettino contestato non si riapre: le correzioni del mandante arrivano nel <b>bollettino del mese dopo</b>, riferite ai documenti del mese contestato, e si riconciliano contro quelli. L’azione del contestato lo dice con il mese preciso.',
       'La chiusura (<i>Segna come verificato</i> o <i>Segna come contestato</i>) è attiva quando tutte le righe quadrano o sono decise. Chiede conferma e chiude il mese: da lì percentuali e documenti di quel mese non si cambiano più e la pagina resta in sola lettura. Anche una contestazione chiude il mese.',
+      'Senza <b>righe del fornitore</b> (le righe del PDF non sono ancora state importate) il bollettino non si verifica: è «righe non lette», non «Quadra». Importa le righe dal PDF e poi chiudi: il totale del mandante è la somma delle sue righe, quindi a 0 righe non c’è niente da verificare (D-258).',
+      'Per rimediare a un bollettino letto male o chiuso per errore, l’amministratore (o il superutente) lo <b>cancella</b>: si eliminano righe e decisioni, il PDF torna fra i documenti da controllare e il mese del mandante si riapre. Poi si ricarica lo stesso PDF (o uno nuovo) e si importano le righe. Non si cancella un bollettino che ha già una riga in una <b>liquidazione</b>: prima va gestita quella (D-261).',
       'La <b>quota pagata</b> (es. 96,43 %) si legge dal bollettino dove il mandante la indica (Arte: «% bezahlt»): il nostro importo atteso tiene conto della quota. Senza la colonna vale 100 % e non cambia niente. Quando il mandante scrive <b>più righe per la stessa fattura</b> (es. Arte: una al 10 % e una al 15 %), le righe si <b>raggruppano</b> e la differenza è una sola per il gruppo: la decisione presa su una riga vale per tutte.',
       'Se il <b>registro imprevisti</b> è acceso (Impostazioni → Registro imprevisti, spento di serie), dopo una verifica o una rettifica a mano compare «Perché questa modifica?»: rispondere è facoltativo e il salvataggio è già avvenuto (<a href="/guida/impostazioni">dettagli</a>).',
     ],
@@ -535,7 +545,7 @@ export const GUIDA: Argomento[] = [
     ],
     sapere: [
       '<b>Fatturato</b>: la provvigione arriva nel bollettino del mese della fattura; se il cliente non paga viene stornata 1–2 mesi dopo e riaccreditata quando paga.',
-      '<b>Maturato</b>: la provvigione arriva solo nel bollettino del mese in cui il cliente paga; se non arriva entro i giorni d’incasso del mandante (iniziale 60) l’incasso è da verificare.',
+      '<b>Maturato</b>: la provvigione arriva solo nel bollettino del mese in cui il cliente paga — una provvigione riconosciuta nel bollettino vuol dire che il cliente ha pagato e la fattura non si sollecita; se non arriva entro i giorni d’incasso del mandante (iniziale 60) l’incasso è da verificare.',
       '<b>Lo storno va alla liquidazione successiva</b>: per Decobrands nel bollettino del mese dopo, per il subagente nella liquidazione del trimestre dopo come voce negativa (anche se la provvigione era già stata liquidata). Il riaccredito allo stesso modo, come voce positiva.',
     ],
     modifica: 'Operatore o superiore nell’area Provvigioni, per sollecitare e segnare gli incassi.',

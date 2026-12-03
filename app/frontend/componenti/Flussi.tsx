@@ -172,7 +172,7 @@ export interface RigaCerniera {
 }
 export interface GruppoCerniera { titolo: string; variante: Variante; chiuso?: boolean; righe: RigaCerniera[] }
 /** Confronto riga per riga fra due parti (fornitore / nostro calcolo), la differenza sulla cucitura. Gruppi richiudibili se hanno `chiuso`. */
-export function Cerniera({ sinistra, destra, totali, gruppi }: { sinistra: string; destra: string; totali: { sinistra: number; destra: number; differenza: number }; gruppi: GruppoCerniera[] }) {
+export function Cerniera({ sinistra, destra, totali, gruppi }: { sinistra: string; destra: string; totali: { sinistra: number; destra: number; differenza: number | null }; gruppi: GruppoCerniera[] }) {
   const lato = (x: LatoCerniera | null) => x ? <><span className="cifra">{euro(x.importo)}</span><span className="dett">{x.dett ?? ''}</span></> : <span className="dett">non presente</span>;
   const riga = (r: RigaCerniera, i: number) => (
     <div key={i} className={'c-riga' + (r.esito ? ' decisa' : '')}>
@@ -189,7 +189,7 @@ export function Cerniera({ sinistra, destra, totali, gruppi }: { sinistra: strin
   return <>
     <section className="cerniera-riepilogo">
       <div className="lato"><span>{sinistra}</span><b>{euro(totali.sinistra)}</b></div>
-      <div className="cucitura"><span>Differenza</span><b className={classeSegno(totali.differenza)}>{Math.abs(totali.differenza) < 0.01 ? 'Quadra' : euroSegno(totali.differenza)}</b></div>
+      <div className="cucitura"><span>Differenza</span><b className={classeSegno(totali.differenza ?? 0)}>{totali.differenza == null ? '—' : Math.abs(totali.differenza) < 0.01 ? 'Quadra' : euroSegno(totali.differenza)}</b></div>
       <div className="lato destro"><span>{destra}</span><b>{euro(totali.destra)}</b></div>
     </section>
     <section className="cerniera">

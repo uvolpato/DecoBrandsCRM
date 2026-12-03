@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Campo } from '@/componenti/Campo';
 import { DataTable, type Colonna } from '@/componenti/DataTable';
@@ -64,7 +65,7 @@ interface Dettaglio {
   righe_fornitore: number; // le righe vere del bollettino (dal PDF o inserite), non quelle del confronto
   righe: Riga[];
   totali: { riconosciuto: number; calcolato: number; differenza: number; aperte: number; contestate: number };
-  azione: { tipo: 'decidi' | 'contesta' | 'verifica' | 'chiuso'; testo: string };
+  azione: { tipo: 'decidi' | 'contesta' | 'verifica' | 'importa' | 'chiuso'; testo: string };
 }
 
 /** Quello che il sistema ha letto dal PDF del bollettino (GET /api/documenti/:id), in sola lettura. */
@@ -91,6 +92,7 @@ const COLONNE_LETTE: Colonna<Letto['righe'][number]>[] = [
 export function VistaBollettino({ id }: { id: string }) {
   const puo = usePuo();
   const io = useUtente();
+  const router = useRouter();
   const { chiedi, segnala } = useImprevisti();
   const [d, setD] = useState<Dettaglio | null>(null);
   const [errore, setErrore] = useState('');
@@ -98,6 +100,8 @@ export function VistaBollettino({ id }: { id: string }) {
   const [bozza, setBozza] = useState<{ oggetto: string; testo: string } | null>(null);
   const [importando, setImportando] = useState(false);
   const puoModifica = puo('provvigioni.modifica');
+  // D-261 §19: la cancellazione è dell'amministratore e del superutente (operazione grave)
+  const puoCancella = puoModifica && (io.ruolo === 'amministratore' || io.ruolo === 'superutente');
   const sagome = useSagome(!d);
 
   const carica = useCallback(async () => {
@@ -139,6 +143,9 @@ export function VistaBollettino({ id }: { id: string }) {
   const fornitoreId = d.mandante_id;
   const conMancanti = d.righe.some((x) => x.categoria === 'mancante' || x.categoria === 'sconosciuta');
   const meseBollettino = `${d.anno}-${String(d.mese).padStart(2, '0')}`;
+  const nomeMese = MESI[d.mese - 1];
+  const annoBollettino = d.anno;
+  const statoBollettino = d.stato;
 
   const percorso = (x: Riga) => x.categoria === 'mancante'
     ? `bollettini/${d.id}/documenti/${x.documento_id}/decisione`
@@ -291,6 +298,28 @@ export function VistaBollettino({ id }: { id: string }) {
         }} />);
   }
 
+  /** Cancellazione del bollettino (D-261 §19): motivo obbligatorio, conferma grave. Dopo torna all'elenco. */
+  function cancellaBollettino() {
+    setFinestra(
+      <FormModal titolo={`Cancellare il bollettino di ${nomeMese} ${annoBollettino}?`}
+        testo={<>
+          Il bollettino, le sue righe e le decisioni vengono eliminati. Il PDF torna fra i documenti da
+          controllare, per riabbinarlo o sostituirlo.
+          {statoBollettino !== 'da_verificare' && <> Il mese di {nomeMese} {annoBollettino} del mandante torna aperto.</>}
+        </>}
+        conferma="Cancella il bollettino"
+        pericolo
+        casella="Ho capito: righe e decisioni si perdono e il periodo si riapre"
+        campi={[{ nome: 'motivo', etichetta: 'Motivo', aiuto: 'Obbligatorio: resterà nel registro.' }]}
+        onChiudi={chiudi}
+        onConferma={async (v) => {
+          if (!v.motivo) return 'Scrivi il motivo: resterà nel registro.';
+          const r = await api(`bollettini/${bollettinoId}`, { motivo: v.motivo }, 'DELETE');
+          if (!r.ok) return r.messaggio;
+          router.push('/bollettini');
+        }} />);
+  }
+
   const esitoIncasso = (x: Riga): ReactNode => x.categoria === 'storno' ? <Stato v="errore">Non pagata</Stato>
     : x.categoria === 'riaccredito' ? <Stato v="ok">Pagata</Stato>
       : x.categoria === 'pagata_dopo' && x.pagata_in ? <Stato v="ok">Riconosciuta a {MESI_BREVI[x.pagata_in.mese - 1]}</Stato>
@@ -363,8 +392,9 @@ export function VistaBollettino({ id }: { id: string }) {
         {d.totali.contestate > 0 && <button type="button" className="btn sec" onClick={() => void preparaContestazione()}>Prepara la contestazione</button>}
         {modificabile && d.azione.tipo === 'verifica' && <button type="button" className="btn" onClick={() => chiudiBollettino('verificato')}>Segna come verificato</button>}
         {modificabile && d.azione.tipo === 'contesta' && <button type="button" className="btn" onClick={() => chiudiBollettino('contestato')}>Segna come contestato</button>}
-        {modificabile && d.azione.tipo === 'decidi' && <button type="button" className="btn" disabled>Segna come verificato</button>}
+        {modificabile && (d.azione.tipo === 'decidi' || d.azione.tipo === 'importa') && <button type="button" className="btn" disabled>Segna come verificato</button>}
         {io.registro_imprevisti && <button type="button" className="btn sec" onClick={() => segnala('bollettino', id)}>Segnala imprevisto</button>}
+        {puoCancella && <button type="button" className="btn sec" onClick={cancellaBollettino}>Cancella il bollettino</button>}
       </span>
     </div>
   );
@@ -373,7 +403,7 @@ export function VistaBollettino({ id }: { id: string }) {
     <div className="pila" style={{ minHeight: 0, flex: '1 1 auto' }}>
       {d.note && <Nota>{d.note}</Nota>}
       <Cerniera sinistra={`${d.fornitore} riconosce`} destra="Noi calcoliamo"
-        totali={{ sinistra: d.totali.riconosciuto, destra: d.totali.calcolato, differenza: d.totali.differenza }}
+        totali={{ sinistra: d.totali.riconosciuto, destra: d.totali.calcolato, differenza: d.righe_fornitore === 0 ? null : d.totali.differenza }}
         gruppi={gruppi} />
     </div>
   );

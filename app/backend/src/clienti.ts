@@ -83,6 +83,8 @@ function iso(d: Date | null | undefined): string | null {
 // D-114 §19: l'agenzia non si cambia né si elimina nel periodo chiuso del fornitore (D-51 esteso a interscambio)
 const agenziaChiusa = (c: string) => `Il periodo fino al ${c} è chiuso: chiudi l'agenzia e aprine una nuova da una data successiva`;
 const agenziaFinisce = (c: string) => `Il periodo fino al ${c} è chiuso: l'agenzia può smettere di valere solo dopo il ${c}`;
+// D-114 §19: per una agenzia nuova non c'è niente da chiudere: si sposta «Valido dal» dopo la chiusura
+const agenziaNuovaChiusa = (c: string) => `Il periodo fino al ${c} è chiuso: imposta «Valido dal» a una data successiva`;
 
 /** D-114 §19, V13: blocca i fornitori in ordine stabile (evita deadlock fra modifiche incrociate) prima di
  *  leggere la chiusura, così un cambio di agenzia non passa fra le letture di una chiusura in corso. */
@@ -517,7 +519,7 @@ export class ClientiController {
       await bloccaFornitori(tx, [BigInt(b.mandante_id!)]);
       const fornitore = await tx.mandanti.findUnique({ where: { id: BigInt(b.mandante_id!) }, include: { cliente: { include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } } } });
       if (!fornitore) throw new NotFoundException('Fornitore non trovato');
-      await dopoChiusura(tx, fornitore.id, b.valido_dal!, agenziaChiusa, linea); // D-114 §19
+      await dopoChiusura(tx, fornitore.id, b.valido_dal!, agenziaNuovaChiusa, linea); // D-114 §19: creazione, niente da chiudere
       const cliente = await tx.clienti.findUnique({ where: { id: BigInt(id) }, include: { soggetto: { select: { ragione_sociale: true, piva_numero: true } } } });
       if (!cliente) throw new NotFoundException('Cliente non trovato');
       const sub = b.subagente_id ? await tx.agenti.findUnique({ where: { id: BigInt(b.subagente_id) } }) : null;
@@ -539,6 +541,22 @@ export class ClientiController {
         { id: fornitore.id, piva: fornitore.cliente.soggetto?.piva_numero ?? null, nome: fornitore.cliente.soggetto?.ragione_sociale ?? null },
       )) {
         throw new BadRequestException('La riga dello storico è di un altro cliente o fornitore');
+      }
+      // D-35 §19: un solo periodo per cliente × fornitore × linea. L'EXCLUDE resta l'ultimo baluardo;
+      // qui si dà un messaggio chiaro con l'agenzia che c'è già (id e date), invece del generico «sovrapposto».
+      const esistente = await tx.interscambio.findFirst({
+        where: {
+          cliente_id: BigInt(id),
+          mandante_id: BigInt(b.mandante_id!),
+          linea,
+          ...(b.valido_al ? { valido_dal: { lt: new Date(b.valido_al) } } : {}),
+          OR: [{ valido_al: null }, { valido_al: { gt: new Date(b.valido_dal!) } }],
+        },
+        select: { id: true, valido_dal: true, valido_al: true },
+      });
+      if (esistente) {
+        const periodo = esistente.valido_al ? `dal ${iso(esistente.valido_dal)} al ${iso(esistente.valido_al)}` : `dal ${iso(esistente.valido_dal)} e vale ancora`;
+        throw new ConflictException(`C'è già un'agenzia per questo cliente e fornitore ${periodo}: aprila (id ${esistente.id}) per modificarla o chiudila con «Valido al» prima di crearne una nuova`);
       }
       const creato = await tx.interscambio.create({
         data: {

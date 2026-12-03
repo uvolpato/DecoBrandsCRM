@@ -178,7 +178,7 @@ with sync_playwright() as p:
     scegli(pg, 'mandante_id', 'Gri'); scegli(pg, 'subagente_id', 'Rav')
     pg.fill('#c-sconto', '3'); pg.fill('#c-valido_dal', D2); pg.fill('#c-valido_al', '2031-09-30')
     pg.click('.modale-piede button[type=submit]'); pg.wait_for_selector('.modulo-errore:not([hidden])')
-    ok(finestra(pg).count() == 1 and 'Periodo sovrapposto' in testo(pg, '.modulo-errore'), 'agenzia sovrapposta: «%s», finestra aperta' % testo(pg, '.modulo-errore'))
+    ok(finestra(pg).count() == 1 and "C'è già un'agenzia" in testo(pg, '.modulo-errore'), 'agenzia sovrapposta: «%s», finestra aperta' % testo(pg, '.modulo-errore'))
     pg.fill('#c-valido_dal', '2031-07-01'); pg.click('.modale-piede button[type=submit]'); finestra(pg).wait_for(state='detached')
     pg.wait_for_selector('.schede-corpo .dt tbody tr:has-text("Ravelli")')
     ok(pg.locator('.schede-corpo .dt tbody tr:has-text("Ravelli")').count() == 1, 'senza sovrapposizione (dal 01/07) la seconda agenzia viene creata')

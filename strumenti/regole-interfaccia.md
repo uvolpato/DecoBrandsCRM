@@ -121,6 +121,11 @@ Si aggiorna a ogni nuova regola (Claude Code la tiene allineata quando chiude un
 ## Documenti (PDF)
 31. **Il PDF si vede tutto e si scorre**; scegliendo un campo si va alla sua pagina e lo
     evidenzia.
+31b. **Il visore del PDF non sfarfalla** (03/12/2026): il riquadro che scorre riserva sempre lo spazio
+    della barra verticale (`scrollbar-gutter: stable`) e la scala si ricalcola solo se la larghezza
+    cambia di almeno 2 px. Senza, una pagina alta quanto il riquadro (una scansione ruotata, per
+    esempio) fa entrare e uscire la barra: la larghezza oscilla, il PDF si ridisegna di continuo e le
+    barre di scorrimento «ballano». Vale per ogni pagina che usa il visore.
 32. **Conservare la risposta completa del servizio di lettura** (solo sul server) per ricavare
     campi nuovi senza rileggere (D-170).
 34. **Pallino verde/rosso sulle righe con articoli** (D-232, 25/11/2026): ogni riga di un documento

@@ -69,8 +69,10 @@ export const baseDoc = (d: Documento): Dec => (d.calcolo?.base != null ? new Dec
 export function baseProvvigione(p: Pratica, d: Documento): Dec {
   // D-183 §19: i valori di un periodo chiuso non si spostano
   if (d.congelato_il || d.tipo !== 'fattura' || p.documenti.filter((x) => x.tipo === 'fattura').length > 1) return baseDoc(d);
-  const pag = [...p.pagamenti].filter((x) => !x.importo.isZero()).sort((a, b) => b.data.localeCompare(a.data))[0];
-  return pag ? pag.importo.abs() : baseDoc(d);
+  // D-60 §19: solo il pagamento strettamente positivo è una base «sconto anticipato» (lo 0 o l'importo
+  // mancante non contano): `gt(0)` e non `isPositive`, che include lo 0.
+  const pag = [...p.pagamenti].filter((x) => x.importo.gt(0)).sort((a, b) => b.data.localeCompare(a.data))[0];
+  return pag ? pag.importo : baseDoc(d);
 }
 /** Base della provvigione di una pratica = somma delle basi dei documenti (congelati o no, D-183). */
 export const basePratica = (p: Pratica) => r2(somma(p.documenti.map(baseDoc)));
@@ -764,8 +766,13 @@ export function statoIncasso(S: Dati, p: Pratica, d: Documento) {
   const ultimo = rb.filter((x) => x.r.tipo && x.b.stato !== 'da_verificare').pop();
   let st: { stato: string; dal: string | null; bollettino_id: string | null; manuale: boolean; nota: string | null };
   if (f.maturazione === 'maturato') {
-    const ric = rb.find((x) => !x.r.tipo && x.b.stato === 'verificato');
-    st = ric ? { stato: 'pagata', dal: aaaamm(ric.b.anno, ric.b.mese) + '-01', bollettino_id: ric.b.id, manuale: false, nota: null }
+    // D-259 §19: sul maturato la provvigione riconosciuta nel bollettino = il cliente ha pagato; uno
+    // storno successivo (riga negativa) riporta la fattura da incassare. Vale l'ultima riga verificata.
+    const verificate = rb.filter((x) => x.b.stato === 'verificato');
+    const ric = verificate.find((x) => !x.r.tipo);
+    const stornata = verificate.length && verificate[verificate.length - 1].r.tipo === 'storno';
+    st = ric && !stornata
+      ? { stato: 'pagata', dal: aaaamm(ric.b.anno, ric.b.mese) + '-01', bollettino_id: ric.b.id, manuale: false, nota: null }
       : { stato: gg > limite ? 'da_verificare' : 'da_incassare', dal: null, bollettino_id: null, manuale: false, nota: null };
   } else if (ultimo) {
     st = { stato: ultimo.r.tipo === 'storno' ? 'insoluta' : 'pagata', dal: ultimo.b.ricevuto, bollettino_id: ultimo.b.id, manuale: false, nota: null };

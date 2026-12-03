@@ -59,11 +59,16 @@ export function PdfEvidenziato({ src, tipo = 'pdf', pagina = 1, posizione, manca
     setImgPronto(false);
   }, [src, tipo]);
 
-  // la larghezza del riquadro decide la scala (resta allineata al ridimensionamento)
+  // la larghezza del riquadro decide la scala (resta allineata al ridimensionamento). Una riduzione
+  // si prende subito (il disegno non deve mai superare il riquadro); un aumento sotto i 2 px è un
+  // arrotondamento del browser e non vale un ridisegno del PDF.
   useEffect(() => {
     const box = scatolaRef.current;
     if (!box) return;
-    const misura = () => setLarghezza(box.clientWidth);
+    const misura = () => {
+      const w = Math.floor(box.clientWidth);
+      setLarghezza((prec) => (w < prec || w - prec >= 2 ? w : prec));
+    };
     misura();
     const ro = new ResizeObserver(misura);
     ro.observe(box);
@@ -272,7 +277,10 @@ export function PdfEvidenziato({ src, tipo = 'pdf', pagina = 1, posizione, manca
       {mancaPosizione && !errore && (
         <div className="visualizzatore-nota" role="status">Posizione del campo non disponibile per questo documento</div>
       )}
-      <div ref={scatolaRef}
+      {/* `visore-scorri` (stile.css) riserva sempre lo spazio della barra verticale: se la pagina è
+          appena più alta del riquadro la barra entra e esce, e la larghezza (che decide la scala)
+          resterebbe a rimbalzare: il PDF sfarfalla (03/12/2026). */}
+      <div ref={scatolaRef} className="visore-scorri"
         style={{ position: 'absolute', inset: 0, overflow: 'auto', cursor: zoom > 1 ? 'grab' : undefined, touchAction: 'pan-x pan-y' }}
         onPointerDown={premi} onPointerMove={muovi} onPointerUp={lascia} onPointerCancel={lascia}
         onDoubleClick={adatta}>

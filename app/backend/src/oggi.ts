@@ -9,6 +9,7 @@ import { datiInCache } from './cache-dati';
 import { type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, giornoRoma } from './motore/dati';
 import { abbinamento, analisiTrimestre, giorni, importoPratica, pagamentiDaSollecitare, piuGiorni, riconcilia, statoPratica, trimestre } from './motore/motore';
 import { letturaConfig } from './impostazioni';
+import { importoLetto } from './proposta';
 import { PrismaService } from './prisma.service';
 
 // Pagina Oggi (F5-A1, §7.1): tutto quello che chiede un'azione, calcolato dal server (V12, D-28).
@@ -241,8 +242,8 @@ export async function calcolaOggi(db: PrismaService, S: Dati, conErrori = false,
     const pezzi: string[] = [fornitore];
     const cliente = valore(d, 'codice_cliente') ?? valore(d, 'cliente');
     if (cliente) pezzi.push(cliente);
-    const importo = valore(d, 'importo_totale');
-    if (importo != null && importo !== '' && Number.isFinite(Number(importo))) pezzi.push(euro(Number(importo)));
+    const importo = importoLetto(valore(d, 'importo_totale'));
+    if (importo != null) pezzi.push(euro(importo));
     const dataDoc = valore(d, 'data');
     if (dataDoc) pezzi.push(dataIt(dataDoc));
     pezzi.push(motivo);

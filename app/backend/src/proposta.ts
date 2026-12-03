@@ -22,6 +22,22 @@ const num = (v: string | null): number | null => {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 };
+/** Importo letto (D-257 §19, corr. 1): si prende in valore assoluto — il segno lo decide il server dal
+ *  tipo (nota di credito negativa, gli altri ≥ 0). Accetta i formati dell'estratto conto/distinta:
+ *  `-1.061,87`, `1.061,87-`, `(1.061,87)`, `−1.061,87` (meno tipografico), `€ -1.061,87`. */
+export const importoLetto = (v: string | null): number | null => {
+  if (v == null) return null;
+  let t = String(v).trim();
+  if (t === '') return null;
+  // parentesi contabile, simbolo €, spazi e meno tipografico U+2212; poi via il segno in testa o in coda
+  t = t.replace(/[()€\s\u00a0]/g, '').replace(/−/g, '-').replace(/^[+-]/, '').replace(/[+-]$/, '');
+  if (t === '') return null;
+  // separatore decimale: virgola e punto insieme → il punto è delle migliaia (1.061,87 → 1061.87)
+  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (t.includes(',')) t = t.replace(',', '.');
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+};
 const dataValida = (v: string | null): string | null => {
   if (v == null) return null;
   const t = String(v).trim();
@@ -263,7 +279,7 @@ function componiLetto(tipo: string | null, mandante_id: bigint | null, m: Map<st
     const p = `righe[${i}].`;
     const quantita = num(valore(p + 'quantita'));
     const prezzo = num(valore(p + 'prezzo'));
-    let importo = num(valore(p + 'importo'));
+    let importo = importoLetto(valore(p + 'importo'));
     // D-179 §19: importo 0 su una riga che vale (quantità × prezzo > 0) è uno 0 del lettore (colonna
     // non letta riempita con 0), non un importo vero: resta vuoto e la riga risulta calcolata. Uno 0
     // vero (riga omaggio con prezzo 0) si tiene.
@@ -281,7 +297,7 @@ function componiLetto(tipo: string | null, mandante_id: bigint | null, m: Map<st
   return {
     tipo, mandante_id, fornitore: valore('fornitore'),
     numero: valore('numero'), numero_ordine_fornitore: valore('numero_ordine_fornitore'), data: dataValida(valore('data')), codice_cliente: valore('codice_cliente'), cliente: valore('cliente'), cliente_id: valore('cliente_id'), piva_cliente: valore('piva_cliente'), piva_fornitore: valore('piva_fornitore'), indirizzo_spedizione: valore('indirizzo_spedizione'), indirizzo_fatturazione: valore('indirizzo_fatturazione'),
-    importo: num(valore('importo_totale')),
+    importo: importoLetto(valore('importo_totale')),
     mese: intero(valore('mese')), anno: intero(valore('anno')), riferimento_fattura: valore('riferimento_fattura'),
     righe,
   };

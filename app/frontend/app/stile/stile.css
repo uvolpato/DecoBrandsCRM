@@ -1207,6 +1207,10 @@ body.in-accesso .principale, body:has(.accesso-scena) .principale { padding: 0; 
 .zoom-barra .zoom-btn.testo { width: auto; padding: 0 9px; font-size: 12.5px; font-weight: 600; }
 .zoom-barra .zoom-btn .icona { width: 16px; height: 16px; }
 .zoom-pct { min-width: 42px; text-align: center; color: #fff; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* Il riquadro che scorre riserva sempre lo spazio della barra verticale. Senza, una pagina appena più
+   alta del riquadro fa entrare e uscire la barra: la larghezza cala e cresce, la scala si ricalcola e
+   il PDF sfarfalla (03/12/2026). */
+.visore-scorri { scrollbar-gutter: stable; }
 .visualizzatore-nota { position: absolute; top: 10px; left: 10px; z-index: 5; background: rgba(0, 0, 0, .72); color: #fff; font-size: 12.5px; padding: 5px 12px; border-radius: 999px; }
 
 /* «Somma righe» accanto all'Importo (Ugo, 15/11/2026): il testo va a capo e la colonna non si

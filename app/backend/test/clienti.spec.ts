@@ -430,7 +430,7 @@ describe('agenzie CRUD', () => {
       valido_al: '2031-08-31',
     });
     expect(r2.status).toBe(409);
-    expect(r2.body.message ?? r2.body.messaggio ?? '').toMatch(/sovrapposto/i);
+    expect(r2.body.message ?? r2.body.messaggio ?? '').toMatch(/C'è già un'agenzia per questo cliente e fornitore dal 2031-01-01 al 2031-12-31/);
   });
 
   it('codice fornitore duplicato nello stesso periodo -> 409', async () => {
@@ -673,9 +673,11 @@ describe('agenzia nel periodo chiuso (D-114)', () => {
 
   it('nuova agenzia nel periodo chiuso: 409; da dopo la chiusura: 201', async () => {
     const a = await entra('ammi-cli');
-    await a.post('/clienti/' + clienteChiuso + '/agenzie', {
-      subagente_id: Number(subagenteId), mandante_id: Number(fornitoreChiuso), sconto: 4, valido_dal: '2026-01-01',
+    // D-251: la data predefinita di una agenzia nuova (01/01/2020) cade nel periodo chiuso → 409 con il messaggio chiaro
+    const e = await a.post('/clienti/' + clienteChiuso + '/agenzie', {
+      subagente_id: Number(subagenteId), mandante_id: Number(fornitoreChiuso), sconto: 4, valido_dal: '2020-01-01',
     }).expect(409);
+    expect(e.body.message).toContain('imposta «Valido dal» a una data successiva');
     const r = await a.post('/clienti/' + clienteChiuso + '/agenzie', {
       subagente_id: Number(subagenteId), mandante_id: Number(fornitoreChiuso), sconto: 4, valido_dal: giornoDopo(chiusura),
     }).expect(201);
