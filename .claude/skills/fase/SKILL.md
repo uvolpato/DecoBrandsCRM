@@ -32,7 +32,9 @@ A Ugo si scrive in mezza riga quale modello e perché.
    - **compito** e DoD in punti; **file ammessi** (solo quelli) e file vietati;
    - sezioni della spec e del piano da leggere (con numero), file del prototipo da replicare;
    - **regole del progetto** (OpenCode non ha questa conversazione): V12 tutto sul backend, V13 una
-     transazione; italiano semplice, commenti con rimando alla decisione (`// D-11 §19`); codice
+     transazione; **DOGMA mai correzioni per il singolo caso** (CLAUDE.md §4 punto 0c: il caso è un
+     esempio, si corregge la regola generale per tutti i casi uguali, mai `if` su id/nomi/date né dati
+     sistemati a mano); italiano semplice, commenti con rimando alla decisione (`// D-11 §19`); codice
      minimo (ponytail); prove solo su `decobrands_test_<pacchetto>`, mai su `decobrands_db`; niente
      commit, push, `.env`, porte 8001/8002; Integra (192.168.239.49) mai;
    - **skill da caricare davvero**: `owasp-security`, `postgresql-code-review` (SQL), `ponytail-review`,
