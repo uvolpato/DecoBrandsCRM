@@ -76,6 +76,20 @@ Jest su `decobrands_test_m1` (`DATABASE_URL_TEST` = `DATABASE_URL` di `app/backe
 - `piano-lavoro-crm.md`: attività **F7-A45**, 8 h **da approvare**.
 - Rigenerato `prototipo-crm/specifica.html` e `preventivo.html` con `genera-pagine-doc.py`.
 
+## Correzioni 1 (p2-correzioni-1)
+
+I soldi dell'import del bollettino erano calcolati in `number` con `round2 = Math.round(n*100)/100`, che sui
+casi «,xx5» arrotonda male (1.005 → 1.00) a causa dei float. Ora, per tutti i bollettini (regola generale, DOGMA
+§4 0c), ogni importo in euro dell'import si calcola in `Prisma.Decimal` con il `r2` del motore (mezzo verso l'alto,
+come prima), dalla lettura fino al `createMany` e al registro; `round2` è rimosso da `app/backend/src/bollettino.ts`.
+I controlli incrociati di D-264 in `app/backend/src/proposta.ts` (`controlliFissi`) confrontano al centesimo in
+`Decimal` con tolleranza esplicita (0,01 / 0,02). Nessuna migrazione, nessun cambio di comportamento sui casi non
+di confine.
+
+Prove su `decobrands_test_m1`: `test/bollettino.spec.ts` + `test/proposta.spec.ts` — **124/124** (2 nuovi: «,xx5»
+26,75 × 10 % → 2,68; confronto al centesimo con tolleranza). Suite completa: **85 suite, 1146 test passati, 8
+skipped, 0 KO**. `tsc --noEmit` pulito su `tsconfig.build.json`.
+
 ## Cosa deve fare Ugo (dopo il rilascio)
 
 1. **Nessuna migrazione** da applicare.

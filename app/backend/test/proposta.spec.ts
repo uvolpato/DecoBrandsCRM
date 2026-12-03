@@ -604,6 +604,13 @@ describe('controlli incrociati del bollettino (D-264)', () => {
     expect(c.some((x) => x.codice === 'totale_provvigione')).toBe(true);
   });
 
+  it('confronto al centesimo: un centesimo in più segnala, mezzo centesimo no', async () => {
+    const unCent = L({ tipo: 'bollettino', mese: 10, anno: 2026, righe: righePackara(), ...testata(), totale_imponibile: 3455.98 });
+    expect((await controlliFissi(db, unCent, proposta)).some((x) => x.codice === 'totale_imponibile')).toBe(true);
+    const mezzo = L({ tipo: 'bollettino', mese: 10, anno: 2026, righe: righePackara(), ...testata(), totale_imponibile: 3455.975 });
+    expect((await controlliFissi(db, mezzo, proposta)).some((x) => x.codice === 'totale_imponibile')).toBe(false);
+  });
+
   it('anno mancante → segnalato', async () => {
     const l = L({ tipo: 'bollettino', righe: righePackara(), mese: 10, anno: null });
     const c = await controlliFissi(db, l, proposta);

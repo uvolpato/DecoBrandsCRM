@@ -419,6 +419,14 @@ describe('provvigione solo in testata (D-264)', () => {
     expect(rettifica.loro.importo).toBe(-6.24);
   });
 
+  it('«,xx5»: imponibile × percentuale che dà x,xx5 arrotonda al centesimo giusto (mezzo verso l’alto)', async () => {
+    // 26,75 × 10 % = 2,675 → 2,68 (i float darebbero 2,67)
+    const id = (await db.bollettini_testata.create({ data: { mandante_id: packara, mese: 9, anno: 2026 } })).id;
+    await arrivo(id, { righe: [{ numero_fattura: 'PA-XX5', importo: 26.75 }], percentuale_provvigione: 10 });
+    const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
+    expect(riga(b, 'PA-XX5').loro.importo).toBe(2.68);
+  });
+
   it('per riga (formato attuale) invariato: la provvigione scritta resta quella', async () => {
     const id = (await db.bollettini_testata.create({ data: { mandante_id: packara, mese: 11, anno: 2026 } })).id;
     await arrivo(id, { righe: [{ numero_fattura: 'PA-1', importo: 1000, provvigione: 180 }] });

@@ -20,7 +20,6 @@ const DECISIONI = ['accettato', 'contestato', 'attendere'] as const;
 // decisioni ammesse per categoria, come i pulsanti del prototipo (viste-periodo.js, §7.7)
 const SCELTE: Record<string, readonly string[]> = { differenza: ['accettato', 'contestato'], sconosciuta: ['accettato', 'contestato'], mancante: ['attendere', 'contestato'] };
 const num = (x: Prisma.Decimal | null | undefined) => (x == null ? null : Number(x));
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
 // importi e percentuali come il prototipo (M.euro, M.pct): punto per le migliaia, virgola per i decimali
@@ -155,13 +154,14 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
     orderBy: { data: 'desc' },
   });
   const dati: Prisma.bollettini_righeCreateManyInput[] = [];
-  const riconosciuti: number[] = []; // per l'arrotondamento a fine import
-  const provvigioneDi = (imponibile: number | null, i: number) => {
+  const riconosciuti: Prisma.Decimal[] = []; // per l'arrotondamento a fine import
+  const provvigioneDi = (imponibile: number | null, i: number): Prisma.Decimal => {
     const letta = importoLetto(lette[i].provvigione, { conSegno: true });
     // la provvigione della riga conta solo se è scritta e fidato (non inventata); altrimenti la testata
-    if (letta != null && campoFidato(meta.get(`righe[${i}].provvigione`), soglie.soglia_bassa)) return letta;
-    if (percentualeUsata != null && imponibile != null) return round2(imponibile * percentualeUsata / 100);
-    return 0;
+    if (letta != null && campoFidato(meta.get(`righe[${i}].provvigione`), soglie.soglia_bassa)) return r2(letta);
+    // D-264 corr. 1: il calcolo in Decimal con r2, i float sbagliano sui «,xx5»
+    if (percentualeUsata != null && imponibile != null) return r2(new Prisma.Decimal(imponibile).times(percentualeUsata).div(100));
+    return new Prisma.Decimal(0);
   };
   for (let i = 0; i < lette.length; i++) {
     const x = lette[i] as Record<string, unknown>;
@@ -201,9 +201,9 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
       testata_id: bollettinoId, tipo_riga: 'provvigione',
       fattura_numero: numero, fattura_data: dataF ? new Date(dataF) : null,
       importo_merce: imponibile == null ? null : new Prisma.Decimal(imponibile),
-      importo_riconosciuto: new Prisma.Decimal(provvigione),
+      importo_riconosciuto: provvigione,
       // % = provvigione / imponibile × 100 a 2 decimali; null se l'imponibile manca o è 0
-      pct_riconosciuta: provvigione != null && imponibile ? r2(new Prisma.Decimal(provvigione).div(imponibile).times(100)) : null,
+      pct_riconosciuta: imponibile ? r2(provvigione.div(imponibile).times(100)) : null,
       quota_pagata: quota == null ? null : new Prisma.Decimal(quota), // null = 100 % (D-201 §19)
       documento_id: doc?.id ?? null,
       cliente_id: doc?.testata.cliente_id ?? null,
@@ -214,12 +214,12 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
   for (const x of rettificheLette) {
     const importo = importoLetto(x.importo, { conSegno: true });
     const descrizione = typeof x.descrizione === 'string' && x.descrizione.trim() ? x.descrizione.trim().slice(0, 50) : 'Rettifica';
-    const provvigione = importo != null && percentualeUsata != null ? round2(importo * percentualeUsata / 100) : 0;
+    const provvigione = importo != null && percentualeUsata != null ? r2(new Prisma.Decimal(importo).times(percentualeUsata).div(100)) : new Prisma.Decimal(0);
     dati.push({
       testata_id: bollettinoId, tipo_riga: 'provvigione',
       fattura_numero: descrizione, fattura_data: null,
       importo_merce: importo == null ? null : new Prisma.Decimal(importo),
-      importo_riconosciuto: new Prisma.Decimal(provvigione),
+      importo_riconosciuto: provvigione,
       pct_riconosciuta: null, quota_pagata: null,
       documento_id: null, cliente_id: null,
     });
@@ -227,17 +227,17 @@ export async function importaRigheDalPdf(tx: Tx, bollettinoId: bigint, arrivoId:
   }
   // D-264 §19: la somma torna esattamente al totale dichiarato (differenza di centesimi sulla riga più grande)
   if (totaleDichiarato != null && riconosciuti.length) {
-    const somma = round2(riconosciuti.reduce((s, x) => s + x, 0));
-    const diff = round2(totaleDichiarato - somma);
-    if (diff !== 0 && Math.abs(diff) <= 0.005 * riconosciuti.length + 0.005) {
+    const somma = r2(riconosciuti.reduce((s, x) => s.plus(x), new Prisma.Decimal(0)));
+    const diff = r2(new Prisma.Decimal(totaleDichiarato).minus(somma));
+    if (!diff.isZero() && diff.abs().lte(0.005 * riconosciuti.length + 0.005)) {
       let k = 0;
-      riconosciuti.forEach((x, i) => { if (Math.abs(x) > Math.abs(riconosciuti[k])) k = i; });
-      riconosciuti[k] = round2(riconosciuti[k] + diff);
-      dati[k].importo_riconosciuto = new Prisma.Decimal(riconosciuti[k]);
+      riconosciuti.forEach((x, i) => { if (x.abs().gt(riconosciuti[k].abs())) k = i; });
+      riconosciuti[k] = r2(riconosciuti[k].plus(diff));
+      dati[k].importo_riconosciuto = riconosciuti[k];
       // D-264 §19: il centesimo di arrotondamento va nel registro (dichiarato vs somma calcolata)
       await logEvent(tx, {
         tipo: 'calcolo', azione: 'arrotonda', entita: 'bollettino', entita_id: bollettinoId, esito: 'successo',
-        dettaglio: { etichetta: `${t.mese}/${t.anno}`, bollettino_id: String(bollettinoId), totale_dichiarato: totaleDichiarato, somma, differenza: diff, riga: dati[k].fattura_numero },
+        dettaglio: { etichetta: `${t.mese}/${t.anno}`, bollettino_id: String(bollettinoId), totale_dichiarato: totaleDichiarato, somma: Number(somma), differenza: Number(diff), riga: dati[k].fattura_numero },
       }, {});
     }
   }

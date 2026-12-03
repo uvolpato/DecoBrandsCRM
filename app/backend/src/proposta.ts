@@ -2,6 +2,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { soggettiPerCodice } from './codici-fornitore';
 import { letturaConfig } from './impostazioni';
 import { fiscale, iso, mandanteAbilitato, LINEA_RAPPRESENTANZA, type Linea } from './motore/dati';
+import { r2 } from './motore/motore';
 import { normalizzaPiva as pivaNormalizzata } from './soggetti';
 
 // F6-A3 (§6.5 punti 5–6, D-71): livello del documento, controlli fissi e proposta di abbinamento.
@@ -1167,24 +1168,25 @@ export async function controlliFissi(db: Db, l: Letto, proposta: Proposta, campi
     if (l.anno == null || l.mese == null) {
       out.push({ codice: 'anno', campo: l.anno == null ? 'anno' : 'mese', testo: l.anno == null ? 'Anno del bollettino non letto: si usa quello del bollettino abbinato' : 'Mese del bollettino non letto: si usa quello del bollettino abbinato', grave: false, gruppo: 'lettura' });
     }
-    // D-264 §19: controlli incrociati sulla testata letta (somma righe = totale imponibile, provvigioni = totale)
-    const sommaImponibili = round2(l.righe.reduce((s, r) => s + (r.importo ?? 0), 0));
-    if (l.totale_imponibile != null && Math.abs(sommaImponibili - l.totale_imponibile) >= 0.01) {
-      out.push({ codice: 'totale_imponibile', campo: 'totale_imponibile', testo: `Somma degli imponibili delle righe ${euro(sommaImponibili)} diversa dal totale imponibile ${euro(l.totale_imponibile)}`, grave: true, gruppo: 'lettura' });
+    // D-264 §19: controlli incrociati sulla testata letta (somma righe = totale imponibile, provvigioni = totale),
+    // in Decimal al centesimo con tolleranza esplicita (i float sbagliano sui «,xx5», D-264 corr. 1)
+    const sommaImponibili = r2(l.righe.reduce((s, r) => s.plus(r.importo ?? 0), ZERO));
+    if (l.totale_imponibile != null && sommaImponibili.minus(l.totale_imponibile).abs().gte('0.01')) {
+      out.push({ codice: 'totale_imponibile', campo: 'totale_imponibile', testo: `Somma degli imponibili delle righe ${euro(Number(sommaImponibili))} diversa dal totale imponibile ${euro(l.totale_imponibile)}`, grave: true, gruppo: 'lettura' });
     }
-    const rettifiche = (l.rettifiche ?? []).reduce((s, x) => s + (x.importo ?? 0), 0);
+    const rettifiche = (l.rettifiche ?? []).reduce((s, x) => s.plus(x.importo ?? 0), ZERO);
     if (l.totale_provvigione != null && l.percentuale_provvigione != null) {
-      const base = (l.totale_imponibile ?? sommaImponibili) + rettifiche;
-      const attesa = round2(base * l.percentuale_provvigione / 100);
-      if (Math.abs(attesa - l.totale_provvigione) >= 0.02) {
-        out.push({ codice: 'totale_provvigione', campo: 'totale_provvigione', testo: `(Imponibile ${euro(base)} più rettifiche ${euro(rettifiche)}) × ${l.percentuale_provvigione} % = ${euro(attesa)}, ma il totale dichiarato è ${euro(l.totale_provvigione)}`, grave: true, gruppo: 'lettura' });
+      const base = (l.totale_imponibile != null ? new Dec(l.totale_imponibile) : sommaImponibili).plus(rettifiche);
+      const attesa = r2(base.times(l.percentuale_provvigione).div(100));
+      if (attesa.minus(l.totale_provvigione).abs().gte('0.02')) {
+        out.push({ codice: 'totale_provvigione', campo: 'totale_provvigione', testo: `(Imponibile ${euro(Number(base))} più rettifiche ${euro(Number(rettifiche))}) × ${l.percentuale_provvigione} % = ${euro(Number(attesa))}, ma il totale dichiarato è ${euro(l.totale_provvigione)}`, grave: true, gruppo: 'lettura' });
       }
     }
     const conProvvigione = l.righe.filter((r) => r.provvigione != null);
     if (conProvvigione.length && l.totale_provvigione != null) {
-      const somma = round2(l.righe.reduce((s, r) => s + (r.provvigione ?? 0), 0));
-      if (Math.abs(somma - l.totale_provvigione) >= 0.01) {
-        out.push({ codice: 'totale_provvigione', campo: 'righe', testo: `Somma delle provvigioni per riga ${euro(somma)} diversa dal totale dichiarato ${euro(l.totale_provvigione)}`, grave: true, gruppo: 'lettura' });
+      const somma = r2(l.righe.reduce((s, r) => s.plus(r.provvigione ?? 0), ZERO));
+      if (somma.minus(l.totale_provvigione).abs().gte('0.01')) {
+        out.push({ codice: 'totale_provvigione', campo: 'righe', testo: `Somma delle provvigioni per riga ${euro(Number(somma))} diversa dal totale dichiarato ${euro(l.totale_provvigione)}`, grave: true, gruppo: 'lettura' });
       }
     }
     // D-264 §19: provenienza — un campo letto senza citazione o con confidenza sotto soglia è inventato,
