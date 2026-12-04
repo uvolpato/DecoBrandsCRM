@@ -4112,7 +4112,13 @@ con <code>find</code> (la prima, non la somma) e darebbe delta e totali sbagliat
   scaglione c'è un avviso con il collegamento alle percentuali del fornitore e la provvigione resta
   da decidere. L'«Imponibile» diventa <strong>«Base provvigione»</strong>: netto meno le spese escluse (con
   «netto X − spese Y» in tenue quando differisce); accanto allo sconto medio il segno «fissato il …»
-  quando i documenti sono congelati in un periodo chiuso.
+  quando i documenti sono congelati in un periodo chiuso.</p>
+<p><em>Perché (D-265):</em> la base della provvigione di una fattura è l'importo <strong>pagato dal cliente</strong> solo se il
+  pagamento è plausibilmente il <strong>saldo scontato</strong> della fattura (somma dei pagamenti fra fattura ×
+  (1 − soglia) e la fattura; soglia 10 % costante): un <strong>acconto/parziale</strong> non è mai una base, con più
+  pagamenti vale la loro somma. La base è <strong>una sola</strong> per la quota Decobrands, la quota del subagente e
+  la riga «Base provvigione» (stesso calcolo alla fonte, nel motore), così base × % = importo con le
+  percentuali <strong>nominali</strong> dello scaglione in modalità documento (effettive solo in modalità riga, D-199).
 - <strong>Registrazione a mano</strong> (D-60, F2-A4): una sola finestra con la tendina del tipo per i cinque
   tipi non fiscali; numero obbligatorio solo per l'ordine, data di oggi, importo e note
   facoltativi, PDF o foto. Fattura e nota di credito restano come in F2-A3.</p>
@@ -10908,6 +10914,14 @@ una riga <em>Perché (D-nn)</em> separata (A9-07).</p>
 <td>Packara dichiara la provvigione solo in testata (16 % sul totale, con rettifiche di costi/porto): le 6 righe hanno solo l'imponibile, quindi il bollettino si leggeva a 0,00 €. Vale per ogni fornitore che dà la provvigione in testata, non solo per Packara.</td>
 <td>Ugo</td>
 <td>§7.7; <code>app/backend/src/lettura.ts</code>, <code>app/backend/src/proposta.ts</code>, <code>app/backend/src/bollettino.ts</code>, <code>app/backend/src/documenti.ts</code>, <code>app/backend/test/bollettino.spec.ts</code>, <code>app/backend/test/proposta.spec.ts</code>, <code>app/frontend/app/(app)/documenti/[id]/VistaDocumento.tsx</code></td>
+</tr>
+<tr>
+<td>D-265</td>
+<td>04/12/2026</td>
+<td><strong>Un pagamento è base «sconto anticipato» solo se è il saldo scontato della fattura; una sola base per Decobrands, subagente e riga «Base provvigione».</strong> La provvigione di una fattura si calcola sull'importo pagato dal cliente solo quando la <strong>somma</strong> dei pagamenti positivi è plausibilmente il saldo scontato della fattura (fra fattura × (1 − soglia) e la fattura; soglia <strong>10 %</strong> costante, nessuna impostazione esistente): un <strong>acconto/parziale</strong> non è mai una base, con più pagamenti vale la somma. La base è <strong>una sola</strong>, calcolata alla fonte nel motore (<code>baseProvvigione</code>): la usano la quota Decobrands (<code>provvigioneDocumento</code>), la quota del subagente (<code>quotaSub</code>) e la riga «Base provvigione» del riquadro; le percentuali mostrate restano le <strong>nominali</strong> dello scaglione in modalità documento (effettive solo in modalità riga, D-199: la prima correzione di k1 — percentuali sempre effettive — è stata tolta perché nascondeva l'errore invece di correggerlo). Un pagamento parziale non porta <code>stato_incasso</code> a «pagata» (già così: lo stato viene dai bollettini e dalla segnalazione a mano, non dai documenti di pagamento).</td>
+<td>Il caso OF/2022/001 (Packara, maturato, 16 %/8 %, ordine 764,37, fattura 750,51): un acconto di 382,18 veniva usato come base «sconto anticipato» → «Da PACKARA a Decobrands» 61,15 € (= 382,18 × 16 %) invece di 120,08 €, con il subagente (60,04) e la base (750,51) giusti. La prima versione di k1 (percentuali effettive) mostrava 8,15 % accanto a 61,15 €: nascondeva l'errore, non lo correggeva.</td>
+<td>Ugo</td>
+<td>§7.3; <code>app/backend/src/motore/motore.ts</code> (<code>baseProvvigione</code>, <code>quotaSub</code>, <code>righeLiquidazione</code>), <code>app/backend/src/pratiche.ts</code> (<code>dettaglioPratica</code>), <code>app/backend/test/k1-calcolo-provvigione.spec.ts</code>, <code>app/backend/test/motore.spec.ts</code>, <code>app/backend/test/pratiche.spec.ts</code>, <code>app/backend/test/pagamento-negativo.spec.ts</code></td>
 </tr>
 </tbody>
 </table></div>

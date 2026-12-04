@@ -271,6 +271,24 @@ describe('GET /api/pratiche/:id', () => {
     expect(await caricaDatiPratica(db, 999999999n)).toBeNull();
   });
 
+  it('proprietà su tutto il seed: nel riquadro base × % = importo e margine = differenza (D-265)', async () => {
+    // D-265 §19: con una sola base (Decobrands, subagente e riga «Base provvigione») la percentuale
+    // mostrata — nominale in modalità documento, effettiva in riga — moltiplicata per la base dà l'importo.
+    const S = await caricaDati(db);
+    let viste = 0;
+    for (const p of S.pratiche) {
+      const d = dettaglioPratica(S, p.id)!;
+      const b = d.provvigione;
+      if (!b || !b.imponibile) continue;
+      viste++;
+      expect(b.margine).toBeCloseTo(b.a_decobrands - b.a_subagente, 2);
+      expect(b.imponibile * b.agente / 100).toBeCloseTo(b.a_decobrands, 2);
+      expect(b.imponibile * b.sub / 100).toBeCloseTo(b.a_subagente, 2);
+      expect(b.margine_pct).toBeCloseTo(b.agente - b.sub, 2);
+    }
+    expect(viste).toBeGreaterThan(0);
+  });
+
   it('404 se non esiste; la lettura consulta, chi non ha l\'area Provvigioni: 403', async () => {
     const elenco = (await resp.get('/pratiche?perPagina=1').expect(200)).body as Elenco;
     await resp.get('/pratiche/999999999').expect(404);

@@ -62,17 +62,22 @@ export const speseEscluse = (S: Dati, p: Pratica, d: Documento) =>
   S.fornitori.get(p.mandante_id)?.spese_base_provvigione ? ZERO : speseDoc(d);
 /** Base della provvigione di un documento: il valore salvato (calcolo.base), se manca il netto. */
 export const baseDoc = (d: Documento): Dec => (d.calcolo?.base != null ? new Dec(d.calcolo.base) : d.importo);
-/** 18/11/2026: la provvigione di una fattura si calcola sull'importo del pagamento del cliente quando c'è
- *  (lo sconto per pagamento anticipato è già dentro l'importo), altrimenti sull'imponibile della fattura.
- *  Con più fatture nella pratica il pagamento non si sa a quale si riferisce: resta la fattura.
- *  Un pagamento registrato senza importo (0) non è una base: si usa la fattura. */
+/** D-265 §19: soglia oltre la quale un pagamento non è più un saldo scontato ma un acconto/parziale.
+ *  Costante (10 %): non esiste un'impostazione per lo sconto massimo da pagamento anticipato. */
+export const SOGLIA_SCONTO_ANTICIPATO = new Dec('0.10');
+/** La provvigione di una fattura si calcola sull'importo pagato dal cliente solo se il pagamento è
+ *  plausibilmente il saldo scontato della fattura (somma dei pagamenti fra fattura × (1 − soglia) e la
+ *  fattura, D-60/D-265): un acconto/parziale non è mai una base. Con più fatture nella pratica il
+ *  pagamento non si sa a quale si riferisce: resta la fattura. Un pagamento a 0 non conta (D-60). */
 export function baseProvvigione(p: Pratica, d: Documento): Dec {
   // D-183 §19: i valori di un periodo chiuso non si spostano
   if (d.congelato_il || d.tipo !== 'fattura' || p.documenti.filter((x) => x.tipo === 'fattura').length > 1) return baseDoc(d);
-  // D-60 §19: solo il pagamento strettamente positivo è una base «sconto anticipato» (lo 0 o l'importo
-  // mancante non contano): `gt(0)` e non `isPositive`, che include lo 0.
-  const pag = [...p.pagamenti].filter((x) => x.importo.gt(0)).sort((a, b) => b.data.localeCompare(a.data))[0];
-  return pag ? pag.importo : baseDoc(d);
+  const base = baseDoc(d);
+  // D-60 §19: solo i pagamenti strettamente positivi contano (`gt(0)`, lo 0 no); D-265: con più pagamenti vale la somma.
+  const pagato = r2(somma(p.pagamenti.filter((x) => x.importo.gt(0)).map((x) => x.importo)));
+  if (pagato.isZero()) return base;
+  const minimo = base.times(new Dec(1).minus(SOGLIA_SCONTO_ANTICIPATO));
+  return pagato.gte(minimo) && pagato.lte(base) ? pagato : base;
 }
 /** Base della provvigione di una pratica = somma delle basi dei documenti (congelati o no, D-183). */
 export const basePratica = (p: Pratica) => r2(somma(p.documenti.map(baseDoc)));
@@ -345,7 +350,7 @@ export function quotaSub(S: Dati, p: Pratica, d: Documento, base?: Dec) {
   }
   const perc = percentuali(S, p, d.data);
   if (!perc) return null;
-  const imp = base ?? baseDoc(d); // D-183: la quota si calcola sulla base (netto − spese escluse)
+  const imp = base ?? baseProvvigione(p, d); // D-265: la stessa base della quota Decobrands (sconto anticipato compreso)
   const piatta = regolaPiatta(S, p, d, perc.ab, imp);
   if (piatta) return { ...piatta, eccezione: false };
   return { pct: perc.sub, provvigione: quota(imp, perc.sub), regola: perc.eccezione ? 'eccezione' : 'standard', vale: null, eccezione: perc.eccezione };
@@ -833,7 +838,7 @@ export function righeLiquidazione(S: Dati, a: number, t: number) {
     return {
       pratica_id: p.id, documento_id: d.id, numero: d.numero, tipo: d.tipo, data: d.data, origine: null as string | null,
       mandante_id: p.mandante_id, subagente_id: ab.subagente_id, cliente_id: p.cliente_id, codice_cliente: ab.codice,
-      importo: segno < 0 ? baseDoc(d).neg() : baseDoc(d), pct: q.pct, provvigione: segno < 0 ? prov.neg() : prov,
+      importo: segno < 0 ? baseProvvigione(p, d).neg() : baseProvvigione(p, d), pct: q.pct, provvigione: segno < 0 ? prov.neg() : prov,
       regola: q.regola, eccezione: q.eccezione,
       liquidabile: true, incasso: false, motivo: null as string | null, voce: null as string | null, bollettino_id: null as string | null, riga_bollettino_id: null as string | null,
     };

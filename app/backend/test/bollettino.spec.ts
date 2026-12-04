@@ -389,7 +389,7 @@ describe('provvigione solo in testata (D-264)', () => {
     packara = (await db.mandanti.create({ data: { cliente: { create: { soggetto: { create: { natura: 'azienda', ragione_sociale: 'Packara SRL' } } } }, attivo: true } })).id;
   });
 
-  const arrivo = (id: bigint, risultato: Record<string, unknown>) => db.documenti_in_arrivo.create({ data: {
+  const arrivo = (id: bigint, risultato: Prisma.InputJsonValue) => db.documenti_in_arrivo.create({ data: {
     origine: 'caricamento', file_nome: 'bollettino-packara.pdf', file_hash: String(id).padStart(64, '0'),
     file_percorso: 'in_arrivo/2026/20261001/bollettino-packara.pdf', stato: 'da_controllare', tipo: 'bollettino',
     mandante_id: packara, abbinato_bollettino_id: id,
@@ -439,7 +439,7 @@ describe('provvigione solo in testata (D-264)', () => {
     const id = (await db.bollettini_testata.create({ data: { mandante_id: packara, mese: 12, anno: 2026 } })).id;
     const d = await arrivo(id, { righe: [{ numero_fattura: 'PA-1', importo: 750.51, provvigione: 500 }], percentuale_provvigione: 16 });
     // la provvigione 500 non è scritta davvero (nessuna citazione): il server non la usa
-    await db.documenti_campi.create({ data: { documento_id: d.id, campo: 'righe[0].provvigione', valore_letto: '500', affidabilita: 0.95, posizione: null } });
+    await db.documenti_campi.create({ data: { documento_id: d.id, campo: 'righe[0].provvigione', valore_letto: '500', affidabilita: 0.95, posizione: Prisma.JsonNull } });
     const b = (await op.post(`/bollettini/${id}/righe/importa`).expect(200)).body;
     expect(riga(b, 'PA-1').loro.importo).toBe(120.08); // 750,51 × 16 %
   });

@@ -415,13 +415,21 @@ describe('motore §10 = prototipo', () => {
       return { p, S2: { ...S, pratiche: [...S.pratiche, p], interscambio: [...S.interscambio, ag] } };
     };
 
-    it('una fattura e un pagamento: base e provvigione sull\'importo pagato', () => {
-      const { p, S2 } = costruisci('D-pag-1', 1, 716.08);
+    it('una fattura e un pagamento scontato (950 su 1000, entro la soglia): base e provvigione sull\'importo pagato', () => {
+      const { p, S2 } = costruisci('D-pag-1', 1, 950);
       const d = p.documenti[0];
       const pr = m.provvigioneDoc(S2, p, d)!;
-      expect(n(pr.importo)).toBe(716.08); // Fattura 742,60 pagata 716,08 (96,43 %)
-      expect(n(pr.prese)).toBe(128.89); // 716,08 × 18 % (sulla fattura sarebbe 180,00)
-      expect(n(pr.pagate)).toBe(71.61); // quota del subagente in proporzione, 10 %
+      expect(n(pr.importo)).toBe(950); // sconto anticipato 5 %: la base è il pagato
+      expect(n(pr.prese)).toBe(171); // 950 × 18 % (sulla fattura sarebbe 180,00)
+      expect(n(pr.pagate)).toBe(95); // quota del subagente in proporzione, 10 %
+    });
+
+    it('un acconto/parziale (716,08 su 1000) non è una base: resta la fattura (D-265)', () => {
+      const { p, S2 } = costruisci('D-pag-acc', 1, 716.08);
+      const pr = m.provvigioneDoc(S2, p, p.documenti[0])!;
+      expect(n(pr.importo)).toBe(1000);
+      expect(n(pr.prese)).toBe(180); // 1000 × 18 %
+      expect(n(pr.pagate)).toBe(100); // 1000 × 10 %
     });
 
     it('una fattura congelata in un bollettino chiuso: il pagamento non la muove, base = fattura (D-183)', () => {
@@ -443,17 +451,17 @@ describe('motore §10 = prototipo', () => {
       expect(n(m.provvigioneDoc(S2, p, p.documenti[1])!.importo)).toBe(1000);
     });
 
-    it('bollettino: la riga della fattura pagata mostra il pagamento come imponibile e quadra', () => {
-      const { p, S2 } = costruisci('D-pag-4', 1, 716.08);
+    it('bollettino: la riga della fattura pagata (sconto anticipato) mostra il pagamento come imponibile e quadra', () => {
+      const { p, S2 } = costruisci('D-pag-4', 1, 950);
       const d = p.documenti[0];
       const b = {
         id: 'b-pag-4', mandante_id: forn(), anno: 2026, mese: 9, stato: 'verificato' as const, linea: 'rappresentanza', ricevuto: '2026-09-20', chiuso_il: null,
-        righe: [{ id: 'rb-pag-4', documento_id: d.id, liquidazione_id: null, numero: d.numero, data: d.data, imponibile: dec(716.08), pct: dec(18), importo: dec(128.89),
+        righe: [{ id: 'rb-pag-4', documento_id: d.id, liquidazione_id: null, numero: d.numero, data: d.data, imponibile: dec(950), pct: dec(18), importo: dec(171),
           quota_pagata: null, tipo: null, pct_calcolata: null, importo_calcolato: null, decisione: null }],
         attese: [],
       };
       const riga = m.riconcilia(S2, b).righe.find((x) => x.documento_id === d.id)!;
-      expect([riga.categoria, n(riga.noi!.imponibile), n(riga.noi!.importo), n(riga.differenza)]).toEqual(['quadra', 716.08, 128.89, 0]);
+      expect([riga.categoria, n(riga.noi!.imponibile), n(riga.noi!.importo), n(riga.differenza)]).toEqual(['quadra', 950, 171, 0]);
     });
   });
 });

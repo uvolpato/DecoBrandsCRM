@@ -615,6 +615,11 @@ articoli in anagrafica»: **PD1 → PD2 → PD4** (PD3 dà il disponibile per al
   - **Output:** lo schema e il prompt di lettura del bollettino chiedono anche la testata (`percentuale_provvigione`, `totale_imponibile`, `rettifiche` con descrizione/importo/percentuale e `totale_provvigione`) e il codice e il nome del cliente su ogni riga, con la regola anti-invenzione scritta in chiaro; `importaRigheDalPdf` calcola `imponibile × percentuale` per le righe senza provvigione, trasforma ogni rettifica in una riga a sé e riporta la somma al totale dichiarato (l'eventuale differenza di centesimi sulla riga più grande); `controlliFissi` fa i controlli incrociati (somma imponibili = totale imponibile, somma provvigioni = totale, (imponibile + rettifiche) × % = totale) e segnala i campi inventati (senza citazione o confidenza bassa: non entrano nei calcoli); la testata del documento mostra percentuale, totale imponibile, rettifiche e totale provvigione. Prove jest: `bollettino.spec.ts`, `proposta.spec.ts` — suite completa 0 KO.
   - **Ore:** 8 h — **da approvare** (backend 3 h, frontend 1 h, prove jest 2,5 h, documentazione 1,5 h).
 
+#### F7-A46 · Base della provvigione: un pagamento è base «sconto anticipato» solo se è il saldo scontato (D-265) — 5 h — **da approvare**
+  - **Riferimenti:** §7.3, D-265, D-183, D-60, F7-A40 (D-259)
+  - **Output:** la provvigione di una fattura si calcola sull'importo pagato dal cliente solo se la **somma** dei pagamenti positivi è il saldo scontato della fattura (fra fattura × (1 − soglia) e la fattura; soglia 10 % costante): un **acconto/parziale** non è mai base, con più pagamenti vale la somma. La base è **una sola** per la quota Decobrands, la quota del subagente e la riga «Base provvigione» (calcolata alla fonte in `baseProviggione`); le percentuali mostrate restano le **nominali** dello scaglione in modalità documento (D-199). Un pagamento parziale non porta `stato_incasso` a «pagata». Prove jest: `k1-calcolo-provvigione.spec.ts` + `motore.spec.ts` + `pratiche.spec.ts` + `pagamento-negativo.spec.ts` — suite completa 0 KO.
+  - **Ore:** 5 h — **da approvare** (backend 1,5 h, prove jest 2 h, documentazione 1,5 h).
+
 
 ---
 

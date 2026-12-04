@@ -172,12 +172,12 @@ describe('D-257 corr. 1 — importo letto in valore assoluto, segno per tipo dal
     expect(r.documenti.find((x: any) => x.tipo === 'nota_credito')).toMatchObject({ tipo: 'nota_credito', importo: -120 });
   });
 
-  it('un pagamento positivo resta la base «sconto anticipato» (invariato)', async () => {
+  it('un pagamento parziale non è più una base «sconto anticipato» (D-265): resta la fattura', async () => {
     const pid = await praticaConFattura('POS-' + (n + 1), 300);
     await op.post(`/pratiche/${pid}/documenti`, { tipo: 'pagamento', data: '2026-09-04', importo: 250 }).expect(201);
     const S = await caricaDati(db, '2026-09-05');
     const p = S.pratiche.find((x) => x.id === pid)!;
     const fatt = p.documenti.find((x) => x.tipo === 'fattura')!;
-    expect(Number(baseProvvigione(p, fatt))).toBe(250);
+    expect(Number(baseProvvigione(p, fatt))).toBe(300); // 250 è un acconto (sconto 16,7 % > soglia), non un saldo
   });
 });

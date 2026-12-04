@@ -6,7 +6,7 @@ import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { righePagina } from './impostazioni';
 import { CON_PRATICA, type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDatiPratica, giornoRoma, iso, praticaDaDb } from './motore/dati';
-import { abbinamento, anomaliaGruppo, anomaliaProvvigione, anomaliaScontoMedio, basePratica, calcoloDocumento, confronto, fasePratica, haVariazioni, importoPratica, pagato, percentuali, provvigioneDocumento, quotaSub, r2, raggruppamentoDi, scontoMedioFase, statoIncasso, statoPratica } from './motore/motore';
+import { abbinamento, anomaliaGruppo, anomaliaProvvigione, anomaliaScontoMedio, basePratica, baseProvvigione, calcoloDocumento, confronto, fasePratica, haVariazioni, importoPratica, pagato, percentuali, provvigioneDocumento, quotaSub, r2, raggruppamentoDi, scontoMedioFase, statoIncasso, statoPratica } from './motore/motore';
 import { PrismaService } from './prisma.service';
 import { type Contesto, apriAnomalia, chiudiAnomalia, logEvent } from './registro';
 
@@ -643,7 +643,11 @@ export function dettaglioPratica(S: Dati, id: string) {
   // D-183: base = somma delle basi dei documenti fiscali; senza documenti la previsione è il netto
   // (stima dell'ordine/conferma): non ci sono spese escluse da togliere. `fiscali` (non `p.documenti`)
   // perché un pagamento/altro nella pratica non è un documento fiscale e non deve azzerare la base.
-  const base = fiscali.length ? basePratica(p) : netto;
+  // D-265: la base è la stessa usata per Decobrands e subagente (sconto anticipato compreso, via baseProvvigione).
+  const base = fiscali.length ? r2(fiscali.reduce((s, d) => s.plus(baseProvvigione(p, d)), new Prisma.Decimal(0))) : netto;
+  // D-265: le spese escluse restano netto − somma delle basi salvate (baseDoc): lo sconto da pagamento
+  // anticipato riduce la base ma non è una spesa.
+  const spese = fiscali.length ? r2(netto.minus(basePratica(p))) : new Prisma.Decimal(0);
   const sub = abbinamento(S, p.cliente_id, p.mandante_id, p.data);
   // D-182 §19, D-199 §19, D-200 §19: l'anomalia di provvigione dipende dal modo di raggruppamento
   // (sconto medio in documento, gruppo in riga); in riga lo sconto medio non comanda.
@@ -682,14 +686,14 @@ export function dettaglioPratica(S: Dati, id: string) {
       : (bicchiere ? r2(base.times(bicchiere.sub).div(100)) : new Prisma.Decimal(0));
     const margine = r2(aDecobrands.minus(aSubagente));
     // in modalità riga le percentuali «singole» sono quelle effettive (somma dei gruppi ÷ base),
-    // non una soglia dello sconto medio che lì non comanda (D-199)
+    // non una soglia dello sconto medio che lì non comanda (D-199); in documento restano le nominali.
     const eff = (tot: Prisma.Decimal) => (base.isZero() ? new Prisma.Decimal(0) : r2(tot.div(base).times(100)));
     const agentePct = inRiga ? eff(aDecobrands) : bicchiere!.agente;
     const subPct = inRiga ? eff(aSubagente) : bicchiere!.sub;
     return {
       imponibile: Number(base),
       netto: Number(netto),
-      spese: Number(r2(netto.minus(base))),
+      spese: Number(spese),
       // D-183: tutti i documenti congelati → il segno «fissato il» (la data più recente di congelamento)
       congelato: fiscali.length && fiscali.every((d) => d.congelato_il) ? fiscali.map((d) => d.congelato_il!).sort().pop()! : null,
       sconto: Number(inRiga ? (bicchiere?.sconto ?? new Prisma.Decimal(0)) : bicchiere!.sconto),
