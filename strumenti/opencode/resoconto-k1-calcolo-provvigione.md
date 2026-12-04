@@ -27,6 +27,31 @@ subagente e la riga «Base provvigione» usavano la fattura.
   aggiornati alla soglia; `tsc` puliti (sistemati anche i 2 errori Json pre-esistenti in
   `bollettino.spec.ts`). **Suite completa: 0 KO.**
 
+## Correzioni 2 (04/12 — niente soglia del 10 %, lo sconto si ricava dall'incassato vero o si mette a mano)
+
+Decisione di Ugo (04/12): base unica per Decobrands e subagente **confermata**; la soglia fissa del 10 %
+(`SOGLIA_SCONTO_ANTICIPATO`) **no** — «è più saggio verificare l'importo dell'incassato se c'è; altrimenti
+niente sconto, o sconto a mano».
+
+- **Regola nuova (sostituisce la soglia):** la base di una fattura è l'**incassato** solo quando l'incasso
+  è **chiuso come pagato** (`statoIncasso` → 'pagata': da bollettino verificato sul maturato D-259, o
+  segnato a mano con `PUT /api/documenti/:id/incasso`) **e** ci sono pagamenti: base = somma dei pagamenti
+  positivi, mai sopra la fattura (sconto = fattura − incassato). Incasso **non chiuso** → base = fattura,
+  nessuno sconto.
+- **Sconto a mano:** `PUT /api/documenti-fiscali/:id/sconto-anticipato` (importo o base, **motivo
+  obbligatorio**, permesso `provvigioni.modifica`): il server salva, registra (D-31), ricalcola
+  (V12/V13, una transazione con `FOR UPDATE`) e **vince sull'automatica**. Nuove colonne
+  `sconto_anticipato` / `sconto_anticipato_motivo` su `ordini_fornitore_documenti` (migrazione
+  `20261204120000_sconto_anticipato`, **non applicata a `decobrands_db`**). I congelati (D-183) non cambiano.
+- **`baseProvvigione`** ora prende `S` (solo per lo stato d'incasso); `SOGLIA_SCONTO_ANTICIPATO` tolta.
+- **Riquadro Provvigione:** se la base è scontata, la riga «Sconto per pagamento anticipato −X €
+  (incassato verificato | a mano: motivo)»; azione «Sconto a mano» sulla fattura (icona `meno`), solo con il permesso.
+- **Prove:** `k1-calcolo-provvigione.spec.ts` riscritto (acconto non chiuso → 750,51; pagato 735,50 con
+  incasso pagato → 735,50; pagato senza incasso → 750,51; sconto a mano → 700; congelato invariato),
+  `motore.spec.ts` aggiornato (il bollettino verificato chiude l'incasso), nuovo
+  `sconto-anticipato.spec.ts` (base ridotta, evento, 403/400/409). `tsc --noEmit` pulito. **Suite
+  completa 0 KO** (su `decobrands_test_m1`).
+
 ## Causa (regola generale, non il singolo caso)
 
 Caso OF/2022/001 (Packara, maturato, 16 % a Decobrands / 8 % al subagente, ordine 764,37 €, fattura

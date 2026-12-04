@@ -6,7 +6,7 @@ import type { Request } from 'express';
 import { Richiede, contesto } from './accesso';
 import { righePagina } from './impostazioni';
 import { CON_PRATICA, type Dati, type Linea, LINEE, LINEA_RAPPRESENTANZA, caricaDatiPratica, giornoRoma, iso, praticaDaDb } from './motore/dati';
-import { abbinamento, anomaliaGruppo, anomaliaProvvigione, anomaliaScontoMedio, basePratica, baseProvvigione, calcoloDocumento, confronto, fasePratica, haVariazioni, importoPratica, pagato, percentuali, provvigioneDocumento, quotaSub, r2, raggruppamentoDi, scontoMedioFase, statoIncasso, statoPratica } from './motore/motore';
+import { abbinamento, anomaliaGruppo, anomaliaProvvigione, anomaliaScontoMedio, baseDoc, basePratica, baseProvvigione, calcoloDocumento, confronto, fasePratica, haVariazioni, importoPratica, pagato, percentuali, provvigioneDocumento, quotaSub, r2, raggruppamentoDi, scontoMedioFase, statoIncasso, statoPratica } from './motore/motore';
 import { PrismaService } from './prisma.service';
 import { type Contesto, apriAnomalia, chiudiAnomalia, logEvent } from './registro';
 
@@ -644,7 +644,7 @@ export function dettaglioPratica(S: Dati, id: string) {
   // (stima dell'ordine/conferma): non ci sono spese escluse da togliere. `fiscali` (non `p.documenti`)
   // perché un pagamento/altro nella pratica non è un documento fiscale e non deve azzerare la base.
   // D-265: la base è la stessa usata per Decobrands e subagente (sconto anticipato compreso, via baseProvvigione).
-  const base = fiscali.length ? r2(fiscali.reduce((s, d) => s.plus(baseProvvigione(p, d)), new Prisma.Decimal(0))) : netto;
+  const base = fiscali.length ? r2(fiscali.reduce((s, d) => s.plus(baseProvvigione(p, d, S)), new Prisma.Decimal(0))) : netto;
   // D-265: le spese escluse restano netto − somma delle basi salvate (baseDoc): lo sconto da pagamento
   // anticipato riduce la base ma non è una spesa.
   const spese = fiscali.length ? r2(netto.minus(basePratica(p))) : new Prisma.Decimal(0);
@@ -690,6 +690,17 @@ export function dettaglioPratica(S: Dati, id: string) {
     const eff = (tot: Prisma.Decimal) => (base.isZero() ? new Prisma.Decimal(0) : r2(tot.div(base).times(100)));
     const agentePct = inRiga ? eff(aDecobrands) : bicchiere!.agente;
     const subPct = inRiga ? eff(aSubagente) : bicchiere!.sub;
+    // D-265: sconto per pagamento anticipato sulle fatture = baseDoc − base scontata (a mano o incassato verificato)
+    const scontoAnticipato = (() => {
+      const voci = fiscali.filter((d) => d.tipo === 'fattura').map((d) => ({
+        importo: r2(baseDoc(d).minus(baseProvvigione(p, d, S))),
+        manuale: d.sconto_anticipato != null,
+        motivo: d.sconto_anticipato_motivo ?? null,
+      })).filter((v) => !v.importo.isZero());
+      if (!voci.length) return null;
+      const manuale = voci.find((v) => v.manuale);
+      return { importo: Number(r2(voci.reduce((s, v) => s.plus(v.importo), new Prisma.Decimal(0)))), manuale: !!manuale, motivo: manuale ? manuale.motivo : null };
+    })();
     return {
       imponibile: Number(base),
       netto: Number(netto),
@@ -706,6 +717,7 @@ export function dettaglioPratica(S: Dati, id: string) {
       margine_pct: Number(r2(agentePct.minus(subPct))),
       maturazione: S.fornitori.get(p.mandante_id)?.maturazione ?? null,
       regole: [...new Set(quote.map((q) => q.regola))],
+      sconto_anticipato: scontoAnticipato,
     };
   })();
 

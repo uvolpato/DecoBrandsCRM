@@ -62,22 +62,25 @@ export const speseEscluse = (S: Dati, p: Pratica, d: Documento) =>
   S.fornitori.get(p.mandante_id)?.spese_base_provvigione ? ZERO : speseDoc(d);
 /** Base della provvigione di un documento: il valore salvato (calcolo.base), se manca il netto. */
 export const baseDoc = (d: Documento): Dec => (d.calcolo?.base != null ? new Dec(d.calcolo.base) : d.importo);
-/** D-265 §19: soglia oltre la quale un pagamento non è più un saldo scontato ma un acconto/parziale.
- *  Costante (10 %): non esiste un'impostazione per lo sconto massimo da pagamento anticipato. */
-export const SOGLIA_SCONTO_ANTICIPATO = new Dec('0.10');
-/** La provvigione di una fattura si calcola sull'importo pagato dal cliente solo se il pagamento è
- *  plausibilmente il saldo scontato della fattura (somma dei pagamenti fra fattura × (1 − soglia) e la
- *  fattura, D-60/D-265): un acconto/parziale non è mai una base. Con più fatture nella pratica il
- *  pagamento non si sa a quale si riferisce: resta la fattura. Un pagamento a 0 non conta (D-60). */
-export function baseProvvigione(p: Pratica, d: Documento): Dec {
-  // D-183 §19: i valori di un periodo chiuso non si spostano
-  if (d.congelato_il || d.tipo !== 'fattura' || p.documenti.filter((x) => x.tipo === 'fattura').length > 1) return baseDoc(d);
+/** D-265 §19 (corr. 2): la base di una fattura è l'incassato solo quando l'incasso è **chiuso come pagato**
+ *  (`statoIncasso` → 'pagata': da bollettino verificato sul maturato, o segnato a mano) e ci sono pagamenti;
+ *  la base è la somma dei pagamenti positivi, mai sopra la fattura. Incasso non chiuso (acconti, nessun
+ *  pagamento, da incassare) → resta la fattura, nessuno sconto. Lo sconto a mano vince sulla regola
+ *  automatica. Con più fatture il pagamento non si sa a quale si riferisce: niente sconto automatico.
+ *  `S` serve solo per lo stato d'incasso; senza (prove pure) vale «incasso non chiuso». */
+export function baseProvvigione(p: Pratica, d: Documento, S?: Dati): Dec {
+  // D-183 §19: i valori di un periodo chiuso non si spostano; lo sconto è solo sulle fatture
+  if (d.congelato_il || d.tipo !== 'fattura') return baseDoc(d);
   const base = baseDoc(d);
-  // D-60 §19: solo i pagamenti strettamente positivi contano (`gt(0)`, lo 0 no); D-265: con più pagamenti vale la somma.
-  const pagato = r2(somma(p.pagamenti.filter((x) => x.importo.gt(0)).map((x) => x.importo)));
-  if (pagato.isZero()) return base;
-  const minimo = base.times(new Dec(1).minus(SOGLIA_SCONTO_ANTICIPATO));
-  return pagato.gte(minimo) && pagato.lte(base) ? pagato : base;
+  // D-265: sconto a mano (importo in €, già validato dal server) vince sulla regola automatica
+  if (d.sconto_anticipato != null) return r2(base.minus(new Dec(d.sconto_anticipato)));
+  // D-265: incassato verificato = incasso pagata + pagamenti → base = pagato (mai sopra la fattura)
+  if (S && p.documenti.filter((x) => x.tipo === 'fattura').length === 1 && statoIncasso(S, p, d)?.stato === 'pagata') {
+    // D-60 §19: solo i pagamenti strettamente positivi contano (`gt(0)`, lo 0 no); con più pagamenti vale la somma.
+    const pagato = r2(somma(p.pagamenti.filter((x) => x.importo.gt(0)).map((x) => x.importo)));
+    if (!pagato.isZero()) return pagato.lt(base) ? pagato : base;
+  }
+  return base;
 }
 /** Base della provvigione di una pratica = somma delle basi dei documenti (congelati o no, D-183). */
 export const basePratica = (p: Pratica) => r2(somma(p.documenti.map(baseDoc)));
@@ -350,7 +353,7 @@ export function quotaSub(S: Dati, p: Pratica, d: Documento, base?: Dec) {
   }
   const perc = percentuali(S, p, d.data);
   if (!perc) return null;
-  const imp = base ?? baseProvvigione(p, d); // D-265: la stessa base della quota Decobrands (sconto anticipato compreso)
+  const imp = base ?? baseProvvigione(p, d, S); // D-265: la stessa base della quota Decobrands (sconto anticipato compreso)
   const piatta = regolaPiatta(S, p, d, perc.ab, imp);
   if (piatta) return { ...piatta, eccezione: false };
   return { pct: perc.sub, provvigione: quota(imp, perc.sub), regola: perc.eccezione ? 'eccezione' : 'standard', vale: null, eccezione: perc.eccezione };
@@ -583,11 +586,11 @@ export function calcoloDocumento(S: Dati, p: Pratica, d: Documento): CalcoloDocu
  *  provvigione è «da decidere» (sconto sotto la prima soglia). */
 export function provvigioneDocumento(S: Dati, p: Pratica, d: Documento) {
   // D-207 §19: pratica annullata → provvigione prevista 0 per i documenti aperti; i congelati restano (D-183)
-  if (p.annullata && !d.congelato_il) return { base: baseProvvigione(p, d), agente: ZERO, sub: ZERO, pct_agente: ZERO, pct_sub: ZERO };
+  if (p.annullata && !d.congelato_il) return { base: baseProvvigione(p, d, S), agente: ZERO, sub: ZERO, pct_agente: ZERO, pct_sub: ZERO };
   const c = d.congelato_il && d.calcolo ? d.calcolo : calcoloDocumento(S, p, d);
   // 18/11/2026: su una fattura la base è il pagamento del cliente quando c'è; la provvigione scende in
   // proporzione, alla stessa percentuale effettiva (un solo arrotondamento, nessun valore nuovo dal browser).
-  const base = d.tipo === 'fattura' ? baseProvvigione(p, d) : new Dec(c.base);
+  const base = d.tipo === 'fattura' ? baseProvvigione(p, d, S) : new Dec(c.base);
   const del = new Dec(c.base);
   const scala = (v: string | null) => (v == null || del.isZero() || base.equals(del) ? (v == null ? null : new Dec(v)) : r2(new Dec(v).times(base).div(del)));
   return {
@@ -690,7 +693,7 @@ export function riconcilia(S: Dati, b: Bollettino) {
     // differenza della coppia D-197 in documento, valori fissati se congelato).
     const v = provvigioneDocumento(S, n.pratica, n.doc);
     const pct = v.pct_agente ?? ZERO;
-    const imp = baseProvvigione(n.pratica, n.doc);
+    const imp = baseProvvigione(n.pratica, n.doc, S);
     const congelato = rr.some((r) => r.importo_calcolato != null);
     // D-201 §19: nostro atteso = provvigione del documento × quota/100, un solo arrotondamento al
     // centesimo; senza quota resta il valore di oggi (v.agente). Congelato = valori fissati alla verifica.
@@ -722,7 +725,7 @@ export function riconcilia(S: Dati, b: Bollettino) {
     const v = provvigioneDocumento(S, n.pratica, n.doc);
     const pct = v.pct_agente ?? ZERO;
     // §5.14: storno (il cliente non ha pagato) e riaccredito (ha pagato) sul fatturato: non sono differenze da decidere
-    const base = baseProvvigione(n.pratica, n.doc); // 18/11/2026: base = pagamento del cliente, quando c'è
+    const base = baseProvvigione(n.pratica, n.doc, S); // D-265: base = pagamento del cliente, quando l'incasso è pagato
     const imp = r.tipo === 'storno' ? base.neg() : base;
     riga.noi = { imponibile: imp, pct, pct_nominale: pct, importo: quota(imp, pct) };
     riga.differenza = r2(r.importo.minus(riga.noi.importo));
@@ -738,7 +741,7 @@ export function riconcilia(S: Dati, b: Bollettino) {
     const riga = {
       id: null as string | null, documento_id: x.doc.id as string | null,
       numero: x.doc.numero, data: x.doc.data, pratica_id: x.pratica.id, cliente_id: x.pratica.cliente_id, tipo: x.doc.tipo,
-      loro: null as Lato | null, noi: { imponibile: baseProvvigione(x.pratica, x.doc), pct: v.pct_agente ?? ZERO, pct_nominale: v.pct_agente ?? ZERO, importo: atteso } as Lato | null, differenza: atteso.neg() as Dec | null,
+      loro: null as Lato | null, noi: { imponibile: baseProvvigione(x.pratica, x.doc, S), pct: v.pct_agente ?? ZERO, pct_nominale: v.pct_agente ?? ZERO, importo: atteso } as Lato | null, differenza: atteso.neg() as Dec | null,
       categoria: 'mancante', incasso: false, pagamento: false, pagata_in: null as string | null, giorni: null as number | null,
       decisione: attesa?.decisione ?? null,
       annullata: x.pratica.annullata, // D-207
@@ -838,7 +841,7 @@ export function righeLiquidazione(S: Dati, a: number, t: number) {
     return {
       pratica_id: p.id, documento_id: d.id, numero: d.numero, tipo: d.tipo, data: d.data, origine: null as string | null,
       mandante_id: p.mandante_id, subagente_id: ab.subagente_id, cliente_id: p.cliente_id, codice_cliente: ab.codice,
-      importo: segno < 0 ? baseProvvigione(p, d).neg() : baseProvvigione(p, d), pct: q.pct, provvigione: segno < 0 ? prov.neg() : prov,
+      importo: segno < 0 ? baseProvvigione(p, d, S).neg() : baseProvvigione(p, d, S), pct: q.pct, provvigione: segno < 0 ? prov.neg() : prov,
       regola: q.regola, eccezione: q.eccezione,
       liquidabile: true, incasso: false, motivo: null as string | null, voce: null as string | null, bollettino_id: null as string | null, riga_bollettino_id: null as string | null,
     };

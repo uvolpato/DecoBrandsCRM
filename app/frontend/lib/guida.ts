@@ -235,6 +235,7 @@ export const GUIDA: Argomento[] = [
       ['Solo righe che cambiano · Tutte le righe', 'Nella scheda Righe: filtra il confronto.'],
       ['Registra fattura · Nota di credito', 'Nella card Documenti fiscali: registra il documento quando arriva dal mandante, con il PDF facoltativo. La nota di credito sceglie la fattura da stornare.'],
       ['Correggi · Annulla', 'Su una riga della card: correggi numero, data, importo o note, oppure annulla il documento (se ha un file, torna da controllare con le correzioni conservate; se non era mai stato letto, torna in coda).'],
+      ['Sconto a mano', 'Sulla fattura della card Documenti fiscali: indica lo sconto per pagamento anticipato (importo o base) con un motivo; riduce la base della provvigione.'],
       ['Registra un documento', 'Nella card Documenti: ordine, conferma, proforma, pagamento o allegato. Restano fuori dal netto e dalla provvigione.'],
       ['Sposta', 'Su una riga di una delle due card: porta il documento, con righe e file, in un’altra pratica dello stesso mandante.'],
       ['Pagamento del cliente', 'Riquadro in alto a destra quando c’è un documento di pagamento: il segno Pagato, senza effetto sulla provvigione.'],
@@ -305,6 +306,15 @@ export const GUIDA: Argomento[] = [
         azioni: [
           ['Sposta', 'Se il documento è liquidato, in un bollettino, legato a una nota di credito o è l’unico ordine della pratica, il server rifiuta e il motivo compare nella finestra.'],
         ] },
+      { nome: 'Sconto per pagamento anticipato', da: 'Sconto a mano', cosa: 'Indica lo sconto riconosciuto al cliente per il pagamento anticipato: come importo (euro da togliere) o come base (quello che resta).',
+        campi: [
+          ['Indica', 'Importo dello sconto oppure base della provvigione.'],
+          ['Valore', 'Euro dello sconto o della base.'],
+          ['Motivo', 'Obbligatorio: resta nel registro.'],
+        ],
+        azioni: [
+          ['Salva', 'Riduce la base della provvigione di Decobrands e del subagente.'],
+        ] },
       { nome: 'Fattura non pagata', da: 'Segna come non pagata', cosa: 'Registra la segnalazione del mandante che il cliente non ha pagato.',
         campi: [
           ['Nota', 'Facoltativa, es. “email di Gasper del 12/09”.'],
@@ -329,6 +339,7 @@ export const GUIDA: Argomento[] = [
       'Un documento che è in un bollettino non si cambia (importo, numero, data): si corregge con una nota di credito.',
       'Un documento con una decisione in un bollettino non si annulla e non si sposta: togli prima la decisione dal bollettino, altrimenti il bollettino perderebbe il motivo della contestazione (D-141).',
       'Ordini, conferme, proforma, pagamenti e allegati sono solo tracciati: il netto e la provvigione restano su fatture e note di credito. Il segno <b>Pagato</b> arriva da un documento di pagamento.',
+      '<b>Base della provvigione e sconto per pagamento anticipato.</b> La base è l’importo pagato dal cliente solo quando l’incasso della fattura è <b>chiuso come pagato</b> (bollettino verificato sul maturato, o segnalato a mano) e ci sono pagamenti; altrimenti resta la fattura, nessuno sconto. Uno sconto a mano (importo o base, con motivo) vince sull’automatico: nel Riepilogo compare «Sconto per pagamento anticipato −X €».',
       '<b>Più ordini, conferme e fatture.</b> In una pratica possono esserci <b>più ordini</b> (il primo la apre, gli altri si sommano) e <b>più conferme o proforme</b>, facoltative: una delle due porta a <b>Confermata</b>. La prima conferma o proforma fa passare la pratica ad «attesa fattura»; le successive si agganciano alla stessa pratica e all’abbinamento scegli <b>Parziale</b> (si somma alle altre) o <b>Sostituisce</b> (revisione: quella vecchia resta in archivio come superata e non conta). Nel binario il progresso «Confermato X di Y» somma le conferme e proforme valide; se X è sotto Y la fase dice «confermato in parte». Anche le <b>fatture</b> possono essere più di una — un ordine fatturato in due tranche, o una fattura che copre più ordini — e lo stesso numero non si ripete. «Una fattura al mese» vale solo per i clienti con sconto o agenzia e riguarda il calcolo della provvigione, non quante fatture si possono registrare.',
       'Numero e data valgono per tutte le pratiche della stessa fattura (una fattura su più ordini): correggendoli si aggiornano tutte.',
       'Una fattura o una nota di credito con un numero già presente su un’altra pratica dello stesso mandante non passa in silenzio: il CRM chiede conferma. Conferma solo se è davvero la stessa fattura su più ordini, altrimenti rifiuta e correggi il numero.',

@@ -118,6 +118,9 @@ export const praticaDaDb = (t: Testata) => {
       incasso: d.fonte_incasso === 'manuale' ? { stato: d.stato_incasso, dal: iso((d.stato_incasso === 'insoluta' ? d.insoluta_dal : d.pagata_il) ?? d.data), nota: d.nota_incasso } : null,
       solleciti: d.solleciti, sollecitata_il: d.sollecitata_il ? iso(d.sollecitata_il) : null,
       correzione: d.correzione ? { tipo: d.correzione.tipo, valore: d.correzione.valore, motivo: d.correzione.motivo } : null,
+      // D-265: sconto per pagamento anticipato a mano (€); null = automatico
+      sconto_anticipato: d.sconto_anticipato != null ? d.sconto_anticipato.toFixed(2) : null,
+      sconto_anticipato_motivo: d.sconto_anticipato_motivo,
       // D-183 §19: valori calcolati salvati e congelamento (JSON) + le righe del documento (per le spese)
       calcolo: (d.calcolo as CalcoloDocumento | null) ?? null,
       congelato_il: d.congelato_il ? iso(d.congelato_il) : null,

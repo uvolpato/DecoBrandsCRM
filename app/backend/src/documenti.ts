@@ -1542,6 +1542,14 @@ class Correzione {
   @Testo() @IsString() @IsNotEmpty() @MaxLength(2000) motivo!: string;
 }
 
+/** Sconto per pagamento anticipato a mano su una fattura (D-265): il browser manda tipo (importo da
+ *  togliere o base che resta), valore e motivo; il server calcola lo sconto, lo salva e lo registra (V12, V13). */
+class ScontoAnticipato {
+  @IsIn(['importo', 'base']) tipo!: 'importo' | 'base';
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) valore?: number;
+  @Testo() @IsString() @IsNotEmpty() @MaxLength(2000) motivo!: string;
+}
+
 type Bozza = { tipo: string; importo?: number; storno_totale: boolean; fattura_id: bigint | null };
 const nomeDi = (tipo: string) => NOME[tipo as keyof typeof NOME];
 
@@ -2391,6 +2399,43 @@ export class DocumentiFiscaliController {
         tipo: 'crud', azione: 'delete', entita: 'correzione', entita_id: correzione.id, esito: 'successo',
         dettaglio: { etichetta: `${d.numero} · ${nomeSub}`, documento_id: String(d.id), tipo: correzione.tipo, valore: Number(correzione.valore), motivo: correzione.motivo },
       }, ctx);
+    });
+  }
+
+  /** Salva lo sconto per pagamento anticipato a mano (D-265): importo (€ da togliere) o base (€ che resta),
+   *  motivo obbligatorio. Solo fatture non congelate né liquidate. Ricalcola (V12) e registra (D-31). */
+  @Put(':id/sconto-anticipato')
+  @Richiede('provvigioni.modifica')
+  async scontoAnticipato(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: ScontoAnticipato) {
+    const ctx = contesto(req);
+    const motivo = b.motivo.trim();
+    if (!motivo) throw new BadRequestException('Scrivi il motivo dello sconto');
+    return this.db.$transaction(async (tx) => {
+      const d = await bloccaDocumento(tx, id);
+      if (d.tipo !== 'fattura') throw new BadRequestException('Solo le fatture hanno uno sconto per pagamento anticipato');
+      const fattura = new Dec((d.calcolo as CalcoloDocumento | null)?.base ?? d.importo); // baseDoc: netto − spese escluse
+      let sconto: Prisma.Decimal;
+      if (b.tipo === 'base') {
+        if (b.valore === undefined || Number.isNaN(b.valore)) throw new BadRequestException('Indica la base della provvigione');
+        const base = r2(b.valore);
+        if (base.lte(0) || base.gt(fattura)) throw new BadRequestException('La base deve essere maggiore di zero e non superare la fattura');
+        sconto = r2(fattura.minus(base));
+      } else {
+        if (b.valore === undefined || Number.isNaN(b.valore)) throw new BadRequestException('Indica l\'importo dello sconto');
+        sconto = r2(b.valore);
+        if (sconto.lt(0) || sconto.gte(fattura)) throw new BadRequestException('Lo sconto deve essere maggiore o uguale a zero e minore della fattura');
+      }
+      const prima = d.sconto_anticipato != null ? Number(d.sconto_anticipato) : null;
+      await tx.ordini_fornitore_documenti.update({ where: { id: d.id }, data: { sconto_anticipato: sconto, sconto_anticipato_motivo: motivo } });
+      await logEvent(tx, {
+        tipo: 'crud', azione: prima == null ? 'create' : 'update', entita: 'sconto_anticipato', entita_id: d.id, esito: 'successo',
+        dettaglio: {
+          etichetta: `${d.numero} · Fattura`, documento_id: String(d.id),
+          prima: prima == null ? null : { sconto_anticipato: prima, motivo: d.sconto_anticipato_motivo },
+          dopo: { sconto_anticipato: Number(sconto), motivo },
+        },
+      }, ctx);
+      return { documento_id: String(d.id), sconto_anticipato: Number(sconto), motivo };
     });
   }
 }

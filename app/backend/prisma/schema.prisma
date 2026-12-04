@@ -290,6 +290,9 @@ model ordini_fornitore_documenti {
   // non si ricalcolano né si toccano più (si corregge con documenti di rettifica).
   calcolo        Json?
   congelato_il   DateTime? @db.Timestamptz(6)
+  // D-265: sconto per pagamento anticipato a mano (€, il valore della riga «−X €»); null = automatico
+  sconto_anticipato        Decimal? @db.Decimal(12, 2)
+  sconto_anticipato_motivo String?
   note            String?
   // D-174 §19: più conferme/proforme per la stessa pratica. ruolo = come l'operatore l'ha abbinata
   // (parziale: si somma alle altre; sostituisce: revisione, quella vecchia resta superata e non conta).

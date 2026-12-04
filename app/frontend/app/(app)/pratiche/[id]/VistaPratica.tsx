@@ -45,6 +45,8 @@ interface Provvigione {
   sconto: number; valido_dal: string; agente: number; sub_standard: number;
   sub: number; eccezione: boolean; da_fornitore: number; a_decobrands: number; a_subagente: number;
   margine: number; margine_pct: number; maturazione: string | null; regole: string[];
+  // D-265: sconto per pagamento anticipato (€) e fonte (incassato verificato | a mano con motivo); null = nessuno
+  sconto_anticipato: { importo: number; manuale: boolean; motivo: string | null } | null;
 }
 interface Incasso {
   documento_id: string; numero: string; data: string; importo: number;
@@ -136,6 +138,7 @@ const TIPO: Record<Tipo, string> = {
 // D-171, D-172: anche gli elenchi non DataTable (Elenco, incassi) hanno le azioni a icone in slot fissi
 const AZIONI_FISCALE: AzioneRiga[] = [
   { nome: 'correggi', icona: 'matita', etichetta: 'Correggi' },
+  { nome: 'sconto', icona: 'meno', etichetta: 'Sconto a mano' },
   { nome: 'annulla', icona: 'cestino', etichetta: 'Annulla', variante: 'pericolo' },
   { nome: 'sposta', icona: 'sposta', etichetta: 'Sposta' },
 ];
@@ -281,6 +284,31 @@ export function VistaPratica({ id }: { id: string }) {
   function correggi(doc: Documento) {
     setFinestra(<FinestraDocumento pratica={id} documento={doc} tipo={doc.tipo} fatture={[]}
       onChiudi={chiudi} onSalvato={(f) => salvato(f, 'Documento corretto')} />);
+  }
+
+  // D-265 §19: sconto per pagamento anticipato a mano sulla fattura (importo o base, motivo obbligatorio)
+  function scontoAnticipato(doc: Documento) {
+    setFinestra(<FormModal
+      titolo="Sconto per pagamento anticipato"
+      testo={'La fattura ' + doc.numero + ': lo sconto riconosciuto al cliente per il pagamento anticipato, come importo o come base.'}
+      conferma="Salva"
+      campi={[
+        { nome: 'tipo', etichetta: 'Indica', tipo: 'select', valore: 'importo', opzioni: [{ value: 'importo', label: 'Importo dello sconto (€)' }, { value: 'base', label: 'Base della provvigione (€)' }] },
+        { nome: 'valore', etichetta: 'Valore', tipo: 'numero', valore: '', aiuto: 'importo in € dello sconto, oppure base che resta' },
+        { nome: 'motivo', etichetta: 'Motivo', valore: '', largo: true, aiuto: 'obbligatorio: resta nel registro' },
+      ]}
+      onChiudi={chiudi}
+      onConferma={async (v) => {
+        const valore = Number(String(v.valore ?? '').replace(',', '.'));
+        if (!v.valore || Number.isNaN(valore)) return 'Indica il valore.';
+        if (!v.motivo?.trim()) return 'Serve la motivazione.';
+        const r = await api('documenti-fiscali/' + doc.id + '/sconto-anticipato', { tipo: v.tipo, valore, motivo: v.motivo.trim() }, 'PUT');
+        if (!r.ok) return r.messaggio;
+        avviso('Sconto salvato');
+        chiudi();
+        await carica();
+      }}
+    />);
   }
 
   function registra(tipo: 'fattura' | 'nota_credito') {
@@ -540,6 +568,7 @@ export function VistaPratica({ id }: { id: string }) {
           <AzioniRiga azioni={AZIONI_FISCALE} oggetto={(x.tipo === 'fattura' ? 'la fattura ' : 'la nota di credito ') + x.numero}
             riga={[
               { nome: 'correggi', onClick: () => correggi(x) },
+              ...(x.tipo === 'fattura' ? [{ nome: 'sconto', onClick: () => scontoAnticipato(x) }] : []),
               { nome: 'annulla', onClick: () => void annulla(x) },
               { nome: 'sposta', onClick: () => sposta(x) },
             ]} />
@@ -612,6 +641,10 @@ export function VistaPratica({ id }: { id: string }) {
                     etichetta: 'Base provvigione', valore: d.provvigione.imponibile,
                     nota: d.provvigione.spese > 0 ? <>netto {euro(d.provvigione.netto)} − spese {euro(d.provvigione.spese)} (escluse per accordo col mandante)</> : undefined,
                   },
+                  ...(d.provvigione.sconto_anticipato ? [{
+                    etichetta: 'Sconto per pagamento anticipato', valore: -d.provvigione.sconto_anticipato.importo,
+                    nota: d.provvigione.sconto_anticipato.manuale ? 'a mano: ' + (d.provvigione.sconto_anticipato.motivo ?? '') : 'incassato verificato',
+                  }] : []),
                   {
                     etichetta: 'Sconto medio → scaglione',
                     valore: d.raggruppamento === 'riga' ? 'per sconto di riga' : (d.sconto_medio?.valore != null ? pct(d.sconto_medio.valore) + ' → ' + pct(d.sconto_medio.scaglione ?? 0) : pct(d.provvigione.sconto)),

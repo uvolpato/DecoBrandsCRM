@@ -398,9 +398,9 @@ describe('motore §10 = prototipo', () => {
     expect(n(pr.prese)).toBe(331.24); // 1840,23 × 18 % (scaglione 0 Gries); sul lordo 2044,70 sarebbe 368,05
   });
 
-  // 18/11/2026 (Ugo): «per la pratica tieni la regola pagamento altrimenti fattura» — la provvigione si
-  // calcola sull'importo del pagamento del cliente quando c'è, altrimenti sull'imponibile della fattura.
-  describe('base provvigione = pagamento del cliente, quando c\'è', () => {
+  // D-265 §19 (corr. 2): la provvigione si calcola sull'importo pagato dal cliente solo quando l'incasso
+  // della fattura è chiuso come pagato; altrimenti resta la fattura, nessuno sconto.
+  describe('base provvigione = pagamento del cliente, a incasso chiuso pagato', () => {
     const forn = () => fornitore('Gries').id;
     /** Pratica costruita a mano: `nFatture` fatture da 1000 e, se dato, un pagamento del cliente. */
     const costruisci = (cliente: string, nFatture: number, pagamento: number | null) => {
@@ -415,13 +415,13 @@ describe('motore §10 = prototipo', () => {
       return { p, S2: { ...S, pratiche: [...S.pratiche, p], interscambio: [...S.interscambio, ag] } };
     };
 
-    it('una fattura e un pagamento scontato (950 su 1000, entro la soglia): base e provvigione sull\'importo pagato', () => {
+    it('una fattura e un pagamento (950 su 1000) con incasso non chiuso: base = fattura, nessuno sconto', () => {
       const { p, S2 } = costruisci('D-pag-1', 1, 950);
       const d = p.documenti[0];
       const pr = m.provvigioneDoc(S2, p, d)!;
-      expect(n(pr.importo)).toBe(950); // sconto anticipato 5 %: la base è il pagato
-      expect(n(pr.prese)).toBe(171); // 950 × 18 % (sulla fattura sarebbe 180,00)
-      expect(n(pr.pagate)).toBe(95); // quota del subagente in proporzione, 10 %
+      expect(n(pr.importo)).toBe(1000); // D-265 corr. 2: incasso non pagato → niente sconto
+      expect(n(pr.prese)).toBe(180); // 1000 × 18 %
+      expect(n(pr.pagate)).toBe(100); // 1000 × 10 %
     });
 
     it('un acconto/parziale (716,08 su 1000) non è una base: resta la fattura (D-265)', () => {
@@ -451,8 +451,8 @@ describe('motore §10 = prototipo', () => {
       expect(n(m.provvigioneDoc(S2, p, p.documenti[1])!.importo)).toBe(1000);
     });
 
-    it('bollettino: la riga della fattura pagata (sconto anticipato) mostra il pagamento come imponibile e quadra', () => {
-      const { p, S2 } = costruisci('D-pag-4', 1, 950);
+    it('bollettino: la riga della fattura pagata mostra il pagamento come imponibile e quadra (incasso chiuso pagato)', () => {
+      const { p, S2: S2base } = costruisci('D-pag-4', 1, 950);
       const d = p.documenti[0];
       const b = {
         id: 'b-pag-4', mandante_id: forn(), anno: 2026, mese: 9, stato: 'verificato' as const, linea: 'rappresentanza', ricevuto: '2026-09-20', chiuso_il: null,
@@ -460,6 +460,8 @@ describe('motore §10 = prototipo', () => {
           quota_pagata: null, tipo: null, pct_calcolata: null, importo_calcolato: null, decisione: null }],
         attese: [],
       };
+      // D-265 corr. 2: il bollettino verificato è ciò che chiude l'incasso come pagato: entra nei dati
+      const S2 = { ...S2base, bollettini: [...S2base.bollettini, b] };
       const riga = m.riconcilia(S2, b).righe.find((x) => x.documento_id === d.id)!;
       expect([riga.categoria, n(riga.noi!.imponibile), n(riga.noi!.importo), n(riga.differenza)]).toEqual(['quadra', 950, 171, 0]);
     });
